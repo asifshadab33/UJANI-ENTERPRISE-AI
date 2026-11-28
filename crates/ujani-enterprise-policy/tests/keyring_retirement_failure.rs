@@ -8,10 +8,10 @@ use std::{
 };
 
 use ujani_enterprise_policy::{
-    integrity_key_provider::{IntegrityKeyProvider, IntegrityKeyProviderError, IntegrityKeyPurpose},
-    os_keyring_integrity_provider::{
-        KeyringIntegrityKeyProvider, ProtectedSecretStore,
+    integrity_key_provider::{
+        IntegrityKeyProvider, IntegrityKeyProviderError, IntegrityKeyPurpose,
     },
+    os_keyring_integrity_provider::{KeyringIntegrityKeyProvider, ProtectedSecretStore},
 };
 
 struct DeleteFailingSecretStore {
@@ -72,8 +72,8 @@ fn retirement_delete_failure_keeps_key_revoked_and_retryable() {
         values: Mutex::new(HashMap::new()),
         fail_next_delete: AtomicBool::new(true),
     };
-    let provider = KeyringIntegrityKeyProvider::new(store, directory.join("lifecycle.lock"))
-        .unwrap();
+    let provider =
+        KeyringIntegrityKeyProvider::new(store, directory.join("lifecycle.lock")).unwrap();
     let purpose = IntegrityKeyPurpose::DeviceTrustRegistry;
 
     provider.provision_key(purpose, "device-v1").unwrap();
