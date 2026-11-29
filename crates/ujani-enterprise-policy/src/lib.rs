@@ -13,6 +13,8 @@ pub mod self_evolution_module;
 /// Validates exact approved patch artifacts against a trusted workspace snapshot; no writes or execution.
 pub mod self_evolution_patch;
 
+pub mod cache_partition;
+pub mod infrastructure_profiles;
 pub mod capability_registry;
 pub mod collective_defence_authority;
 pub mod collective_defence_consent;
