@@ -50,9 +50,18 @@ pub struct ObservedHostResources {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreflightResult {
     InvalidRequirements,
+    InvalidObservation,
     Compatible,
     Incompatible,
     Indeterminate,
+}
+
+fn valid_service_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
 }
 
 impl ProfileResourceRequirements {
@@ -69,11 +78,7 @@ impl ProfileResourceRequirements {
                 .minimum_network_throughput_bps
                 .is_none_or(|value| value > 0)
             && self.forbidden_service_conflicts.iter().all(|value| {
-                !value.is_empty()
-                    && value.len() <= 128
-                    && value
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
+                valid_service_identifier(value)
             })
             && self
                 .forbidden_service_conflicts
@@ -99,6 +104,18 @@ impl ProfileResourceRequirements {
     pub fn evaluate(&self, observed: &ObservedHostResources) -> PreflightResult {
         if !self.validate() {
             return PreflightResult::InvalidRequirements;
+        }
+        if observed
+            .active_service_identifiers
+            .as_ref()
+            .is_some_and(|identifiers| {
+                identifiers.len() > 256
+                    || identifiers
+                        .iter()
+                        .any(|identifier| !valid_service_identifier(identifier))
+            })
+        {
+            return PreflightResult::InvalidObservation;
         }
         let mut unknown = false;
 
@@ -283,6 +300,22 @@ mod tests {
         assert_eq!(
             invalid.evaluate(&observed()),
             PreflightResult::InvalidRequirements
+        );
+    }
+
+    #[test]
+    fn malformed_or_unbounded_service_inventory_fails_closed() {
+        let mut host = observed();
+        host.active_service_identifiers = Some(vec!["../unexpected".into()]);
+        assert_eq!(
+            requirements().evaluate(&host),
+            PreflightResult::InvalidObservation
+        );
+
+        host.active_service_identifiers = Some(vec!["sensor".into(); 257]);
+        assert_eq!(
+            requirements().evaluate(&host),
+            PreflightResult::InvalidObservation
         );
     }
 
