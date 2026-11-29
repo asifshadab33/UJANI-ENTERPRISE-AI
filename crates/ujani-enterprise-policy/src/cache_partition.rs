@@ -59,7 +59,11 @@ impl CachePartition {
             Some(self.policy_version.as_str()),
             Some(self.provider_version.as_str()),
         ];
-        if identifiers.into_iter().flatten().any(|value| !valid_identifier(value)) {
+        if identifiers
+            .into_iter()
+            .flatten()
+            .any(|value| !valid_identifier(value))
+        {
             return Err(CachePartitionError::InvalidIdentifier);
         }
         if self.device_id.is_some() != self.enrollment_generation.is_some() {
@@ -129,7 +133,10 @@ mod tests {
     #[test]
     fn tenant_and_device_generation_are_bound_into_partition_key() {
         let base = partition("tenant-a").canonical_key_material().unwrap();
-        assert_ne!(base, partition("tenant-b").canonical_key_material().unwrap());
+        assert_ne!(
+            base,
+            partition("tenant-b").canonical_key_material().unwrap()
+        );
 
         let mut rotated = partition("tenant-a");
         rotated.enrollment_generation = Some(8);
@@ -152,7 +159,10 @@ mod tests {
     fn malformed_and_zero_version_partitions_fail_closed() {
         let mut value = partition("tenant-a");
         value.tenant_id = "../tenant-b".into();
-        assert_eq!(value.validate(), Err(CachePartitionError::InvalidIdentifier));
+        assert_eq!(
+            value.validate(),
+            Err(CachePartitionError::InvalidIdentifier)
+        );
         value.tenant_id = "tenant-a".into();
         value.schema_version = 0;
         assert_eq!(value.validate(), Err(CachePartitionError::InvalidVersion));
