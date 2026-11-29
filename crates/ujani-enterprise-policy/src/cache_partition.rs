@@ -43,6 +43,27 @@ fn valid_identifier(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
 }
 
+/// Versioned source metadata for a future bounded cache entry.
+/// Timestamps are monotonic milliseconds from the same process/boot clock domain;
+/// wall-clock time must never be substituted for freshness decisions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CacheEntryFreshness {
+    pub source_generation: u64,
+    pub schema_version: u32,
+    pub policy_version: String,
+    pub provider_version: String,
+    pub inserted_monotonic_ms: u64,
+    pub ttl_ms: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CacheFreshnessResult {
+    Fresh,
+    Stale,
+    ClockRegression,
+    InvalidMetadata,
+}
+
 fn append_field(output: &mut Vec<u8>, value: &[u8]) {
     output.extend_from_slice(&(value.len() as u32).to_be_bytes());
     output.extend_from_slice(value);
@@ -111,9 +132,102 @@ impl CachePartition {
     }
 }
 
+impl CacheEntryFreshness {
+    /// A fresh result is only a cache-coherency decision, never authorization.
+    /// Callers must still perform live identity, tenant and RBAC checks per lookup.
+    pub fn evaluate(
+        &self,
+        now_monotonic_ms: u64,
+        maximum_ttl_ms: u64,
+        expected_source_generation: u64,
+        expected_schema_version: u32,
+        expected_policy_version: &str,
+        expected_provider_version: &str,
+    ) -> CacheFreshnessResult {
+        if self.ttl_ms == 0
+            || maximum_ttl_ms == 0
+            || self.ttl_ms > maximum_ttl_ms
+            || self.schema_version == 0
+            || !valid_identifier(&self.policy_version)
+            || !valid_identifier(&self.provider_version)
+            || !valid_identifier(expected_policy_version)
+            || !valid_identifier(expected_provider_version)
+            || expected_schema_version == 0
+        {
+            return CacheFreshnessResult::InvalidMetadata;
+        }
+        if now_monotonic_ms < self.inserted_monotonic_ms {
+            return CacheFreshnessResult::ClockRegression;
+        }
+        if self.source_generation != expected_source_generation
+            || self.schema_version != expected_schema_version
+            || self.policy_version != expected_policy_version
+            || self.provider_version != expected_provider_version
+            || now_monotonic_ms - self.inserted_monotonic_ms >= self.ttl_ms
+        {
+            return CacheFreshnessResult::Stale;
+        }
+        CacheFreshnessResult::Fresh
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn freshness() -> CacheEntryFreshness {
+        CacheEntryFreshness {
+            source_generation: 9,
+            schema_version: 2,
+            policy_version: "policy-v2".into(),
+            provider_version: "agent-v3".into(),
+            inserted_monotonic_ms: 1_000,
+            ttl_ms: 500,
+        }
+    }
+
+    #[test]
+    fn cache_freshness_requires_matching_generations_versions_and_monotonic_ttl() {
+        let entry = freshness();
+        assert_eq!(
+            entry.evaluate(1_100, 1_000, 9, 2, "policy-v2", "agent-v3"),
+            CacheFreshnessResult::Fresh
+        );
+        assert_eq!(
+            entry.evaluate(1_500, 1_000, 9, 2, "policy-v2", "agent-v3"),
+            CacheFreshnessResult::Stale
+        );
+        assert_eq!(
+            entry.evaluate(1_100, 1_000, 10, 2, "policy-v2", "agent-v3"),
+            CacheFreshnessResult::Stale
+        );
+        assert_eq!(
+            entry.evaluate(1_100, 1_000, 9, 2, "policy-v1", "agent-v3"),
+            CacheFreshnessResult::Stale
+        );
+        assert_eq!(
+            entry.evaluate(1_100, 1_000, 9, 2, "policy-v2", "agent-v2"),
+            CacheFreshnessResult::Stale
+        );
+    }
+
+    #[test]
+    fn cache_freshness_rejects_clock_regression_and_invalid_ttl_metadata() {
+        let mut entry = freshness();
+        assert_eq!(
+            entry.evaluate(999, 1_000, 9, 2, "policy-v2", "agent-v3"),
+            CacheFreshnessResult::ClockRegression
+        );
+        assert_eq!(
+            entry.evaluate(1_100, 100, 9, 2, "policy-v2", "agent-v3"),
+            CacheFreshnessResult::InvalidMetadata
+        );
+        entry.ttl_ms = 0;
+        assert_eq!(
+            entry.evaluate(1_100, 1_000, 9, 2, "policy-v2", "agent-v3"),
+            CacheFreshnessResult::InvalidMetadata
+        );
+    }
 
     fn partition(tenant: &str) -> CachePartition {
         CachePartition {
