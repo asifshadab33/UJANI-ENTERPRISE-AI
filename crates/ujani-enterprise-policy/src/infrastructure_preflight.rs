@@ -41,15 +41,31 @@ pub struct ObservedHostResources {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreflightResult {
+    InvalidRequirements,
     Compatible,
     Incompatible,
     Indeterminate,
 }
 
 impl ProfileResourceRequirements {
+    pub fn validate(&self) -> bool {
+        self.minimum_cpu_cores.is_none_or(|value| value > 0)
+            && self.minimum_memory_bytes.is_none_or(|value| value > 0)
+            && self.minimum_free_storage_bytes.is_none_or(|value| value > 0)
+            && self.supported_os.iter().enumerate().all(|(index, value)| {
+                !self.supported_os[index + 1..].contains(value)
+            })
+            && self.required_capabilities.iter().enumerate().all(|(index, value)| {
+                !self.required_capabilities[index + 1..].contains(value)
+            })
+    }
+
     /// Evaluate only facts that have been measured. Any known hard failure wins;
     /// otherwise one or more missing facts prevent a compatibility PASS.
     pub fn evaluate(&self, observed: &ObservedHostResources) -> PreflightResult {
+        if !self.validate() {
+            return PreflightResult::InvalidRequirements;
+        }
         let mut unknown = false;
 
         if let Some(minimum) = self.minimum_cpu_cores {
@@ -120,6 +136,21 @@ mod tests {
             os_family: Some(HostOsFamily::Linux),
             capabilities: Some(vec![HostCapability::ReadOnlyFirewallStatus]),
         }
+    }
+
+    #[test]
+    fn invalid_or_ambiguous_manifest_requirements_fail_closed() {
+        let mut invalid = requirements();
+        invalid.minimum_cpu_cores = Some(0);
+        assert_eq!(invalid.evaluate(&observed()), PreflightResult::InvalidRequirements);
+
+        let mut duplicate = requirements();
+        duplicate.required_capabilities.push(HostCapability::ReadOnlyFirewallStatus);
+        assert_eq!(duplicate.evaluate(&observed()), PreflightResult::InvalidRequirements);
+
+        let mut zero_memory = requirements();
+        zero_memory.minimum_memory_bytes = Some(0);
+        assert_eq!(zero_memory.evaluate(&observed()), PreflightResult::InvalidRequirements);
     }
 
     #[test]
