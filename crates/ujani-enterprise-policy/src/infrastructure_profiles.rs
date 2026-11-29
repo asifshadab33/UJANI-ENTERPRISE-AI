@@ -134,7 +134,11 @@ mod tests {
         assert!(definition
             .components
             .contains(&ProfileComponent::MalcolmHealthAndDeepLinks));
-        assert!(!definition.components.contains(&ProfileComponent::SuricataAdapter));
-        assert!(!definition.components.contains(&ProfileComponent::ZeekAdapter));
+        assert!(!definition
+            .components
+            .contains(&ProfileComponent::SuricataAdapter));
+        assert!(!definition
+            .components
+            .contains(&ProfileComponent::ZeekAdapter));
     }
 }
