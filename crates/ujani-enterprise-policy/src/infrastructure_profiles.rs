@@ -121,7 +121,9 @@ fn has_nonempty_https_authority(value: &str) -> bool {
         && !authority.contains('@')
         && !authority.contains('\\')
         && !authority.chars().any(char::is_whitespace)
-        && authority.chars().any(|character| character.is_ascii_alphanumeric())
+        && authority
+            .chars()
+            .any(|character| character.is_ascii_alphanumeric())
 }
 
 impl ComponentProvenance {
@@ -226,7 +228,7 @@ mod tests {
         );
 
         let mut invalid = manifest;
-        invalid.support_owner = "owner\nforged".into();
+        invalid.support_owner = "owner\\nforged".into();
         assert_eq!(
             invalid.validate(),
             Err(ComponentProvenanceError::InvalidSupportOwner)
