@@ -20,6 +20,7 @@ pub mod collective_defence_consent;
 pub mod collective_defence_snapshot;
 pub mod connector_contract;
 pub mod cpu_capacity;
+pub mod infrastructure_preflight;
 pub mod infrastructure_profiles;
 /// Authenticated multi-resource placement checks for CPU/RAM/GPU/NPU/storage/network.
 pub mod resource_capacity;
