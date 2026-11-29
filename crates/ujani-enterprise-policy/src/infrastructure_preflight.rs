@@ -51,13 +51,21 @@ impl ProfileResourceRequirements {
     pub fn validate(&self) -> bool {
         self.minimum_cpu_cores.is_none_or(|value| value > 0)
             && self.minimum_memory_bytes.is_none_or(|value| value > 0)
-            && self.minimum_free_storage_bytes.is_none_or(|value| value > 0)
-            && self.supported_os.iter().enumerate().all(|(index, value)| {
-                !self.supported_os[index + 1..].contains(value)
-            })
-            && self.required_capabilities.iter().enumerate().all(|(index, value)| {
-                !self.required_capabilities[index + 1..].contains(value)
-            })
+            && self
+                .minimum_free_storage_bytes
+                .is_none_or(|value| value > 0)
+            && self
+                .supported_os
+                .iter()
+                .enumerate()
+                .all(|(index, value)| !self.supported_os[index + 1..].contains(value))
+            && self
+                .required_capabilities
+                .iter()
+                .enumerate()
+                .all(|(index, value)| {
+                    !self.required_capabilities[index + 1..].contains(value)
+                })
     }
 
     /// Evaluate only facts that have been measured. Any known hard failure wins;
@@ -98,7 +106,12 @@ impl ProfileResourceRequirements {
         }
         if !self.required_capabilities.is_empty() {
             match observed.capabilities.as_ref() {
-                Some(actual) if self.required_capabilities.iter().any(|required| !actual.contains(required)) => {
+                Some(actual)
+                    if self
+                        .required_capabilities
+                        .iter()
+                        .any(|required| !actual.contains(required)) =>
+                {
                     return PreflightResult::Incompatible;
                 }
                 Some(_) => {}
@@ -142,27 +155,44 @@ mod tests {
     fn invalid_or_ambiguous_manifest_requirements_fail_closed() {
         let mut invalid = requirements();
         invalid.minimum_cpu_cores = Some(0);
-        assert_eq!(invalid.evaluate(&observed()), PreflightResult::InvalidRequirements);
+        assert_eq!(
+            invalid.evaluate(&observed()),
+            PreflightResult::InvalidRequirements
+        );
 
         let mut duplicate = requirements();
-        duplicate.required_capabilities.push(HostCapability::ReadOnlyFirewallStatus);
-        assert_eq!(duplicate.evaluate(&observed()), PreflightResult::InvalidRequirements);
+        duplicate
+            .required_capabilities
+            .push(HostCapability::ReadOnlyFirewallStatus);
+        assert_eq!(
+            duplicate.evaluate(&observed()),
+            PreflightResult::InvalidRequirements
+        );
 
         let mut zero_memory = requirements();
         zero_memory.minimum_memory_bytes = Some(0);
-        assert_eq!(zero_memory.evaluate(&observed()), PreflightResult::InvalidRequirements);
+        assert_eq!(
+            zero_memory.evaluate(&observed()),
+            PreflightResult::InvalidRequirements
+        );
     }
 
     #[test]
     fn all_measured_requirements_must_pass_for_compatibility() {
-        assert_eq!(requirements().evaluate(&observed()), PreflightResult::Compatible);
+        assert_eq!(
+            requirements().evaluate(&observed()),
+            PreflightResult::Compatible
+        );
     }
 
     #[test]
     fn known_resource_or_os_shortfall_is_incompatible() {
         let mut host = observed();
         host.memory_bytes = Some(1024);
-        assert_eq!(requirements().evaluate(&host), PreflightResult::Incompatible);
+        assert_eq!(
+            requirements().evaluate(&host),
+            PreflightResult::Incompatible
+        );
         host.memory_bytes = Some(16 * 1024 * 1024 * 1024);
         host.os_family = Some(HostOsFamily::MacOs);
         assert_eq!(requirements().evaluate(&host), PreflightResult::Incompatible);
@@ -173,7 +203,10 @@ mod tests {
         let mut host = observed();
         host.memory_bytes = None;
         host.capabilities = None;
-        assert_eq!(requirements().evaluate(&host), PreflightResult::Indeterminate);
+        assert_eq!(
+            requirements().evaluate(&host),
+            PreflightResult::Indeterminate
+        );
     }
 
     #[test]
