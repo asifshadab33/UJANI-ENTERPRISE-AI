@@ -81,7 +81,6 @@ pub const PROFILE_DEFINITIONS: [ProfileDefinition; 4] = [
     },
 ];
 
-
 /// Provenance fields required before a profile component can be presented as
 /// installable. This is a manifest shape/validator only; it does not verify a
 /// signature, fetch an artifact, assert a licence, or install a component.
