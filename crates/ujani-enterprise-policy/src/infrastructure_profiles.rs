@@ -228,7 +228,7 @@ mod tests {
         );
 
         let mut invalid = manifest;
-        invalid.support_owner = "owner\\nforged".into();
+        invalid.support_owner = "owner\nforged".into();
         assert_eq!(
             invalid.validate(),
             Err(ComponentProvenanceError::InvalidSupportOwner)
