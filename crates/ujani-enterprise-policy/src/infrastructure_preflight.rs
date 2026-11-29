@@ -348,6 +348,9 @@ mod tests {
         let mut host = observed();
         host.memory_bytes = None;
         host.cpu_cores = Some(1);
-        assert_eq!(requirements().evaluate(&host), PreflightResult::Incompatible);
+        assert_eq!(
+            requirements().evaluate(&host),
+            PreflightResult::Incompatible
+        );
     }
 }
