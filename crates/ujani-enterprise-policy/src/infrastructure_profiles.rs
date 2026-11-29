@@ -81,6 +81,68 @@ pub const PROFILE_DEFINITIONS: [ProfileDefinition; 4] = [
     },
 ];
 
+
+
+/// Provenance fields required before a profile component can be presented as
+/// installable. This is a manifest shape/validator only; it does not verify a
+/// signature, fetch an artifact, assert a licence, or install a component.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComponentProvenance {
+    pub component: ProfileComponent,
+    pub source_uri: String,
+    pub version: String,
+    /// SPDX licence expression supplied by the upstream component manifest.
+    pub spdx_license: String,
+    /// SHA-256 of the exact upstream artifact selected for this profile.
+    pub artifact_sha256: String,
+    /// Party responsible for support of this component; not necessarily UJANI.
+    pub support_owner: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComponentProvenanceError {
+    InvalidSource,
+    InvalidVersion,
+    InvalidLicense,
+    InvalidArtifactDigest,
+    InvalidSupportOwner,
+}
+
+impl ComponentProvenance {
+    pub fn validate(&self) -> Result<(), ComponentProvenanceError> {
+        if !self.source_uri.starts_with("https://")
+            || self.source_uri.len() > 2048
+            || self.source_uri.chars().any(char::is_control)
+        {
+            return Err(ComponentProvenanceError::InvalidSource);
+        }
+        if self.version.is_empty()
+            || self.version.len() > 64
+            || self.version.chars().any(char::is_control)
+        {
+            return Err(ComponentProvenanceError::InvalidVersion);
+        }
+        if self.spdx_license.is_empty()
+            || self.spdx_license.len() > 128
+            || self.spdx_license.chars().any(char::is_control)
+        {
+            return Err(ComponentProvenanceError::InvalidLicense);
+        }
+        if self.artifact_sha256.len() != 64
+            || !self.artifact_sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
+            return Err(ComponentProvenanceError::InvalidArtifactDigest);
+        }
+        if self.support_owner.is_empty()
+            || self.support_owner.len() > 128
+            || self.support_owner.chars().any(char::is_control)
+        {
+            return Err(ComponentProvenanceError::InvalidSupportOwner);
+        }
+        Ok(())
+    }
+}
+
 pub fn profile_definition(profile: InfrastructureProfile) -> &'static ProfileDefinition {
     match profile {
         InfrastructureProfile::FirewallOnly => &PROFILE_DEFINITIONS[0],
@@ -93,6 +155,42 @@ pub fn profile_definition(profile: InfrastructureProfile) -> &'static ProfileDef
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn component_provenance_requires_source_version_license_digest_and_owner() {
+        let manifest = ComponentProvenance {
+            component: ProfileComponent::SuricataAdapter,
+            source_uri: "https://upstream.example/releases/suricata.tar.gz".into(),
+            version: "7.0.0".into(),
+            spdx_license: "GPL-2.0-only".into(),
+            artifact_sha256: "a".repeat(64),
+            support_owner: "upstream-project".into(),
+        };
+        assert!(manifest.validate().is_ok());
+
+        let mut invalid = manifest.clone();
+        invalid.source_uri = "http://insecure.example/artifact".into();
+        assert_eq!(invalid.validate(), Err(ComponentProvenanceError::InvalidSource));
+
+        let mut invalid = manifest.clone();
+        invalid.artifact_sha256 = "not-a-digest".into();
+        assert_eq!(
+            invalid.validate(),
+            Err(ComponentProvenanceError::InvalidArtifactDigest)
+        );
+
+        let mut invalid = manifest.clone();
+        invalid.spdx_license.clear();
+        assert_eq!(invalid.validate(), Err(ComponentProvenanceError::InvalidLicense));
+
+        let mut invalid = manifest;
+        invalid.support_owner = "owner\nforged".into();
+        assert_eq!(
+            invalid.validate(),
+            Err(ComponentProvenanceError::InvalidSupportOwner)
+        );
+    }
 
     #[test]
     fn every_profile_is_explicit_and_non_privileged() {
