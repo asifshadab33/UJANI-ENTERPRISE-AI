@@ -1,0 +1,171 @@
+//! Evidence-based Infrastructure Shield preflight evaluation.
+//!
+//! Requirements are supplied by a separately verified component manifest; this
+//! module deliberately invents no hardware thresholds and performs no installation.
+//! Missing host measurements produce Indeterminate, never an implicit pass.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostOsFamily {
+    Windows,
+    MacOs,
+    Linux,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostCapability {
+    NetworkInterfaceInventory,
+    ReadOnlyFirewallStatus,
+    SuricataSensor,
+    ZeekSensor,
+    MalcolmApi,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileResourceRequirements {
+    pub minimum_cpu_cores: Option<u16>,
+    pub minimum_memory_bytes: Option<u64>,
+    pub minimum_free_storage_bytes: Option<u64>,
+    pub supported_os: Vec<HostOsFamily>,
+    pub required_capabilities: Vec<HostCapability>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObservedHostResources {
+    pub cpu_cores: Option<u16>,
+    pub memory_bytes: Option<u64>,
+    pub free_storage_bytes: Option<u64>,
+    pub os_family: Option<HostOsFamily>,
+    /// None means capability inventory is unavailable; Some(empty) means none found.
+    pub capabilities: Option<Vec<HostCapability>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreflightResult {
+    Compatible,
+    Incompatible,
+    Indeterminate,
+}
+
+impl ProfileResourceRequirements {
+    /// Evaluate only facts that have been measured. Any known hard failure wins;
+    /// otherwise one or more missing facts prevent a compatibility PASS.
+    pub fn evaluate(&self, observed: &ObservedHostResources) -> PreflightResult {
+        let mut unknown = false;
+
+        if let Some(minimum) = self.minimum_cpu_cores {
+            match observed.cpu_cores {
+                Some(actual) if actual < minimum => return PreflightResult::Incompatible,
+                Some(_) => {}
+                None => unknown = true,
+            }
+        }
+        if let Some(minimum) = self.minimum_memory_bytes {
+            match observed.memory_bytes {
+                Some(actual) if actual < minimum => return PreflightResult::Incompatible,
+                Some(_) => {}
+                None => unknown = true,
+            }
+        }
+        if let Some(minimum) = self.minimum_free_storage_bytes {
+            match observed.free_storage_bytes {
+                Some(actual) if actual < minimum => return PreflightResult::Incompatible,
+                Some(_) => {}
+                None => unknown = true,
+            }
+        }
+        if !self.supported_os.is_empty() {
+            match observed.os_family {
+                Some(actual) if self.supported_os.contains(&actual) => {}
+                Some(_) => return PreflightResult::Incompatible,
+                None => unknown = true,
+            }
+        }
+        if !self.required_capabilities.is_empty() {
+            match observed.capabilities.as_ref() {
+                Some(actual) if self.required_capabilities.iter().any(|required| !actual.contains(required)) => {
+                    return PreflightResult::Incompatible;
+                }
+                Some(_) => {}
+                None => unknown = true,
+            }
+        }
+
+        if unknown {
+            PreflightResult::Indeterminate
+        } else {
+            PreflightResult::Compatible
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn requirements() -> ProfileResourceRequirements {
+        ProfileResourceRequirements {
+            minimum_cpu_cores: Some(4),
+            minimum_memory_bytes: Some(8 * 1024 * 1024 * 1024),
+            minimum_free_storage_bytes: Some(20 * 1024 * 1024 * 1024),
+            supported_os: vec![HostOsFamily::Linux, HostOsFamily::Windows],
+            required_capabilities: vec![HostCapability::ReadOnlyFirewallStatus],
+        }
+    }
+
+    fn observed() -> ObservedHostResources {
+        ObservedHostResources {
+            cpu_cores: Some(8),
+            memory_bytes: Some(16 * 1024 * 1024 * 1024),
+            free_storage_bytes: Some(100 * 1024 * 1024 * 1024),
+            os_family: Some(HostOsFamily::Linux),
+            capabilities: Some(vec![HostCapability::ReadOnlyFirewallStatus]),
+        }
+    }
+
+    #[test]
+    fn all_measured_requirements_must_pass_for_compatibility() {
+        assert_eq!(requirements().evaluate(&observed()), PreflightResult::Compatible);
+    }
+
+    #[test]
+    fn known_resource_or_os_shortfall_is_incompatible() {
+        let mut host = observed();
+        host.memory_bytes = Some(1024);
+        assert_eq!(requirements().evaluate(&host), PreflightResult::Incompatible);
+        host.memory_bytes = Some(16 * 1024 * 1024 * 1024);
+        host.os_family = Some(HostOsFamily::MacOs);
+        assert_eq!(requirements().evaluate(&host), PreflightResult::Incompatible);
+    }
+
+    #[test]
+    fn missing_measurements_are_indeterminate_not_compatible() {
+        let mut host = observed();
+        host.memory_bytes = None;
+        host.capabilities = None;
+        assert_eq!(requirements().evaluate(&host), PreflightResult::Indeterminate);
+    }
+
+    #[test]
+    fn known_missing_capability_is_incompatible_but_empty_requirements_need_no_probe() {
+        let mut host = observed();
+        host.capabilities = Some(Vec::new());
+        assert_eq!(requirements().evaluate(&host), PreflightResult::Incompatible);
+
+        let no_constraints = ProfileResourceRequirements {
+            minimum_cpu_cores: None,
+            minimum_memory_bytes: None,
+            minimum_free_storage_bytes: None,
+            supported_os: Vec::new(),
+            required_capabilities: Vec::new(),
+        };
+        assert_eq!(no_constraints.evaluate(&host), PreflightResult::Compatible);
+    }
+
+    #[test]
+    fn known_failure_takes_precedence_over_other_unknown_measurements() {
+        let mut host = observed();
+        host.memory_bytes = None;
+        host.cpu_cores = Some(1);
+        assert_eq!(requirements().evaluate(&host), PreflightResult::Incompatible);
+    }
+}
