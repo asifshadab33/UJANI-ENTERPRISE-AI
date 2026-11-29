@@ -106,9 +106,26 @@ pub enum ComponentProvenanceError {
     InvalidSupportOwner,
 }
 
+/// Check the bounded HTTPS source shape without claiming URI canonicalization,
+/// DNS safety, signature verification or artifact authenticity.
+fn has_nonempty_https_authority(value: &str) -> bool {
+    let Some(remainder) = value.strip_prefix("https://") else {
+        return false;
+    };
+    let authority = remainder.split(['/', '?', '#']).next().unwrap_or_default();
+    !authority.is_empty()
+        && !authority.starts_with('.')
+        && !authority.ends_with('.')
+        && !authority.contains("..")
+        && !authority.contains('@')
+        && !authority.contains('\\')
+        && !authority.chars().any(char::is_whitespace)
+        && authority.chars().any(|character| character.is_ascii_alphanumeric())
+}
+
 impl ComponentProvenance {
     pub fn validate(&self) -> Result<(), ComponentProvenanceError> {
-        if !self.source_uri.starts_with("https://")
+        if !has_nonempty_https_authority(&self.source_uri)
             || self.source_uri.len() > 2048
             || self.source_uri.chars().any(char::is_control)
         {
@@ -175,6 +192,22 @@ mod tests {
             invalid.validate(),
             Err(ComponentProvenanceError::InvalidSource)
         );
+
+        for invalid_source in [
+            "https://",
+            "https:///artifact",
+            "https://user@upstream.example/artifact",
+            "https://bad host/artifact",
+            "https://../artifact",
+        ] {
+            let mut invalid = manifest.clone();
+            invalid.source_uri = invalid_source.into();
+            assert_eq!(
+                invalid.validate(),
+                Err(ComponentProvenanceError::InvalidSource),
+                "malformed HTTPS source must be rejected: {invalid_source:?}"
+            );
+        }
 
         let mut invalid = manifest.clone();
         invalid.artifact_sha256 = "not-a-digest".into();
