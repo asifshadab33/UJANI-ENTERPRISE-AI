@@ -71,9 +71,9 @@ impl ProfileResourceRequirements {
             && self.forbidden_service_conflicts.iter().all(|value| {
                 !value.is_empty()
                     && value.len() <= 128
-                    && value.bytes().all(|byte| {
-                        byte.is_ascii_alphanumeric() || b"._:-".contains(&byte)
-                    })
+                    && value
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
             })
             && self.forbidden_service_conflicts.iter().enumerate().all(
                 |(index, value)| {
@@ -89,9 +89,7 @@ impl ProfileResourceRequirements {
                 .required_capabilities
                 .iter()
                 .enumerate()
-                .all(|(index, value)| {
-                    !self.required_capabilities[index + 1..].contains(value)
-                })
+                .all(|(index, value)| !self.required_capabilities[index + 1..].contains(value))
     }
 
     /// Evaluate only facts that have been measured. Any known hard failure wins;
@@ -254,8 +252,7 @@ mod tests {
         );
 
         host.network_throughput_bps = Some(1_000_000_000);
-        host.active_service_identifiers =
-            Some(vec!["legacy_sensor".into()]);
+        host.active_service_identifiers = Some(vec!["legacy_sensor".into()]);
         assert_eq!(
             requirements().evaluate(&host),
             PreflightResult::Incompatible
@@ -305,7 +302,10 @@ mod tests {
         );
         host.memory_bytes = Some(16 * 1024 * 1024 * 1024);
         host.os_family = Some(HostOsFamily::MacOs);
-        assert_eq!(requirements().evaluate(&host), PreflightResult::Incompatible);
+        assert_eq!(
+            requirements().evaluate(&host),
+            PreflightResult::Incompatible
+        );
     }
 
     #[test]
