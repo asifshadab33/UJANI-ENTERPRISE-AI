@@ -14,13 +14,13 @@ pub mod self_evolution_module;
 pub mod self_evolution_patch;
 
 pub mod cache_partition;
-pub mod infrastructure_profiles;
 pub mod capability_registry;
 pub mod collective_defence_authority;
 pub mod collective_defence_consent;
 pub mod collective_defence_snapshot;
 pub mod connector_contract;
 pub mod cpu_capacity;
+pub mod infrastructure_profiles;
 /// Authenticated multi-resource placement checks for CPU/RAM/GPU/NPU/storage/network.
 pub mod resource_capacity;
 pub use resource_capacity::{
