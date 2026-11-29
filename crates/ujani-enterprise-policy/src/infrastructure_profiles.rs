@@ -115,6 +115,7 @@ fn has_nonempty_https_authority(value: &str) -> bool {
     let authority = remainder.split(['/', '?', '#']).next().unwrap_or_default();
     !authority.is_empty()
         && !authority.starts_with('.')
+        && !authority.starts_with(':')
         && !authority.ends_with('.')
         && !authority.contains("..")
         && !authority.contains('@')
@@ -196,6 +197,7 @@ mod tests {
         for invalid_source in [
             "https://",
             "https:///artifact",
+            "https://:443/artifact",
             "https://user@upstream.example/artifact",
             "https://bad host/artifact",
             "https://../artifact",
