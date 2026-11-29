@@ -77,9 +77,10 @@ impl ProfileResourceRequirements {
             && self
                 .minimum_network_throughput_bps
                 .is_none_or(|value| value > 0)
-            && self.forbidden_service_conflicts.iter().all(|value| {
-                valid_service_identifier(value)
-            })
+            && self
+                .forbidden_service_conflicts
+                .iter()
+                .all(|value| valid_service_identifier(value))
             && self
                 .forbidden_service_conflicts
                 .iter()
