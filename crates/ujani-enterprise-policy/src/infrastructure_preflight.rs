@@ -25,8 +25,12 @@ pub struct ProfileResourceRequirements {
     pub minimum_cpu_cores: Option<u16>,
     pub minimum_memory_bytes: Option<u64>,
     pub minimum_free_storage_bytes: Option<u64>,
+    pub minimum_network_interfaces: Option<u16>,
+    pub minimum_network_throughput_bps: Option<u64>,
     pub supported_os: Vec<HostOsFamily>,
     pub required_capabilities: Vec<HostCapability>,
+    /// Exact service identifiers that must not already be active on the host.
+    pub forbidden_service_conflicts: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,9 +38,13 @@ pub struct ObservedHostResources {
     pub cpu_cores: Option<u16>,
     pub memory_bytes: Option<u64>,
     pub free_storage_bytes: Option<u64>,
+    pub network_interfaces: Option<u16>,
+    pub network_throughput_bps: Option<u64>,
     pub os_family: Option<HostOsFamily>,
     /// None means capability inventory is unavailable; Some(empty) means none found.
     pub capabilities: Option<Vec<HostCapability>>,
+    /// None means service-conflict inventory is unavailable; Some(empty) means none found.
+    pub active_service_identifiers: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +62,24 @@ impl ProfileResourceRequirements {
             && self
                 .minimum_free_storage_bytes
                 .is_none_or(|value| value > 0)
+            && self
+                .minimum_network_interfaces
+                .is_none_or(|value| value > 0)
+            && self
+                .minimum_network_throughput_bps
+                .is_none_or(|value| value > 0)
+            && self.forbidden_service_conflicts.iter().all(|value| {
+                !value.is_empty()
+                    && value.len() <= 128
+                    && value.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric() || b"._:-".contains(&byte)
+                    })
+            })
+            && self.forbidden_service_conflicts.iter().enumerate().all(
+                |(index, value)| {
+                    !self.forbidden_service_conflicts[index + 1..].contains(value)
+                },
+            )
             && self
                 .supported_os
                 .iter()
@@ -97,6 +123,34 @@ impl ProfileResourceRequirements {
                 None => unknown = true,
             }
         }
+        if let Some(minimum) = self.minimum_network_interfaces {
+            match observed.network_interfaces {
+                Some(actual) if actual < minimum => return PreflightResult::Incompatible,
+                Some(_) => {}
+                None => unknown = true,
+            }
+        }
+        if let Some(minimum) = self.minimum_network_throughput_bps {
+            match observed.network_throughput_bps {
+                Some(actual) if actual < minimum => return PreflightResult::Incompatible,
+                Some(_) => {}
+                None => unknown = true,
+            }
+        }
+        if !self.forbidden_service_conflicts.is_empty() {
+            match observed.active_service_identifiers.as_ref() {
+                Some(actual)
+                    if self
+                        .forbidden_service_conflicts
+                        .iter()
+                        .any(|required| actual.contains(required)) =>
+                {
+                    return PreflightResult::Incompatible;
+                }
+                Some(_) => {}
+                None => unknown = true,
+            }
+        }
         if !self.supported_os.is_empty() {
             match observed.os_family {
                 Some(actual) if self.supported_os.contains(&actual) => {}
@@ -136,8 +190,11 @@ mod tests {
             minimum_cpu_cores: Some(4),
             minimum_memory_bytes: Some(8 * 1024 * 1024 * 1024),
             minimum_free_storage_bytes: Some(20 * 1024 * 1024 * 1024),
+            minimum_network_interfaces: Some(1),
+            minimum_network_throughput_bps: Some(100_000_000),
             supported_os: vec![HostOsFamily::Linux, HostOsFamily::Windows],
             required_capabilities: vec![HostCapability::ReadOnlyFirewallStatus],
+            forbidden_service_conflicts: vec!["legacy_sensor".into()],
         }
     }
 
@@ -146,8 +203,11 @@ mod tests {
             cpu_cores: Some(8),
             memory_bytes: Some(16 * 1024 * 1024 * 1024),
             free_storage_bytes: Some(100 * 1024 * 1024 * 1024),
+            network_interfaces: Some(2),
+            network_throughput_bps: Some(1_000_000_000),
             os_family: Some(HostOsFamily::Linux),
             capabilities: Some(vec![HostCapability::ReadOnlyFirewallStatus]),
+            active_service_identifiers: Some(Vec::new()),
         }
     }
 
@@ -173,6 +233,56 @@ mod tests {
         zero_memory.minimum_memory_bytes = Some(0);
         assert_eq!(
             zero_memory.evaluate(&observed()),
+            PreflightResult::InvalidRequirements
+        );
+    }
+
+    #[test]
+    fn network_capacity_and_service_conflicts_are_checked_without_invented_defaults() {
+        let mut host = observed();
+        host.network_interfaces = Some(0);
+        assert_eq!(
+            requirements().evaluate(&host),
+            PreflightResult::Incompatible
+        );
+
+        host.network_interfaces = Some(2);
+        host.network_throughput_bps = Some(1);
+        assert_eq!(
+            requirements().evaluate(&host),
+            PreflightResult::Incompatible
+        );
+
+        host.network_throughput_bps = Some(1_000_000_000);
+        host.active_service_identifiers =
+            Some(vec!["legacy_sensor".into()]);
+        assert_eq!(
+            requirements().evaluate(&host),
+            PreflightResult::Incompatible
+        );
+
+        host.active_service_identifiers = None;
+        assert_eq!(
+            requirements().evaluate(&host),
+            PreflightResult::Indeterminate
+        );
+    }
+
+    #[test]
+    fn invalid_network_requirements_and_duplicate_conflicts_fail_closed() {
+        let mut invalid = requirements();
+        invalid.minimum_network_interfaces = Some(0);
+        assert_eq!(
+            invalid.evaluate(&observed()),
+            PreflightResult::InvalidRequirements
+        );
+
+        invalid = requirements();
+        invalid
+            .forbidden_service_conflicts
+            .push("legacy_sensor".into());
+        assert_eq!(
+            invalid.evaluate(&observed()),
             PreflightResult::InvalidRequirements
         );
     }
@@ -219,8 +329,11 @@ mod tests {
             minimum_cpu_cores: None,
             minimum_memory_bytes: None,
             minimum_free_storage_bytes: None,
+            minimum_network_interfaces: None,
+            minimum_network_throughput_bps: None,
             supported_os: Vec::new(),
             required_capabilities: Vec::new(),
+            forbidden_service_conflicts: Vec::new(),
         };
         assert_eq!(no_constraints.evaluate(&host), PreflightResult::Compatible);
     }
