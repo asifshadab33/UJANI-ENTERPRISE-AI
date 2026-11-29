@@ -283,6 +283,43 @@ mod tests {
     }
 
     #[test]
+    fn every_authorization_scope_dimension_changes_partition_key() {
+        let base = partition("tenant-a").canonical_key_material().unwrap();
+
+        let mut changed = partition("tenant-a");
+        changed.site_id = Some("site-b".into());
+        assert_ne!(base, changed.canonical_key_material().unwrap());
+
+        let mut changed = partition("tenant-a");
+        changed.principal_id = "service-auditor".into();
+        assert_ne!(base, changed.canonical_key_material().unwrap());
+
+        let mut changed = partition("tenant-a");
+        changed.device_id = Some("device-02".into());
+        assert_ne!(base, changed.canonical_key_material().unwrap());
+
+        let mut changed = partition("tenant-a");
+        changed.resource_scope = "fleet-config".into();
+        assert_ne!(base, changed.canonical_key_material().unwrap());
+
+        let mut changed = partition("tenant-a");
+        changed.classification = CacheDataClassification::Restricted;
+        assert_ne!(base, changed.canonical_key_material().unwrap());
+
+        let mut changed = partition("tenant-a");
+        changed.policy_version = "policy-v2".into();
+        assert_ne!(base, changed.canonical_key_material().unwrap());
+
+        let mut changed = partition("tenant-a");
+        changed.provider_version = "agent-v2".into();
+        assert_ne!(base, changed.canonical_key_material().unwrap());
+
+        let mut changed = partition("tenant-a");
+        changed.schema_version = 2;
+        assert_ne!(base, changed.canonical_key_material().unwrap());
+    }
+
+    #[test]
     fn field_length_prefixes_prevent_delimiter_collisions() {
         let mut first = partition("tenant-a");
         first.resource_scope = "ab".into();
