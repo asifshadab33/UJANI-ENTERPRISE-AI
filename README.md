@@ -12,6 +12,10 @@ It is designed for controlled internal use, not a public marketplace for strange
 
 For the navigable guide to setup, build-from-zero instructions, repository folders, policy and service operation index, testing, troubleshooting and release gates, see the [UJANI Enterprise AI Project Handbook](docs/PROJECT-HANDBOOK.md). The handbook is versioned with the code and should be reviewed whenever commands, folders, interfaces, configuration or application behaviour change.
 
+### Administrator and operator help
+
+For safe console exploration, device-trust boundaries, resource-management guidance, troubleshooting and pilot-readiness requirements, see the [UJANI Enterprise AI Administrator & Operator Help Guide](docs/ADMIN-OPERATOR-HELP-AND-SUPPORT.md).
+
 ## Product principles
 
 - Only explicitly enrolled, organisation-authorised devices participate.
