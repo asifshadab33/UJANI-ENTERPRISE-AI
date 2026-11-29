@@ -75,11 +75,13 @@ impl ProfileResourceRequirements {
                         .bytes()
                         .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
             })
-            && self.forbidden_service_conflicts.iter().enumerate().all(
-                |(index, value)| {
+            && self
+                .forbidden_service_conflicts
+                .iter()
+                .enumerate()
+                .all(|(index, value)| {
                     !self.forbidden_service_conflicts[index + 1..].contains(value)
-                },
-            )
+                })
             && self
                 .supported_os
                 .iter()
@@ -323,7 +325,10 @@ mod tests {
     fn known_missing_capability_is_incompatible_but_empty_requirements_need_no_probe() {
         let mut host = observed();
         host.capabilities = Some(Vec::new());
-        assert_eq!(requirements().evaluate(&host), PreflightResult::Incompatible);
+        assert_eq!(
+            requirements().evaluate(&host),
+            PreflightResult::Incompatible
+        );
 
         let no_constraints = ProfileResourceRequirements {
             minimum_cpu_cores: None,
