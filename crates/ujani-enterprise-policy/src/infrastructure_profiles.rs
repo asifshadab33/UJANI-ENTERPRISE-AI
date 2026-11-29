@@ -82,7 +82,6 @@ pub const PROFILE_DEFINITIONS: [ProfileDefinition; 4] = [
 ];
 
 
-
 /// Provenance fields required before a profile component can be presented as
 /// installable. This is a manifest shape/validator only; it does not verify a
 /// signature, fetch an artifact, assert a licence, or install a component.
@@ -129,7 +128,10 @@ impl ComponentProvenance {
             return Err(ComponentProvenanceError::InvalidLicense);
         }
         if self.artifact_sha256.len() != 64
-            || !self.artifact_sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || !self
+                .artifact_sha256
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit())
         {
             return Err(ComponentProvenanceError::InvalidArtifactDigest);
         }
@@ -156,7 +158,6 @@ pub fn profile_definition(profile: InfrastructureProfile) -> &'static ProfileDef
 mod tests {
     use super::*;
 
-
     #[test]
     fn component_provenance_requires_source_version_license_digest_and_owner() {
         let manifest = ComponentProvenance {
@@ -171,7 +172,10 @@ mod tests {
 
         let mut invalid = manifest.clone();
         invalid.source_uri = "http://insecure.example/artifact".into();
-        assert_eq!(invalid.validate(), Err(ComponentProvenanceError::InvalidSource));
+        assert_eq!(
+            invalid.validate(),
+            Err(ComponentProvenanceError::InvalidSource)
+        );
 
         let mut invalid = manifest.clone();
         invalid.artifact_sha256 = "not-a-digest".into();
@@ -182,7 +186,10 @@ mod tests {
 
         let mut invalid = manifest.clone();
         invalid.spdx_license.clear();
-        assert_eq!(invalid.validate(), Err(ComponentProvenanceError::InvalidLicense));
+        assert_eq!(
+            invalid.validate(),
+            Err(ComponentProvenanceError::InvalidLicense)
+        );
 
         let mut invalid = manifest;
         invalid.support_owner = "owner\nforged".into();
