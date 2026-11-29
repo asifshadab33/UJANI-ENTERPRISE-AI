@@ -99,29 +99,41 @@ mod tests {
         for definition in PROFILE_DEFINITIONS {
             assert!(definition.requires_explicit_admin_selection);
             assert!(!definition.performs_privileged_changes);
-            assert!(definition.components.contains(&ProfileComponent::CoreControlPlane));
+            assert!(definition
+                .components
+                .contains(&ProfileComponent::CoreControlPlane));
         }
     }
 
     #[test]
     fn firewall_profile_is_read_only_and_does_not_enable_sensors() {
         let definition = profile_definition(InfrastructureProfile::FirewallOnly);
-        assert!(definition.components.contains(&ProfileComponent::ReadOnlyFirewallAdapter));
-        assert!(!definition.components.contains(&ProfileComponent::SuricataAdapter));
-        assert!(!definition.components.contains(&ProfileComponent::ZeekAdapter));
+        assert!(definition
+            .components
+            .contains(&ProfileComponent::ReadOnlyFirewallAdapter));
+        assert!(!definition
+            .components
+            .contains(&ProfileComponent::SuricataAdapter));
+        assert!(!definition
+            .components
+            .contains(&ProfileComponent::ZeekAdapter));
     }
 
     #[test]
     fn lightweight_profile_keeps_optional_sensors_out() {
         let definition = profile_definition(InfrastructureProfile::Lightweight);
         assert_eq!(definition.components.len(), 2);
-        assert!(!definition.components.contains(&ProfileComponent::LoggingAnalysisAdapter));
+        assert!(!definition
+            .components
+            .contains(&ProfileComponent::LoggingAnalysisAdapter));
     }
 
     #[test]
     fn malcolm_profile_integrates_upstream_instead_of_reimplementing_pipeline() {
         let definition = profile_definition(InfrastructureProfile::MalcolmIntegrated);
-        assert!(definition.components.contains(&ProfileComponent::MalcolmHealthAndDeepLinks));
+        assert!(definition
+            .components
+            .contains(&ProfileComponent::MalcolmHealthAndDeepLinks));
         assert!(!definition.components.contains(&ProfileComponent::SuricataAdapter));
         assert!(!definition.components.contains(&ProfileComponent::ZeekAdapter));
     }
