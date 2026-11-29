@@ -16,6 +16,7 @@
       <span id="connection" class="status status-unknown" role="status">Control plane not connected</span>
       <button id="demo" class="button button-secondary" type="button">Load demo data</button>
       <button id="refresh" class="button button-primary" type="button">Refresh live data</button>
+      <a class="button button-secondary" href="#help-support">Help &amp; support</a>
     </div>
   </header>
   <main class="layout">
@@ -132,6 +133,18 @@
     <section class="two-column">
       <article class="panel"><div class="section-title"><div><p class="eyebrow">ADMISSION</p><h2>Workload queue</h2></div></div><div id="workloads" class="list empty">No live workload data available.</div></article>
       <article class="panel"><div class="section-title"><div><p class="eyebrow">HUMAN CONTROL</p><h2>Approval requests</h2></div></div><div id="approvals" class="list empty">No live approval data available.</div></article>
+    </section>
+    <section id="help-support" class="panel" aria-labelledby="help-support-heading">
+      <div class="section-title"><div><p class="eyebrow">ADMINISTRATOR &amp; OPERATOR HELP</p><h2 id="help-support-heading">Help &amp; support</h2></div><span class="pill">Offline quick guide</span></div>
+      <div class="two-column">
+        <article><h3>Explore the console safely</h3><p class="muted">Load demo data to explore the interface. Demo devices, workloads, approvals and provider observations are synthetic—not connected to your organisation. Refresh live data only when a separately deployed, authenticated customer service is configured.</p></article>
+        <article><h3>Understand readiness</h3><p class="muted">This is a pre-alpha policy and operator-console prototype, not a production fleet manager. A visible inventory or policy primitive does not mean that a production agent, scheduler or remote execution service exists.</p></article>
+        <article><h3>Device owner and administrator consent</h3><p class="muted">Never use a device unless it is organisation-authorised and its owner has received clear disclosure and approved the exact scope. Consent must be revocable; missing, stale or conflicting trust evidence must fail closed.</p></article>
+        <article><h3>Resource and safety rules</h3><p class="muted">Do not wake sleeping devices. Admission must account for interactive use, fresh telemetry, CPU/RAM/storage, thermal and power state, quotas, data locality and isolation readiness. Do not override a failed gate to make a demonstration work.</p></article>
+      </div>
+      <div class="notice"><strong>Production deployment is not enabled.</strong><p>Production OIDC/HTTP identity integration, endpoint agent, live scheduler, remote execution, production key custody and OS-enforced workload isolation remain prerequisites. Do not enrol employee or production devices using this preview.</p></div>
+      <p class="muted">For detailed deployment gates, incident reporting, key recovery, tenant isolation and pilot readiness, read the <a href="https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/blob/main/docs/ADMIN-OPERATOR-HELP-AND-SUPPORT.md" target="_blank" rel="noopener noreferrer">full Administrator &amp; Operator Help Guide</a>. For suspected vulnerabilities, use the repository's private security-reporting process; never post credentials, private keys, customer data or raw employee telemetry in public issues.</p>
+      <p><a href="https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues" target="_blank" rel="noopener noreferrer">Report a software issue ↗</a></p>
     </section>
     <footer><span>UJANI Enterprise · Operator preview</span><span>Read-only · Same-origin API · No background polling</span></footer>
   </main>
