@@ -37,19 +37,19 @@ jobs:
           set -euo pipefail
           mkdir -p sbom
           mapfile -d '' candidates < <(
-            find . -type f \\( -name '*.cdx.json' -o -name '*.bom.json' -o -name 'bom.json' \\) \\
-              -not -path './.git/*' \\
+            find . -type f \( -name '*.cdx.json' -o -name '*.bom.json' -o -name 'bom.json' \) \
+              -not -path './.git/*' \
               -not -path './sbom/*' -print0 | sort -z
           )
           if [[ "${#candidates[@]}" -ne 1 ]]; then
-            printf 'Expected exactly 1 Enterprise SBOM file; found %s. Candidates:\\n' "${#candidates[@]}"
-            printf '  %s\\n' "${candidates[@]}"
+            printf 'Expected exactly 1 Enterprise SBOM file; found %s. Candidates:\n' "${#candidates[@]}"
+            printf '  %s\n' "${candidates[@]}"
             exit 1
           fi
           file="${candidates[0]}"
           test -s "$file"
           relative_path="${file#./}"
-          destination="${relative_path//\\//__}"
+          destination="${relative_path//\//__}"
           cp "$file" "sbom/$destination"
           sha256sum sbom/*.json > sbom/SHA256SUMS
 
