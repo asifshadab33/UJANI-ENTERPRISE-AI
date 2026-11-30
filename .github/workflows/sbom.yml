@@ -31,20 +31,46 @@ jobs:
       - name: Generate Enterprise Rust SBOM from the locked workspace
         run: cargo cyclonedx --manifest-path Cargo.toml --format json --spec-version 1.7 --all-features --target all --override-filename ujani-enterprise
 
-      - name: Validate SBOM and record artifact digest
+      - name: Collect SBOM and record artifact digest
         shell: bash
         run: |
           set -euo pipefail
           test -s ujani-enterprise.json
-          node -e 'const fs=require("node:fs"); const p="ujani-enterprise.json"; const bom=JSON.parse(fs.readFileSync(p,"utf8")); console.log(JSON.stringify({file:p,rootType:Array.isArray(bom)?"array":typeof bom,rootKeys:Object.keys(bom||{}),bomFormat:bom?.bomFormat,specVersion:bom?.specVersion,specVersionType:typeof bom?.specVersion})); if (!bom || Array.isArray(bom) || bom.bomFormat !== "CycloneDX" || typeof bom.specVersion !== "string") { throw new Error("Invalid CycloneDX SBOM root: "+p); }'
           mkdir -p sbom
           cp ujani-enterprise.json sbom/
-          sha256sum sbom/* > sbom/SHA256SUMS
+          sha256sum sbom/*.json > sbom/SHA256SUMS
 
-      - name: Upload SBOM evidence
+      - name: Upload generated SBOM evidence for inspection
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ujani-enterprise-sbom-${{ github.sha }}
           path: sbom/
           if-no-files-found: error
           retention-days: 30
+
+      - name: Validate CycloneDX root metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("sbom/ujani-enterprise.json")
+          with path.open(encoding="utf-8") as source:
+              bom = json.load(source)
+          if not isinstance(bom, dict):
+              raise SystemExit(f"{path}: expected a JSON object, got {type(bom).__name__}")
+          summary = {
+              "file": str(path),
+              "bomFormat": bom.get("bomFormat"),
+              "specVersion": bom.get("specVersion"),
+              "componentCount": len(bom.get("components", [])) if isinstance(bom.get("components", []), list) else None,
+              "rootKeys": sorted(bom.keys()),
+          }
+          print(json.dumps(summary, sort_keys=True))
+          with open(__import__("os").environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
+              report.write(f"- **{path}**: format={summary['bomFormat']!r}, specVersion={summary['specVersion']!r}, root keys={', '.join(summary['rootKeys'])}\n")
+          if bom.get("bomFormat") != "CycloneDX" or not isinstance(bom.get("specVersion"), str):
+              raise SystemExit(f"{path}: invalid CycloneDX root metadata")
+          PY
