@@ -48,9 +48,7 @@ jobs:
           fi
           file="${candidates[0]}"
           test -s "$file"
-          relative_path="${file#./}"
-          destination="${relative_path//\//__}"
-          cp "$file" "sbom/$destination"
+          cp "$file" sbom/ujani-enterprise.cdx.json
           sha256sum sbom/*.json > sbom/SHA256SUMS
 
       - name: Upload generated SBOM evidence for inspection
