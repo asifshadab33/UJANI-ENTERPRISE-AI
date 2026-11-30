@@ -1,0 +1,50 @@
+name: UJANI Enterprise SBOM
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enterprise-sbom-${{ github.event_name == 'schedule' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sbom:
+    name: Generate locked Rust workspace SBOM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+
+      - name: Install pinned CycloneDX Rust generator
+        run: cargo install cargo-cyclonedx --version 0.5.10 --locked
+
+      - name: Generate Enterprise Rust SBOM from the locked workspace
+        run: cargo cyclonedx --manifest-path Cargo.toml --format json --spec-version 1.7 --all-features --target all --override-filename ujani-enterprise
+
+      - name: Validate SBOM and record artifact digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s ujani-enterprise.json
+          node -e 'const fs=require("node:fs"); const bom=JSON.parse(fs.readFileSync("ujani-enterprise.json","utf8")); if (bom.bomFormat !== "CycloneDX" || !bom.components) { throw new Error("Invalid or unexpected CycloneDX SBOM"); }'
+          mkdir -p sbom
+          cp ujani-enterprise.json sbom/
+          sha256sum sbom/* > sbom/SHA256SUMS
+
+      - name: Upload SBOM evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ujani-enterprise-sbom-${{ github.sha }}
+          path: sbom/
+          if-no-files-found: error
+          retention-days: 30
