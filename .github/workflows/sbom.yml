@@ -35,9 +35,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s crates/ujani-enterprise-policy/ujani-enterprise.cdx.json
           mkdir -p sbom
-          cp crates/ujani-enterprise-policy/ujani-enterprise.cdx.json sbom/
+          mapfile -d '' candidates < <(
+            find . -type f \\( -name '*.cdx.json' -o -name '*.bom.json' -o -name 'bom.json' \\) \\
+              -not -path './.git/*' \\
+              -not -path './sbom/*' -print0 | sort -z
+          )
+          if [[ "${#candidates[@]}" -ne 1 ]]; then
+            printf 'Expected exactly 1 Enterprise SBOM file; found %s. Candidates:\\n' "${#candidates[@]}"
+            printf '  %s\\n' "${candidates[@]}"
+            exit 1
+          fi
+          file="${candidates[0]}"
+          test -s "$file"
+          relative_path="${file#./}"
+          destination="${relative_path//\\//__}"
+          cp "$file" "sbom/$destination"
           sha256sum sbom/*.json > sbom/SHA256SUMS
 
       - name: Upload generated SBOM evidence for inspection
