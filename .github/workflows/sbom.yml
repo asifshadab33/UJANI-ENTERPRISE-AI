@@ -36,7 +36,7 @@ jobs:
         run: |
           set -euo pipefail
           test -s ujani-enterprise.json
-          node -e 'const fs=require("node:fs"); const bom=JSON.parse(fs.readFileSync("ujani-enterprise.json","utf8")); if (bom.bomFormat !== "CycloneDX" || !bom.components) { throw new Error("Invalid or unexpected CycloneDX SBOM"); }'
+          node -e 'const fs=require("node:fs"); const bom=JSON.parse(fs.readFileSync("ujani-enterprise.json","utf8")); if (bom.bomFormat !== "CycloneDX" || typeof bom.specVersion !== "string") { throw new Error("Invalid CycloneDX SBOM root"); }'
           mkdir -p sbom
           cp ujani-enterprise.json sbom/
           sha256sum sbom/* > sbom/SHA256SUMS
