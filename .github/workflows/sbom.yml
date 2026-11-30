@@ -35,9 +35,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s ujani-enterprise.json
+          test -s crates/ujani-enterprise-policy/ujani-enterprise.cdx.json
           mkdir -p sbom
-          cp ujani-enterprise.json sbom/
+          cp crates/ujani-enterprise-policy/ujani-enterprise.cdx.json sbom/
           sha256sum sbom/*.json > sbom/SHA256SUMS
 
       - name: Upload generated SBOM evidence for inspection
@@ -54,9 +54,10 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import json
+          import os
           from pathlib import Path
 
-          path = Path("sbom/ujani-enterprise.json")
+          path = Path("sbom/ujani-enterprise.cdx.json")
           with path.open(encoding="utf-8") as source:
               bom = json.load(source)
           if not isinstance(bom, dict):
@@ -69,8 +70,8 @@ jobs:
               "rootKeys": sorted(bom.keys()),
           }
           print(json.dumps(summary, sort_keys=True))
-          with open(__import__("os").environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
-              report.write(f"- **{path}**: format={summary['bomFormat']!r}, specVersion={summary['specVersion']!r}, root keys={', '.join(summary['rootKeys'])}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
+              report.write(f"- **{path}**: format={summary['bomFormat']!r}, specVersion={summary['specVersion']!r}, root keys={', '.join(summary['rootKeys'])}\\n")
           if bom.get("bomFormat") != "CycloneDX" or not isinstance(bom.get("specVersion"), str):
               raise SystemExit(f"{path}: invalid CycloneDX root metadata")
           PY
