@@ -235,6 +235,7 @@ fn authorize_operator_route(
 pub enum OperatorRouteAuthenticationError {
     Authentication(OperatorAuthError),
     Authorization(OperatorAuthorizationError),
+    ResourceTenantResolutionUnavailable,
 }
 
 /// Authenticate and authorize one operator request in a single boundary.
@@ -268,6 +269,77 @@ where
         now_unix_ms,
     )
     .map_err(OperatorRouteAuthenticationError::Authorization)
+}
+
+/// Failure to resolve a resource's tenant from trusted server-side state.
+/// The public error intentionally does not distinguish missing resources from
+/// repository outages, so an unauthenticated or cross-tenant caller cannot use
+/// this boundary as a resource-existence oracle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResourceTenantResolutionError {
+    Unavailable,
+}
+
+/// Server-side lookup port for resource-scoped operator routes.
+///
+/// Implementations MUST look up the resource by its validated identifier in
+/// the customer-owned repository and return the tenant recorded on that
+/// authoritative resource row. They MUST NOT derive the tenant from a request
+/// header, URL tenant selector, query parameter or JSON tenant field.
+pub trait OperatorResourceTenantResolver {
+    fn resolve_resource_tenant(
+        &self,
+        route: OperatorHttpRoute,
+        resource_id: &str,
+    ) -> Result<String, ResourceTenantResolutionError>;
+}
+
+/// Authenticate first, then resolve a resource's tenant from trusted
+/// server-side state, and finally enforce tenant and role equality.
+///
+/// This API deliberately accepts a resource identifier—not a tenant ID—from
+/// the transport adapter. The resolver is not called until the session has
+/// passed signature, expiry and durable-revocation checks. The returned
+/// AuthorizedOperatorContext is still request-scoped: the host MUST bind it
+/// to one bounded database transaction using transaction-local tenant/role
+/// context and must not cache it or perform tenant queries outside that
+/// transaction. This function does not itself open or bind a database transaction.
+pub fn authorize_operator_route_for_resource<V, R, T>(
+    contract: &RouteContract,
+    verifier: &RevocableOperatorSessionVerifier<V, R>,
+    token: &str,
+    resource_id: &str,
+    resolver: &T,
+    now_unix_ms: u64,
+) -> Result<AuthorizedOperatorContext, OperatorRouteAuthenticationError>
+where
+    V: OperatorSessionVerifier,
+    R: OperatorSessionRevocationStore,
+    T: OperatorResourceTenantResolver,
+{
+    if !matches!(contract.principal, RoutePrincipal::Operator { .. }) {
+        return Err(OperatorRouteAuthenticationError::Authorization(
+            OperatorAuthorizationError::OperatorRouteRequired,
+        ));
+    }
+
+    let session = authenticate_current_operator_session(verifier, token, now_unix_ms)
+        .map_err(OperatorRouteAuthenticationError::Authentication)?;
+    let principal = AuthenticatedOperatorPrincipal::from_current_session(&session, now_unix_ms)
+        .map_err(OperatorRouteAuthenticationError::Authorization)?;
+
+    if !valid_identity_component(resource_id) {
+        return Err(OperatorRouteAuthenticationError::Authorization(
+            OperatorAuthorizationError::InvalidPrincipal,
+        ));
+    }
+
+    let resolved_tenant_id = resolver
+        .resolve_resource_tenant(contract.route, resource_id)
+        .map_err(|_| OperatorRouteAuthenticationError::ResourceTenantResolutionUnavailable)?;
+
+    authorize_operator_route(contract, Some(&principal), &resolved_tenant_id, now_unix_ms)
+        .map_err(OperatorRouteAuthenticationError::Authorization)
 }
 
 fn role_rank(role: OperatorRole) -> u8 {
@@ -1251,5 +1323,210 @@ mod authenticated_operator_route_tests {
                 OperatorAuthorizationError::TenantBoundaryMismatch
             ))
         );
+    }
+}
+
+#[cfg(test)]
+mod resource_tenant_resolution_tests {
+    use super::*;
+    use crate::operator_control_plane::OperatorSessionClaims;
+    use crate::operator_session_revocation::{
+        OperatorSessionRevocationStore, SessionRevocationStoreError,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct TestVerifier;
+
+    impl OperatorSessionVerifier for TestVerifier {
+        fn verify_session(
+            &self,
+            token: &str,
+            _now_unix_ms: u64,
+        ) -> Result<OperatorSessionClaims, OperatorAuthError> {
+            if token != "valid-test-token" {
+                return Err(OperatorAuthError::InvalidSignature);
+            }
+            Ok(OperatorSessionClaims {
+                subject_id: "operator-01".into(),
+                tenant_id: "tenant-a".into(),
+                role: OperatorRole::Administrator,
+                issued_at_unix_ms: 1_000,
+                expires_at_unix_ms: 9_000,
+                nonce: [0x33; 16],
+            })
+        }
+    }
+
+    struct NoRevocations;
+
+    impl OperatorSessionRevocationStore for NoRevocations {
+        fn is_revoked(
+            &self,
+            _tenant_id: &str,
+            _subject_id: &str,
+            _nonce: &[u8; 16],
+            _now_unix_ms: u64,
+        ) -> Result<bool, SessionRevocationStoreError> {
+            Ok(false)
+        }
+
+        fn revoke(
+            &self,
+            _tenant_id: &str,
+            _subject_id: &str,
+            _nonce: &[u8; 16],
+            _expires_at_unix_ms: u64,
+            _now_unix_ms: u64,
+        ) -> Result<(), SessionRevocationStoreError> {
+            Ok(())
+        }
+    }
+
+    struct FixedTenantResolver {
+        tenant_id: &'static str,
+        unavailable: bool,
+        calls: AtomicUsize,
+    }
+
+    impl FixedTenantResolver {
+        fn new(tenant_id: &'static str, unavailable: bool) -> Self {
+            Self {
+                tenant_id,
+                unavailable,
+                calls: AtomicUsize::new(0),
+            }
+        }
+    }
+
+    impl OperatorResourceTenantResolver for FixedTenantResolver {
+        fn resolve_resource_tenant(
+            &self,
+            route: OperatorHttpRoute,
+            resource_id: &str,
+        ) -> Result<String, ResourceTenantResolutionError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if self.unavailable
+                || route != OperatorHttpRoute::OperatorModelTaskMatch
+                || resource_id != "device-01"
+            {
+                return Err(ResourceTenantResolutionError::Unavailable);
+            }
+            Ok(self.tenant_id.to_string())
+        }
+    }
+
+    fn verifier() -> RevocableOperatorSessionVerifier<TestVerifier, NoRevocations> {
+        RevocableOperatorSessionVerifier::new(TestVerifier, NoRevocations)
+    }
+
+    fn model_match_route() -> RouteContract {
+        resolve_route(HttpMethod::Post, "/api/v1/operator/model-task-match").unwrap()
+    }
+
+    #[test]
+    fn tenant_is_derived_from_resolver_and_must_match_authenticated_session() {
+        let verifier = verifier();
+        let matching = FixedTenantResolver::new("tenant-a", false);
+        let context = authorize_operator_route_for_resource(
+            &model_match_route(),
+            &verifier,
+            "valid-test-token",
+            "device-01",
+            &matching,
+            2_000,
+        )
+        .unwrap();
+        assert_eq!(context.tenant_id(), "tenant-a");
+        assert_eq!(context.subject_id(), "operator-01");
+        assert_eq!(matching.calls.load(Ordering::SeqCst), 1);
+
+        let other_tenant = FixedTenantResolver::new("tenant-b", false);
+        assert_eq!(
+            authorize_operator_route_for_resource(
+                &model_match_route(),
+                &verifier,
+                "valid-test-token",
+                "device-01",
+                &other_tenant,
+                2_000,
+            ),
+            Err(OperatorRouteAuthenticationError::Authorization(
+                OperatorAuthorizationError::TenantBoundaryMismatch
+            ))
+        );
+    }
+
+    #[test]
+    fn authentication_precedes_resource_lookup_and_invalid_tokens_cannot_probe_resources() {
+        let verifier = verifier();
+        let resolver = FixedTenantResolver::new("tenant-a", false);
+        assert_eq!(
+            authorize_operator_route_for_resource(
+                &model_match_route(),
+                &verifier,
+                "attacker-token",
+                "device-01",
+                &resolver,
+                2_000,
+            ),
+            Err(OperatorRouteAuthenticationError::Authentication(
+                OperatorAuthError::InvalidSignature
+            ))
+        );
+        assert_eq!(resolver.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn invalid_resource_identifiers_and_lookup_failures_fail_closed() {
+        let verifier = verifier();
+        let resolver = FixedTenantResolver::new("tenant-a", false);
+        assert_eq!(
+            authorize_operator_route_for_resource(
+                &model_match_route(),
+                &verifier,
+                "valid-test-token",
+                "../tenant-b",
+                &resolver,
+                2_000,
+            ),
+            Err(OperatorRouteAuthenticationError::Authorization(
+                OperatorAuthorizationError::InvalidPrincipal
+            ))
+        );
+        assert_eq!(resolver.calls.load(Ordering::SeqCst), 0);
+
+        let unavailable = FixedTenantResolver::new("tenant-a", true);
+        assert_eq!(
+            authorize_operator_route_for_resource(
+                &model_match_route(),
+                &verifier,
+                "valid-test-token",
+                "device-01",
+                &unavailable,
+                2_000,
+            ),
+            Err(OperatorRouteAuthenticationError::ResourceTenantResolutionUnavailable)
+        );
+    }
+
+    #[test]
+    fn device_signature_and_public_routes_cannot_use_operator_resource_authorization() {
+        let verifier = verifier();
+        let resolver = FixedTenantResolver::new("tenant-a", false);
+        let health = resolve_route(HttpMethod::Get, "/healthz").unwrap();
+        assert_eq!(
+            authorize_operator_route_for_resource(
+                &health,
+                &verifier,
+                "valid-test-token",
+                "device-01",
+                &resolver,
+                2_000,
+            ),
+            Err(OperatorRouteAuthenticationError::Authorization(
+                OperatorAuthorizationError::OperatorRouteRequired
+            ))
+        );
+        assert_eq!(resolver.calls.load(Ordering::SeqCst), 0);
     }
 }
