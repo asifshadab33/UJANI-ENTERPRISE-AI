@@ -317,7 +317,9 @@ where
     R: OperatorSessionRevocationStore,
     T: OperatorResourceTenantResolver,
 {
-    if !matches!(contract.principal, RoutePrincipal::Operator { .. }) {
+    if !matches!(contract.principal, RoutePrincipal::Operator { .. })
+        || contract.route != OperatorHttpRoute::OperatorModelTaskMatch
+    {
         return Err(OperatorRouteAuthenticationError::Authorization(
             OperatorAuthorizationError::OperatorRouteRequired,
         ));
@@ -1517,6 +1519,20 @@ mod resource_tenant_resolution_tests {
         assert_eq!(
             authorize_operator_route_for_resource(
                 &health,
+                &verifier,
+                "valid-test-token",
+                "device-01",
+                &resolver,
+                2_000,
+            ),
+            Err(OperatorRouteAuthenticationError::Authorization(
+                OperatorAuthorizationError::OperatorRouteRequired
+            ))
+        );
+        let overview = resolve_route(HttpMethod::Get, "/api/v1/operator/overview").unwrap();
+        assert_eq!(
+            authorize_operator_route_for_resource(
+                &overview,
                 &verifier,
                 "valid-test-token",
                 "device-01",
