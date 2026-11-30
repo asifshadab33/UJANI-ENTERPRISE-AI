@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           mkdir -p sbom
           mapfile -d '' candidates < <(
-            find . -type f \( -name '*.cdx.json' -o -name '*.bom.json' -o -name 'bom.json' \) \
+            find . -type f \( -name 'ujani-enterprise.json' \) \
               -not -path './.git/*' \
               -not -path './sbom/*' -print0 | sort -z
           )
