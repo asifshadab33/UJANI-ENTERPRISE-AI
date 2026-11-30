@@ -49,6 +49,12 @@ The counts are distinct: registered is not trusted; trusted is not necessarily o
 
 The server must not expose secrets, prompts, local paths, employee activity details or raw telemetry in this overview. Return only the minimum operator-visible inventory and admission reason needed to administer the fleet.
 
+### Optional model/runtime inventory v2 projection
+
+The overview may include an optional `model_runtime_inventory_v2` member using the separately versioned projection schema. The console validates its bounded counts, exact field sets, evidence enums/timestamps, unique device/runtime/model references and same-device runtime links before rendering. The v2 view is independent of the legacy `model_inventory` member; absence means the service did not provide this projection, not that no models are installed.
+
+The v2 view displays runtime/model metadata, capability declarations, hardware summaries, estimated RAM/storage requirements, evidence freshness and matching server-reported device headroom. RAM fit is compared with total reported RAM only and is explicitly advisory. The projection contains no lease rows, so the console does not invent per-lease reservation state or infer task compatibility. The authenticated projection source and HTTP service are not deployed by this repository baseline; a UI implementation does not make the API live.
+
 ## Security and deployment requirements
 
 1. Serve over HTTPS behind the organization's identity provider; use secure, HttpOnly, SameSite session cookies and CSRF protection for any future state-changing routes.
