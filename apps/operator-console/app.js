@@ -1,4 +1,5 @@
 import { readBoundedJson as readBoundedCatalogueJson } from "./boundedJson.js";
+import { validateModelRuntimeInventoryV2Projection } from "./modelInventoryV2.js";
 
 const API_PATH = "/api/v1/operator/overview";
 const MAX_MODEL_CATALOGUE_BYTES = 256 * 1024;
@@ -270,6 +271,7 @@ function showDemoData() {
     ]
   });
   renderDemoModelInventory();
+  renderModelRuntimeInventoryV2(null);
   renderList("workloads", [
     { title: "DEMO · Internal document summary", state: "queued", class: "internal", reason: "Waiting for a suitable approved worker" }
   ], "No demo workloads.", ["state", "class", "reason"]);
@@ -621,6 +623,113 @@ function renderModelInventory(inventories, overview) {
     body.append(row);
   }
 }
+function modelRuntimeEvidenceSummary(label, evidence) {
+  if (!evidence) return label + ": Unknown";
+  const observed = evidence.observed_at_unix_ms == null ? "observation time unknown" : formatAge(evidence.observed_at_unix_ms);
+  return label + ": " + evidence.confidence + " · " + evidence.freshness + " · " + evidence.source + " · " + observed;
+}
+function renderModelRuntimeInventoryV2(projection, devices = []) {
+  const body = byId("model-runtime-v2");
+  const count = byId("model-runtime-v2-count");
+  body.replaceChildren();
+  const appendEmpty = (message) => {
+    const row = document.createElement("tr");
+    const cell = textCell(message);
+    cell.colSpan = 10;
+    cell.className = "empty";
+    row.append(cell);
+    body.append(row);
+  };
+  if (!projection) {
+    count.textContent = "Not provided";
+    appendEmpty("This control-plane response did not include the optional v2 projection. That does not mean devices have no installed models.");
+    return;
+  }
+  count.textContent = projection.returned_models.toLocaleString() + " model records · "
+    + projection.returned_devices.toLocaleString() + "/" + projection.total_devices.toLocaleString()
+    + " devices returned · " + projection.status.replaceAll("_", " ");
+  if (!["complete", "partial_response_budget"].includes(projection.status)) {
+    appendEmpty("Model/runtime inventory is " + projection.status.replaceAll("_", " ")
+      + ". No model availability or compatibility is inferred from this status.");
+    return;
+  }
+  if (!projection.records.length) {
+    appendEmpty(projection.status === "partial_response_budget"
+      ? "The response budget returned no complete device records. Retry with a narrower authorised fleet filter."
+      : "No device model/runtime records were included in this projection.");
+    return;
+  }
+
+  const rows = [];
+  for (const record of projection.records) {
+    if (record.models.length) {
+      for (const model of record.models) {
+        rows.push({
+          record,
+          model,
+          runtime: record.runtimes.find((runtime) => runtime.runtime_ref === model.runtime_ref) || null
+        });
+      }
+    } else if (record.runtimes.length) {
+      for (const runtime of record.runtimes) rows.push({ record, model: null, runtime });
+    } else {
+      rows.push({ record, model: null, runtime: null });
+    }
+  }
+
+  for (const item of rows) {
+    const { record, model, runtime } = item;
+    const row = document.createElement("tr");
+    row.append(textCell(record.device_ref));
+    row.append(textCell(record.platform.os + " · " + record.platform.architecture));
+    const acceleratorSummary = record.hardware.accelerators.length
+      ? record.hardware.accelerators.map((accelerator) => accelerator.kind.toUpperCase()
+        + " · " + formatMiB(accelerator.memory_mb)).join("; ")
+      : "No accelerator reported";
+    row.append(textCell(
+      "CPU " + (record.hardware.cpu_threads == null ? "unknown" : record.hardware.cpu_threads + " threads")
+      + " · RAM " + formatMiB(record.hardware.memory_total_mb)
+      + " · " + acceleratorSummary
+    ));
+    row.append(textCell(runtime
+      ? runtime.name + " · " + (runtime.version || "version unknown")
+      : model && model.runtime_ref ? model.runtime_ref + " · metadata unavailable" : "Runtime not reported"));
+    row.append(textCell(model
+      ? model.name + " · " + (model.version || "version unknown") + " · " + (model.family || "family unknown")
+      : "No model record reported"));
+    row.append(textCell(model && model.capabilities.length ? model.capabilities.join(", ") : "Not reported"));
+    row.append(textCell(model
+      ? "RAM " + formatMiB(model.estimated_ram_mb) + " · storage " + formatMiB(model.estimated_storage_mb)
+      : "Requirements not reported"));
+    let ramFit = "Unknown";
+    if (model && model.estimated_ram_mb != null && record.hardware.memory_total_mb != null) {
+      ramFit = model.estimated_ram_mb <= record.hardware.memory_total_mb
+        ? "Within total RAM estimate only"
+        : "Exceeds reported total RAM estimate";
+    }
+    row.append(textCell(ramFit + (ramFit === "Unknown" ? "" : " · free RAM/OS reserves not included")));
+    const device = devices.find((candidate) => candidate.device_id === record.device_ref);
+    row.append(textCell(device
+      ? "CPU " + (device.remaining_cpu_millis == null ? "unknown" : device.remaining_cpu_millis.toLocaleString() + " mCPU")
+        + " · RAM " + formatMiB(device.remaining_memory_mb)
+      : "No matching device headroom in this overview"));
+    const evidence = [
+      "Inventory " + formatAge(record.inventory_generated_at_unix_ms),
+      modelRuntimeEvidenceSummary("Platform", record.platform.evidence),
+      modelRuntimeEvidenceSummary("Hardware", record.hardware.evidence)
+    ];
+    if (runtime) evidence.push(modelRuntimeEvidenceSummary("Runtime", runtime.evidence));
+    if (model) evidence.push(modelRuntimeEvidenceSummary("Model", model.evidence));
+    row.append(textCell(evidence.join(" · ")));
+    body.append(row);
+  }
+  if (projection.status === "partial_response_budget") {
+    appendEmpty("Partial response budget: " + projection.returned_devices + " of " + projection.total_devices
+      + " devices and " + projection.returned_models + " of " + projection.total_models
+      + " model records were returned. Do not treat this view as a complete fleet inventory.");
+  }
+}
+
 const MAX_OVERVIEW_RESPONSE_BYTES = 8 * 1024 * 1024;
 const OVERVIEW_RESPONSE_LIMIT_LABEL = `${MAX_OVERVIEW_RESPONSE_BYTES / (1024 * 1024)} MiB`;
 const MAX_OVERVIEW_SNAPSHOT_AGE_MS = 5 * 60 * 1000;
@@ -837,6 +946,8 @@ function validOverview(data) {
     && data.model_inventory_returned_models === returnedModelCount
     && data.model_inventory_total_models >= data.model_inventory_returned_models
     && ["complete", "partial_response_budget"].includes(data.model_inventory_status)
+    && (data.model_runtime_inventory_v2 === undefined
+      || validateModelRuntimeInventoryV2Projection(data.model_runtime_inventory_v2, data.generated_at_unix_ms))
     && (data.model_inventory_status === "complete"
       ? data.model_inventory_total_devices === data.model_inventory_returned_devices
         && data.model_inventory_total_models === data.model_inventory_returned_models
@@ -863,6 +974,7 @@ function renderOverview(data) {
   renderDevices(data.devices);
   renderSecurityProviderInventory(data.security_provider_inventory || null);
   renderModelInventory(data.model_inventory || [], data);
+  renderModelRuntimeInventoryV2(data.model_runtime_inventory_v2 ?? null, data.devices);
   renderList("workloads", data.workloads, "No active workloads.", ["state", "class", "reason"]);
   renderList("approvals", data.approvals, "No pending approvals.", ["requester", "scope", "expires_at"]);
   byId("updated").textContent = "Snapshot: " + new Date(data.generated_at_unix_ms).toLocaleString();
@@ -891,6 +1003,7 @@ function clearOverview() {
   modelCell.className = "empty";
   modelRow.append(modelCell);
   modelBody.append(modelRow);
+  renderModelRuntimeInventoryV2(null);
   renderList("workloads", [], "No current workload data.", []);
   renderList("approvals", [], "No current approval data.", []);
 }
