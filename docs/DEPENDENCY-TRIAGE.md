@@ -1,7 +1,7 @@
 # Dependency advisory triage
 
 **Snapshot:** 2026-11-30  
-**Evidence:** Enterprise dependency-fix PR #395, exact-head RustSec check at `53efad5b61f1ab015148cd4cef16ea428879c033`.
+**Evidence:** Enterprise dependency-fix PR #395, RustSec workflow run attached to exact PR head `32985131565343e3c8dc0f8cfce1b3f8e019edae`.
 
 This register separates the patched vulnerability from remaining unmaintained-crate warnings. A successful audit after the patch does not mean the warnings are risk-free.
 
@@ -14,7 +14,7 @@ This register separates the patched vulnerability from remaining unmaintained-cr
 | RUSTSEC-2026-0370 — `zvariant` | 4.2.0 | B candidate — unmaintained | Reverse dependency and feature-use review pending. No ignore entry. |
 | RUSTSEC-2026-0372 — `zvariant_derive` | 4.2.0 | B candidate — unmaintained | Reverse dependency and build/runtime usage review pending. No ignore entry. |
 
-The exact-head PR #395 RustSec check passed after the curve25519-dalek update and reported three allowed unmaintained warnings. This is not an assertion that those crates are harmless or unreachable.
+The RustSec workflow attached to exact PR #395 head passed after the curve25519-dalek update and reported three allowed unmaintained warnings. This is not an assertion that those crates are harmless or unreachable.
 
 ## Required next evidence
 
