@@ -491,10 +491,17 @@ mod tests {
     use std::sync::Mutex;
     use tower::ServiceExt;
 
+    struct CapturedTelemetryRequest {
+        device_id: String,
+        path: String,
+        body: Vec<u8>,
+        headers: HeaderMap,
+    }
+
     struct MockTelemetryService {
         calls: AtomicUsize,
         error: Option<DeviceTelemetryServiceError>,
-        captured: Mutex<Option<(String, String, Vec<u8>, HeaderMap)>>,
+        captured: Mutex<Option<CapturedTelemetryRequest>>,
     }
 
     impl MockTelemetryService {
@@ -524,12 +531,12 @@ mod tests {
             Box::pin(async move {
                 self.calls.fetch_add(1, Ordering::SeqCst);
                 let mut captured = self.captured.lock().expect("test capture mutex");
-                *captured = Some((
-                    request.device_id,
-                    request.path,
-                    request.raw_body,
-                    request.device_headers,
-                ));
+                *captured = Some(CapturedTelemetryRequest {
+                    device_id: request.device_id,
+                    path: request.path,
+                    body: request.raw_body,
+                    headers: request.device_headers,
+                });
                 match self.error {
                     Some(error) => Err(error),
                     None => Ok(()),
@@ -597,15 +604,15 @@ mod tests {
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 1);
         let captured = telemetry.captured.lock().unwrap();
-        let (device_id, path, body, headers) = captured.as_ref().unwrap();
-        assert_eq!(device_id, "device-01");
-        assert_eq!(path, "/api/v1/devices/device-01/telemetry");
-        assert_eq!(body, &raw_body);
+        let captured = captured.as_ref().unwrap();
+        assert_eq!(captured.device_id, "device-01");
+        assert_eq!(captured.path, "/api/v1/devices/device-01/telemetry");
+        assert_eq!(captured.body, raw_body);
         assert_eq!(
-            headers.get("x-ujani-device-signature").unwrap(),
+            captured.headers.get("x-ujani-device-signature").unwrap(),
             "opaque-test-value"
         );
-        assert!(headers.get(COOKIE).is_none());
+        assert!(captured.headers.get(COOKIE).is_none());
     }
 
     #[tokio::test]
