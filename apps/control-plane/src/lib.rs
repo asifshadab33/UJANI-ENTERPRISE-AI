@@ -411,14 +411,12 @@ mod tests {
             .headers_mut()
             .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
         let fetch_site = HeaderName::from_static("sec-fetch-site");
-        let _ = request.headers_mut().append(
-            fetch_site.clone(),
-            HeaderValue::from_static("same-origin"),
-        );
-        let _ = request.headers_mut().append(
-            fetch_site,
-            HeaderValue::from_static("same-origin"),
-        );
+        let _ = request
+            .headers_mut()
+            .append(fetch_site.clone(), HeaderValue::from_static("same-origin"));
+        let _ = request
+            .headers_mut()
+            .append(fetch_site, HeaderValue::from_static("same-origin"));
 
         let response = router(service.clone()).oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
