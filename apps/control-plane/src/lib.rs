@@ -705,9 +705,11 @@ mod tests {
         let telemetry = Arc::new(MockTelemetryService::success());
         let mut too_many = telemetry_request(br#"{"schema_version":2}"#.to_vec());
         for index in 0..=MAX_DEVICE_AUTH_HEADER_FIELDS {
-            let name = HeaderName::from_bytes(format!("x-ujani-device-extra-{index}").as_bytes())
-                .unwrap();
-            let _ = too_many.headers_mut().insert(name, HeaderValue::from_static("v"));
+            let name =
+                HeaderName::from_bytes(format!("x-ujani-device-extra-{index}").as_bytes()).unwrap();
+            let _ = too_many
+                .headers_mut()
+                .insert(name, HeaderValue::from_static("v"));
         }
         let response =
             router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
