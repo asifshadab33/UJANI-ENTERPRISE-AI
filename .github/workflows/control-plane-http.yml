@@ -3,7 +3,6 @@ name: Customer-hosted control-plane HTTP adapter
 on:
   push:
     branches:
-      - feature/control-plane-http-readonly-20261201
       - main
     paths:
       - apps/control-plane/**
@@ -17,6 +16,10 @@ on:
       - apps/control-plane/**
       - crates/ujani-enterprise-policy/**
       - .github/workflows/control-plane-http.yml
+
+concurrency:
+  group: control-plane-http-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
