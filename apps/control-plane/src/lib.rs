@@ -296,6 +296,10 @@ mod tests {
         let _ = request
             .headers_mut()
             .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let _ = request.headers_mut().insert(
+            HeaderName::from_static("sec-fetch-site"),
+            HeaderValue::from_static("same-origin"),
+        );
         let response = router(service.clone()).oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(service.calls.load(Ordering::SeqCst), 1);
