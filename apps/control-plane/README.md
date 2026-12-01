@@ -14,7 +14,7 @@ This separate Cargo workspace provides the first HTTP transport adapter around t
 - Synchronous policy ports execute on Tokio's blocking pool.
 - Query strings and request bodies are rejected; other methods are not routed.
 - JSON responses use no-store/no-cache, nosniff, no-referrer and a restrictive content security policy.
-- No CORS allow-origin headers are emitted.
+- Browser requests with `Sec-Fetch-Site` present are accepted only when its value is `same-origin`; duplicate or other values are rejected. No CORS allow-origin headers are emitted.
 
 The cookie parser validates token shape only. It does not verify cryptography or issue cookies. The trusted host must issue the cookie over HTTPS with `Secure; HttpOnly; SameSite=Strict; Path=/`, no `Domain`, and the `__Host-` prefix.
 
@@ -27,7 +27,7 @@ The host composition root must provide and independently validate:
 3. A tenant-scoped PostgreSQL repository using a least-privileged runtime role and transaction-local tenant context derived only from verified server-side identity.
 4. A durable append-only audit sink and independent anti-rollback protection for critical records.
 5. Customer-managed key provisioning and platform credential-manager integration.
-6. HTTPS/TLS termination, secure cookie issuance, same-origin and Fetch-Metadata checks, request timeouts, concurrency/rate limits and operational health/readiness handling.
+6. HTTPS/TLS termination, secure cookie issuance and a configured Origin allowlist (the router rejects non-same-origin `Sec-Fetch-Site` values when present), request timeouts, concurrency/rate limits and operational health/readiness handling.
 7. Backup/restore, key rotation/revocation, incident response and customer-lab validation.
 
 None of these host components is created by this crate. There is no `main.rs`, listener, production database adapter, OIDC implementation, remote worker execution or OS workload isolation. Do not expose the router publicly or describe Enterprise as a deployed fleet manager.
