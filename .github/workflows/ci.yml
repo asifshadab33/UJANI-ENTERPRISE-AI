@@ -70,11 +70,15 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   customer-hosted-database-tests:
-    name: Customer-hosted PostgreSQL tenant isolation
+    name: Customer-hosted PostgreSQL tenant isolation (PostgreSQL ${{ matrix.postgres-version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres-version: ["16", "17"]
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.postgres-version }}
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -91,7 +95,7 @@ jobs:
       - name: Prepare PostgreSQL client from service container
         shell: bash
         run: |
-          container_id="$(docker ps --filter "ancestor=postgres:16" --format '{{.ID}}' | head -n1)"
+          container_id="$(docker ps --filter "ancestor=postgres:${{ matrix.postgres-version }}" --format '{{.ID}}' | head -n1)"
           test -n "$container_id"
           cat > "$RUNNER_TEMP/ujani-psql" <<'EOF'
           #!/usr/bin/env bash
