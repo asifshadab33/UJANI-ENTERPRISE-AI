@@ -210,6 +210,16 @@ mod tests {
     }
 
     #[test]
+    fn session_cookie_name_is_case_sensitive_and_aliases_are_not_accepted() {
+        let token = format!("01020304.{}", signature());
+        let wrong_case = format!("__host-ujani_operator_session={token}");
+        assert_eq!(
+            extract_operator_session_cookie(&[wrong_case.as_str()]),
+            Err(OperatorSessionCookieError::Missing)
+        );
+    }
+
+    #[test]
     fn unrelated_cookies_do_not_change_the_session_cookie_value() {
         let token = format!("01020304.{}", signature());
         let header = format!(
