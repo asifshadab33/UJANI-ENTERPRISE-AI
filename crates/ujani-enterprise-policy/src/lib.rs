@@ -1725,6 +1725,8 @@ mod tests {
 pub mod inventory;
 pub mod lease_control;
 pub mod operator_control_plane;
+/// Strict parser for the customer-hosted operator session cookie.
+pub mod operator_cookie;
 pub mod operator_http_contract;
 /// Fail-closed durable revocation boundary for operator sessions.
 pub mod operator_session_revocation;
