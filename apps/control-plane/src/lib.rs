@@ -538,6 +538,32 @@ mod tests {
         }
     }
 
+    struct PendingTelemetryService {
+        dropped: Arc<AtomicBool>,
+    }
+
+    struct DropSignal(Arc<AtomicBool>);
+
+    impl Drop for DropSignal {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    impl DeviceTelemetryIngestService for PendingTelemetryService {
+        fn ingest<'a>(
+            &'a self,
+            _request: DeviceTelemetryHttpRequest,
+        ) -> Pin<Box<dyn Future<Output = Result<(), DeviceTelemetryServiceError>> + Send + 'a>>
+        {
+            let dropped = Arc::clone(&self.dropped);
+            Box::pin(async move {
+                let _signal = DropSignal(dropped);
+                std::future::pending::<Result<(), DeviceTelemetryServiceError>>().await
+            })
+        }
+    }
+
     fn telemetry_request(body: Vec<u8>) -> HttpRequest<Body> {
         let mut request = HttpRequest::builder()
             .method(Method::POST)
@@ -624,6 +650,19 @@ mod tests {
                 .unwrap();
         assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
 
+        // A streaming/chunked body without Content-Length is still bounded by
+        // Axum's limited body reader before the service is invoked.
+        let unframed_oversized =
+            telemetry_request(vec![b'x'; MAX_DEVICE_INGEST_BODY_BYTES + 1]);
+        let response = router_with_device_telemetry(
+            Arc::new(MockService::success()),
+            telemetry.clone(),
+        )
+        .oneshot(unframed_oversized)
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
         let mut wrong_type = telemetry_request(br#"{"schema_version":2}"#.to_vec());
         let _ = wrong_type
             .headers_mut()
@@ -649,6 +688,24 @@ mod tests {
         assert_eq!(response.status(), StatusCode::CONFLICT);
         let body = to_bytes(response.into_body(), 1024).await.unwrap();
         assert_eq!(body.as_ref(), br#"{"error":"conflict"}"#);
+    }
+
+    #[tokio::test]
+    async fn telemetry_service_timeout_drops_the_pending_service_future() {
+        let dropped = Arc::new(AtomicBool::new(false));
+        let telemetry = Arc::new(PendingTelemetryService {
+            dropped: dropped.clone(),
+        });
+        let response = router_with_device_telemetry(
+            Arc::new(MockService::success()),
+            telemetry,
+        )
+        .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
+        .await
+        .unwrap();
+
+        assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
+        assert!(dropped.load(Ordering::SeqCst));
     }
 
     #[tokio::test]
