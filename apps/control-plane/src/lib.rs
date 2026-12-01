@@ -111,11 +111,7 @@ pub trait DeviceTelemetryIngestService: Send + Sync + 'static {
     fn ingest<'a>(
         &'a self,
         request: DeviceTelemetryHttpRequest,
-    ) -> Pin<
-        Box<
-            dyn Future<Output = Result<(), DeviceTelemetryServiceError>> + Send + 'a,
-        >,
-    >;
+    ) -> Pin<Box<dyn Future<Output = Result<(), DeviceTelemetryServiceError>> + Send + 'a>>;
 }
 
 #[derive(Clone)]
@@ -306,10 +302,7 @@ async fn device_telemetry(
     {
         Ok(Ok(bytes)) if !bytes.is_empty() => bytes.to_vec(),
         Ok(Ok(_)) => {
-            return json_response(
-                StatusCode::BAD_REQUEST,
-                r#"{"error":"empty_request_body"}"#,
-            );
+            return json_response(StatusCode::BAD_REQUEST, r#"{"error":"empty_request_body"}"#);
         }
         Ok(Err(_)) => {
             return json_response(
@@ -526,11 +519,8 @@ mod tests {
         fn ingest<'a>(
             &'a self,
             request: DeviceTelemetryHttpRequest,
-        ) -> Pin<
-            Box<
-                dyn Future<Output = Result<(), DeviceTelemetryServiceError>> + Send + 'a,
-            >,
-        > {
+        ) -> Pin<Box<dyn Future<Output = Result<(), DeviceTelemetryServiceError>> + Send + 'a>>
+        {
             Box::pin(async move {
                 self.calls.fetch_add(1, Ordering::SeqCst);
                 let mut captured = self.captured.lock().expect("test capture mutex");
@@ -572,13 +562,11 @@ mod tests {
             HeaderValue::from_static("__Host-ujani_operator_session=must-not-forward"),
         );
 
-        let response = router_with_device_telemetry(
-            Arc::new(MockService::success()),
-            telemetry.clone(),
-        )
-        .oneshot(request)
-        .await
-        .unwrap();
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(request)
+                .await
+                .unwrap();
 
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 1);
@@ -597,16 +585,14 @@ mod tests {
     #[tokio::test]
     async fn telemetry_ingress_rejects_query_and_cross_site_requests_before_dispatch() {
         let telemetry = Arc::new(MockTelemetryService::success());
-        let query = router_with_device_telemetry(
-            Arc::new(MockService::success()),
-            telemetry.clone(),
-        )
-        .oneshot(request(
-            Method::POST,
-            "/api/v1/devices/device-01/telemetry?tenant=tenant-b",
-        ))
-        .await
-        .unwrap();
+        let query =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(request(
+                    Method::POST,
+                    "/api/v1/devices/device-01/telemetry?tenant=tenant-b",
+                ))
+                .await
+                .unwrap();
         assert_eq!(query.status(), StatusCode::NOT_FOUND);
 
         let mut cross_site = telemetry_request(br#"{"schema_version":2}"#.to_vec());
@@ -614,13 +600,11 @@ mod tests {
             HeaderName::from_static("sec-fetch-site"),
             HeaderValue::from_static("cross-site"),
         );
-        let response = router_with_device_telemetry(
-            Arc::new(MockService::success()),
-            telemetry.clone(),
-        )
-        .oneshot(cross_site)
-        .await
-        .unwrap();
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(cross_site)
+                .await
+                .unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
     }
@@ -633,26 +617,22 @@ mod tests {
             CONTENT_LENGTH,
             HeaderValue::from_str(&(MAX_DEVICE_INGEST_BODY_BYTES + 1).to_string()).unwrap(),
         );
-        let response = router_with_device_telemetry(
-            Arc::new(MockService::success()),
-            telemetry.clone(),
-        )
-        .oneshot(oversized)
-        .await
-        .unwrap();
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(oversized)
+                .await
+                .unwrap();
         assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
 
         let mut wrong_type = telemetry_request(br#"{"schema_version":2}"#.to_vec());
         let _ = wrong_type
             .headers_mut()
             .insert(CONTENT_TYPE, HeaderValue::from_static("text/plain"));
-        let response = router_with_device_telemetry(
-            Arc::new(MockService::success()),
-            telemetry.clone(),
-        )
-        .oneshot(wrong_type)
-        .await
-        .unwrap();
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(wrong_type)
+                .await
+                .unwrap();
         assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
     }
@@ -662,13 +642,10 @@ mod tests {
         let telemetry = Arc::new(MockTelemetryService::failing(
             DeviceTelemetryServiceError::Conflict,
         ));
-        let response = router_with_device_telemetry(
-            Arc::new(MockService::success()),
-            telemetry,
-        )
-        .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
-        .await
-        .unwrap();
+        let response = router_with_device_telemetry(Arc::new(MockService::success()), telemetry)
+            .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::CONFLICT);
         let body = to_bytes(response.into_body(), 1024).await.unwrap();
         assert_eq!(body.as_ref(), br#"{"error":"conflict"}"#);
