@@ -652,15 +652,12 @@ mod tests {
 
         // A streaming/chunked body without Content-Length is still bounded by
         // Axum's limited body reader before the service is invoked.
-        let unframed_oversized =
-            telemetry_request(vec![b'x'; MAX_DEVICE_INGEST_BODY_BYTES + 1]);
-        let response = router_with_device_telemetry(
-            Arc::new(MockService::success()),
-            telemetry.clone(),
-        )
-        .oneshot(unframed_oversized)
-        .await
-        .unwrap();
+        let unframed_oversized = telemetry_request(vec![b'x'; MAX_DEVICE_INGEST_BODY_BYTES + 1]);
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(unframed_oversized)
+                .await
+                .unwrap();
         assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
 
         let mut wrong_type = telemetry_request(br#"{"schema_version":2}"#.to_vec());
@@ -696,13 +693,10 @@ mod tests {
         let telemetry = Arc::new(PendingTelemetryService {
             dropped: dropped.clone(),
         });
-        let response = router_with_device_telemetry(
-            Arc::new(MockService::success()),
-            telemetry,
-        )
-        .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
-        .await
-        .unwrap();
+        let response = router_with_device_telemetry(Arc::new(MockService::success()), telemetry)
+            .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
+            .await
+            .unwrap();
 
         assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
         assert!(dropped.load(Ordering::SeqCst));
