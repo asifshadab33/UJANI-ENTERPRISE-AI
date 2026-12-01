@@ -99,6 +99,9 @@ async fn operator_overview(
     }
 
     let (parts, body) = request.into_parts();
+    if is_cross_site_browser_request(&parts.headers) {
+        return json_response(StatusCode::FORBIDDEN, r#"{"error":"cross_origin_request_rejected"}"#);
+    }
     if has_unexpected_body(&parts.headers) {
         return json_response(
             StatusCode::BAD_REQUEST,
@@ -192,6 +195,14 @@ fn json_response(status: StatusCode, body: impl Into<Body>) -> Response {
         HeaderValue::from_static("application/json; charset=utf-8"),
     );
     response
+}
+
+fn is_cross_site_browser_request(headers: &HeaderMap) -> bool {
+    let mut values = headers.get_all("sec-fetch-site").iter();
+    match values.next() {
+        Some(value) => values.next().is_some() || value.as_bytes() != b"same-origin",
+        None => false,
+    }
 }
 
 fn has_unexpected_body(headers: &HeaderMap) -> bool {
@@ -305,6 +316,27 @@ mod tests {
             .append(COOKIE, HeaderValue::from_str(&cookie).unwrap());
         let response = router(service.clone()).oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(service.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn cross_site_fetch_metadata_is_rejected_before_service_dispatch() {
+        let service = Arc::new(MockService::success());
+        let mut cross_site = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = cross_site.headers_mut().insert(
+            HeaderName::from_static("sec-fetch-site"),
+            HeaderValue::from_static("cross-site"),
+        );
+        let response = router(service.clone()).oneshot(cross_site).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+        let mut same_site = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = same_site.headers_mut().insert(
+            HeaderName::from_static("sec-fetch-site"),
+            HeaderValue::from_static("same-site"),
+        );
+        let response = router(service.clone()).oneshot(same_site).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert_eq!(service.calls.load(Ordering::SeqCst), 0);
     }
 
