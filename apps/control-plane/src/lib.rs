@@ -487,7 +487,7 @@ fn current_unix_time_ms() -> Option<u64> {
 mod tests {
     use super::*;
     use axum::http::{Method, Request as HttpRequest};
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::Mutex;
     use tower::ServiceExt;
 
