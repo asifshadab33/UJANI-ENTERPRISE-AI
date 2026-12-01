@@ -1,6 +1,6 @@
 # UJANI Enterprise control-plane HTTP adapter
 
-**Status: pre-alpha, read-only router library. Not a deployable server.**
+**Status: pre-alpha router library with a read-only operator overview and an optional, injected telemetry-ingress port. Not a deployable server.**
 
 This separate Cargo workspace provides the first HTTP transport adapter around the existing Enterprise operator policy service core.
 
@@ -17,6 +17,17 @@ This separate Cargo workspace provides the first HTTP transport adapter around t
 - Browser requests with `Sec-Fetch-Site` present are accepted only when its value is `same-origin`; duplicate or other values are rejected. No CORS allow-origin headers are emitted.
 
 The cookie parser validates token shape only. It does not verify cryptography or issue cookies. The trusted host must issue the cookie over HTTPS with `Secure; HttpOnly; SameSite=Strict; Path=/`, no `Domain`, and the `__Host-` prefix.
+
+## Optional device-telemetry ingress
+
+- `POST /api/v1/devices/{device_id}/telemetry` is registered only by `router_with_device_telemetry`; the default `router` remains overview-only.
+- The transport adapter resolves the exact versioned route, rejects query strings and cross-site browser requests, requires JSON, caps the body at the existing 1 MiB route limit, and bounds body reading to two seconds.
+- It forwards the unchanged raw body and only `x-ujani-device-*` headers to the injected service. This namespace is an opaque transport hand-off, not a newly standardised device-agent wire format. The service must allowlist exact header names, reject duplicates and derive tenant/device/key identity from the verified signature—not from the path or body.
+- The service future has a five-second deadline. Timeout drops the future; the host implementation must use cancellation-safe I/O and ensure an uncommitted database transaction rolls back. It must not detach work or commit from an uncancellable blocking task.
+- The host service must call `authenticate_device_telemetry_request` with the exact received body, then invoke the generation-bound telemetry SQL function in the same tenant-scoped transaction. That SQL boundary rechecks organisation approval, current owner opt-in, key generation, replay, monotonic generation/sequence, sample freshness and reservation watermark.
+- The adapter returns `204 No Content` only after the injected service reports a committed transaction. It does not itself authenticate a device, validate the telemetry schema, persist telemetry, or create a reservation/lease. No worker dispatch or execution is exposed.
+
+The mock service in router tests verifies transport bounds and denial-before-dispatch only; it is not an authentication or database integration test. No production telemetry service implementation is included yet.
 
 ## Required host components before deployment
 
