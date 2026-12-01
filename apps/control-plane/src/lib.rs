@@ -41,6 +41,8 @@ pub const OPERATOR_OVERVIEW_PATH: &str = "/api/v1/operator/overview";
 pub const DEVICE_TELEMETRY_ROUTE_PATTERN: &str = "/api/v1/devices/{device_id}/telemetry";
 pub const DEVICE_TELEMETRY_BODY_TIMEOUT: Duration = Duration::from_secs(2);
 pub const DEVICE_TELEMETRY_SERVICE_TIMEOUT: Duration = Duration::from_secs(5);
+pub const MAX_DEVICE_AUTH_HEADER_FIELDS: usize = 8;
+pub const MAX_DEVICE_AUTH_HEADER_BYTES: usize = 4 * 1024;
 
 /// Synchronous service port. Implementations must verify the session and its
 /// durable revocation state, scope repository reads to its authenticated tenant, validate
@@ -325,10 +327,16 @@ async fn device_telemetry(
         );
     };
     let device_id = uri.path().split('/').nth(4).unwrap_or_default().to_owned();
+    let Some(device_headers) = extract_device_auth_headers(&parts.headers) else {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            r#"{"error":"invalid_device_auth_headers"}"#,
+        );
+    };
     let service_request = DeviceTelemetryHttpRequest {
         device_id,
         path: uri.path().to_owned(),
-        device_headers: extract_device_auth_headers(&parts.headers),
+        device_headers,
         raw_body,
         received_at_unix_ms,
     };
@@ -439,16 +447,28 @@ fn declared_content_length(headers: &HeaderMap) -> Result<Option<usize>, ()> {
     value.parse::<usize>().map(Some).map_err(|_| ())
 }
 
-fn extract_device_auth_headers(headers: &HeaderMap) -> HeaderMap {
+fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
     let mut selected = HeaderMap::new();
+    let mut field_count = 0usize;
+    let mut byte_count = 0usize;
     for name in headers.keys() {
-        if name.as_str().starts_with("x-ujani-device-") {
-            for value in headers.get_all(name).iter() {
-                let _ = selected.append(name.clone(), value.clone());
+        if !name.as_str().starts_with("x-ujani-device-") {
+            continue;
+        }
+        for value in headers.get_all(name).iter() {
+            field_count = field_count.checked_add(1)?;
+            byte_count = byte_count
+                .checked_add(name.as_str().len())?
+                .checked_add(value.as_bytes().len())?;
+            if field_count > MAX_DEVICE_AUTH_HEADER_FIELDS
+                || byte_count > MAX_DEVICE_AUTH_HEADER_BYTES
+            {
+                return None;
             }
+            let _ = selected.append(name.clone(), value.clone());
         }
     }
-    selected
+    Some(selected)
 }
 
 fn empty_response(status: StatusCode) -> Response {
@@ -677,6 +697,36 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn telemetry_ingress_bounds_device_auth_header_fields_and_bytes_before_dispatch() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+        let mut too_many = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        for index in 0..=MAX_DEVICE_AUTH_HEADER_FIELDS {
+            let name = HeaderName::from_bytes(format!("x-ujani-device-extra-{index}").as_bytes())
+                .unwrap();
+            let _ = too_many.headers_mut().insert(name, HeaderValue::from_static("v"));
+        }
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(too_many)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let mut too_large = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        let _ = too_large.headers_mut().insert(
+            HeaderName::from_static("x-ujani-device-signature"),
+            HeaderValue::from_bytes(&vec![b'a'; MAX_DEVICE_AUTH_HEADER_BYTES]).unwrap(),
+        );
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(too_large)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
     }
 
