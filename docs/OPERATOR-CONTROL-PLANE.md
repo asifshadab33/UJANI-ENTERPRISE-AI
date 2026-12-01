@@ -84,3 +84,12 @@ The recommended customer-owned topology, initial PostgreSQL tenant/RLS migration
 ## Model inventory v2 projection boundary
 
 The authenticated model-inventory v2 preflight and persistence path validates the shared descriptor, owner consent, organisation authorisation, device reference, freshness and privacy flags. The current operator overview and task matcher still consume the bounded v1 `OperatorModelInventoryView` projection. They do not yet preserve v2 per-capability evidence, tool/vision/embedding evidence, platform/accelerator compatibility or all resource estimates. Until a production repository adapter and versioned operator-view projection expose those fields, task matching must use only the v1 facts present in the overview and must not infer v2-only capabilities or placement compatibility. A v2 operator projection and its schema/console tests remain required before v2 metadata can drive placement decisions.
+
+
+## First customer-hosted HTTP adapter slice
+
+The separate `apps/control-plane` workspace now contains a read-only Axum router library for `GET /api/v1/operator/overview`. It reuses the versioned operator HTTP route contract, extracts exactly one `__Host-ujani_operator_session` cookie using the bounded policy-crate parser, and delegates signature, expiry, durable revocation, tenant scoping, response validation and audit acknowledgement to the existing `OperatorControlPlane` service core. The adapter only implements the service bridge for a `RevocableOperatorSessionVerifier` wrapper backed by an `OperatorSessionRevocationStore`.
+
+The route rejects query strings and request bodies, accepts no tenant identifier from the request, runs synchronous policy/repository calls on Tokio's blocking pool, and applies no-store, no-cache, nosniff, no-referrer and restrictive JSON response headers. It has no CORS allowlist and does not issue cookies.
+
+**This is an HTTP router library, not a live or deployable control-plane service.** It has no listener or executable composition root, production OIDC/SAML adapter, production PostgreSQL repository, durable audit backend, TLS termination, key-provisioning service, rate limiter or deployment configuration. The host must supply and validate those components, enforce same-origin/Origin and Fetch-Metadata policy, and use customer-managed credentials before exposing the router. Do not mark Enterprise integration-verified or release-ready on the strength of this route adapter or its unit tests alone.
