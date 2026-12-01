@@ -455,18 +455,23 @@ fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
         if !name.as_str().starts_with("x-ujani-device-") {
             continue;
         }
-        for value in headers.get_all(name).iter() {
-            field_count = field_count.checked_add(1)?;
-            byte_count = byte_count
-                .checked_add(name.as_str().len())?
-                .checked_add(value.as_bytes().len())?;
-            if field_count > MAX_DEVICE_AUTH_HEADER_FIELDS
-                || byte_count > MAX_DEVICE_AUTH_HEADER_BYTES
-            {
-                return None;
-            }
-            let _ = selected.append(name.clone(), value.clone());
+        let mut values = headers.get_all(name).iter();
+        let value = values.next()?;
+        // Authentication fields are singular. Reject duplicates instead of
+        // letting different proxies or parsers disagree about first/last value.
+        if values.next().is_some() {
+            return None;
         }
+        field_count = field_count.checked_add(1)?;
+        byte_count = byte_count
+            .checked_add(name.as_str().len())?
+            .checked_add(value.as_bytes().len())?;
+        if field_count > MAX_DEVICE_AUTH_HEADER_FIELDS
+            || byte_count > MAX_DEVICE_AUTH_HEADER_BYTES
+        {
+            return None;
+        }
+        let _ = selected.append(name.clone(), value.clone());
     }
     Some(selected)
 }
@@ -728,6 +733,25 @@ mod tests {
                 .oneshot(too_large)
                 .await
                 .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn telemetry_ingress_rejects_duplicate_device_auth_headers_before_dispatch() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+        let mut duplicate = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        let _ = duplicate.headers_mut().append(
+            HeaderName::from_static("x-ujani-device-signature"),
+            HeaderValue::from_static("second-value"),
+        );
+
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(duplicate)
+                .await
+                .unwrap();
+
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
     }
