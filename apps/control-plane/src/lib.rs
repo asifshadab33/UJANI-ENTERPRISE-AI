@@ -404,6 +404,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn duplicate_fetch_metadata_headers_are_rejected_before_service_dispatch() {
+        let service = Arc::new(MockService::success());
+        let mut request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let fetch_site = HeaderName::from_static("sec-fetch-site");
+        let _ = request.headers_mut().append(
+            fetch_site.clone(),
+            HeaderValue::from_static("same-origin"),
+        );
+        let _ = request.headers_mut().append(
+            fetch_site,
+            HeaderValue::from_static("same-origin"),
+        );
+
+        let response = router(service.clone()).oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(service.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
     async fn service_failures_are_not_exposed_as_internal_details() {
         let service = Arc::new(MockService::failing(OperatorServiceError::AuditUnavailable));
         let mut request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
