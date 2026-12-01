@@ -1,14 +1,17 @@
 #![forbid(unsafe_code)]
 
-//! Read-only HTTP adapter for the existing Enterprise operator service core.
+//! Customer-hosted HTTP adapter for the existing Enterprise policy service core.
 //!
-//! This crate deliberately does not create an identity provider, database
-//! repository, audit backend, session issuer or listener. A customer-hosted
-//! composition root must inject those trusted adapters before exposing the
-//! router. The overview request is authenticated by the existing policy
-//! service and is executed on Tokio's blocking pool because the policy ports
-//! are synchronous.
+//! The router exposes a read-only operator overview and an optional, bounded
+//! device-telemetry ingress port. It deliberately does not create an identity
+//! provider, database repository, audit backend, session issuer or listener.
+//! The telemetry route is absent unless a trusted ingest service is explicitly
+//! injected. That service owns device-signature verification, current trust and
+//! dual-consent checks, replay/order enforcement and the committing database
+//! transaction. This crate never dispatches workloads.
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -20,7 +23,7 @@ use axum::http::header::{
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::Router;
 use ujani_enterprise_policy::operator_control_plane::{
     OperatorAuditSink, OperatorControlPlane, OperatorOverviewRepository, OperatorServiceError,
@@ -28,13 +31,16 @@ use ujani_enterprise_policy::operator_control_plane::{
 };
 use ujani_enterprise_policy::operator_cookie::extract_operator_session_cookie;
 use ujani_enterprise_policy::operator_http_contract::{
-    resolve_route, HttpMethod, OperatorHttpRoute,
+    resolve_route, HttpMethod, OperatorHttpRoute, MAX_DEVICE_INGEST_BODY_BYTES,
 };
 use ujani_enterprise_policy::operator_session_revocation::{
     OperatorSessionRevocationStore, RevocableOperatorSessionVerifier,
 };
 
 pub const OPERATOR_OVERVIEW_PATH: &str = "/api/v1/operator/overview";
+pub const DEVICE_TELEMETRY_ROUTE_PATTERN: &str = "/api/v1/devices/{device_id}/telemetry";
+pub const DEVICE_TELEMETRY_BODY_TIMEOUT: Duration = Duration::from_secs(2);
+pub const DEVICE_TELEMETRY_SERVICE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Synchronous service port. Implementations must verify the session and its
 /// durable revocation state, scope repository reads to its authenticated tenant, validate
@@ -65,21 +71,97 @@ where
     }
 }
 
+/// The untrusted transport envelope passed to the injected device service.
+/// The raw body is unchanged from the bytes received by Axum. Only headers in
+/// the reserved x-ujani-device-* namespace are forwarded; the adapter does not
+/// define their serialization or treat them as authenticated claims.
+#[derive(Debug, Clone)]
+pub struct DeviceTelemetryHttpRequest {
+    pub device_id: String,
+    pub path: String,
+    pub device_headers: HeaderMap,
+    pub raw_body: Vec<u8>,
+    pub received_at_unix_ms: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceTelemetryServiceError {
+    Unauthorized,
+    Forbidden,
+    InvalidRequest,
+    Conflict,
+    Unavailable,
+}
+
+/// Trusted host port for the telemetry transaction.
+///
+/// Implementations MUST parse an explicit allowlist of device headers, create
+/// a SignedDeviceRequest, call the policy crate's
+/// authenticate_device_telemetry_request with the exact raw_body, and then
+/// call accept_authenticated_device_telemetry_v3 inside a tenant-scoped
+/// transaction. The database must recheck active key, organisation approval,
+/// current owner consent, replay and monotonic generation/sequence. Return Ok
+/// only after the sample and minimal audit receipt commit atomically.
+///
+/// The future must be cancellation-safe: dropping it on timeout must cancel
+/// pending I/O and roll back an uncommitted transaction. Do not detach work or
+/// move the commit into an uncancellable blocking task. Never log or persist
+/// raw headers/body. No workload, lease or execution permission is created.
+pub trait DeviceTelemetryIngestService: Send + Sync + 'static {
+    fn ingest<'a>(
+        &'a self,
+        request: DeviceTelemetryHttpRequest,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<(), DeviceTelemetryServiceError>> + Send + 'a,
+        >,
+    >;
+}
+
 #[derive(Clone)]
 struct AppState {
     service: Arc<dyn OperatorOverviewService>,
+    telemetry: Option<Arc<dyn DeviceTelemetryIngestService>>,
 }
 
-/// Build the read-only router around already-configured, trusted service
-/// adapters. Do not expose it until the host has a real identity-provider
-/// adapter, durable tenant repository, durable audit sink, TLS termination,
-/// and customer-owned key custody configured.
+/// Build the overview-only router. Device telemetry remains unavailable unless
+/// the host explicitly injects a trusted ingest service with
+/// router_with_device_telemetry.
 pub fn router(service: Arc<dyn OperatorOverviewService>) -> Router {
-    Router::new()
-        .route(OPERATOR_OVERVIEW_PATH, get(operator_overview))
-        .fallback(not_found)
+    build_router(
+        AppState {
+            service,
+            telemetry: None,
+        },
+        false,
+    )
+}
+
+/// Build the router with an explicitly supplied device-telemetry transaction
+/// service. This does not make the crate a deployable server: the caller must
+/// still provide trusted identity, database, audit, TLS and key-custody
+/// adapters before exposing it.
+pub fn router_with_device_telemetry(
+    service: Arc<dyn OperatorOverviewService>,
+    telemetry: Arc<dyn DeviceTelemetryIngestService>,
+) -> Router {
+    build_router(
+        AppState {
+            service,
+            telemetry: Some(telemetry),
+        },
+        true,
+    )
+}
+
+fn build_router(state: AppState, enable_telemetry: bool) -> Router {
+    let mut app = Router::new().route(OPERATOR_OVERVIEW_PATH, get(operator_overview));
+    if enable_telemetry {
+        app = app.route(DEVICE_TELEMETRY_ROUTE_PATTERN, post(device_telemetry));
+    }
+    app.fallback(not_found)
         .layer(middleware::from_fn(security_headers))
-        .with_state(AppState { service })
+        .with_state(state)
 }
 
 async fn operator_overview(
@@ -165,6 +247,114 @@ async fn operator_overview(
     }
 }
 
+async fn device_telemetry(
+    State(state): State<AppState>,
+    OriginalUri(uri): OriginalUri,
+    request: Request,
+) -> Response {
+    if uri.query().is_some() {
+        return json_response(StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#);
+    }
+
+    let Some(contract) = resolve_route(HttpMethod::Post, uri.path()) else {
+        return json_response(StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#);
+    };
+    if contract.route != OperatorHttpRoute::DeviceTelemetry
+        || contract.max_body_bytes != MAX_DEVICE_INGEST_BODY_BYTES
+    {
+        return json_response(StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#);
+    }
+    let Some(service) = state.telemetry.as_ref().cloned() else {
+        return json_response(StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#);
+    };
+
+    let (parts, body) = request.into_parts();
+    if is_cross_site_browser_request(&parts.headers) {
+        return json_response(
+            StatusCode::FORBIDDEN,
+            r#"{"error":"cross_origin_request_rejected"}"#,
+        );
+    }
+    if !is_json_content_type(&parts.headers) {
+        return json_response(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            r#"{"error":"unsupported_media_type"}"#,
+        );
+    }
+
+    let declared_length = match declared_content_length(&parts.headers) {
+        Ok(length) => length,
+        Err(()) => {
+            return json_response(
+                StatusCode::BAD_REQUEST,
+                r#"{"error":"invalid_request_framing"}"#,
+            );
+        }
+    };
+    if declared_length.is_some_and(|length| length > contract.max_body_bytes) {
+        return json_response(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            r#"{"error":"request_body_too_large"}"#,
+        );
+    }
+
+    let raw_body = match tokio::time::timeout(
+        DEVICE_TELEMETRY_BODY_TIMEOUT,
+        to_bytes(body, contract.max_body_bytes),
+    )
+    .await
+    {
+        Ok(Ok(bytes)) if !bytes.is_empty() => bytes.to_vec(),
+        Ok(Ok(_)) => {
+            return json_response(
+                StatusCode::BAD_REQUEST,
+                r#"{"error":"empty_request_body"}"#,
+            );
+        }
+        Ok(Err(_)) => {
+            return json_response(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                r#"{"error":"request_body_too_large_or_invalid"}"#,
+            );
+        }
+        Err(_) => {
+            return json_response(
+                StatusCode::REQUEST_TIMEOUT,
+                r#"{"error":"request_body_timeout"}"#,
+            );
+        }
+    };
+
+    let Some(received_at_unix_ms) = current_unix_time_ms() else {
+        return json_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            r#"{"error":"service_unavailable"}"#,
+        );
+    };
+    let device_id = uri.path().split('/').nth(4).unwrap_or_default().to_owned();
+    let service_request = DeviceTelemetryHttpRequest {
+        device_id,
+        path: uri.path().to_owned(),
+        device_headers: extract_device_auth_headers(&parts.headers),
+        raw_body,
+        received_at_unix_ms,
+    };
+
+    match tokio::time::timeout(
+        DEVICE_TELEMETRY_SERVICE_TIMEOUT,
+        service.ingest(service_request),
+    )
+    .await
+    {
+        Ok(Ok(())) => empty_response(StatusCode::NO_CONTENT),
+        Ok(Err(error)) => device_telemetry_error_response(error),
+        Err(_) => json_response(
+            StatusCode::GATEWAY_TIMEOUT,
+            r#"{"error":"service_timeout"}"#,
+        ),
+    }
+}
+
 async fn not_found() -> Response {
     json_response(StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#)
 }
@@ -218,6 +408,83 @@ fn has_unexpected_body(headers: &HeaderMap) -> bool {
     headers.contains_key(TRANSFER_ENCODING)
 }
 
+fn is_json_content_type(headers: &HeaderMap) -> bool {
+    let mut values = headers.get_all(CONTENT_TYPE).iter();
+    let Some(value) = values.next() else {
+        return false;
+    };
+    if values.next().is_some() {
+        return false;
+    }
+    let Ok(value) = value.to_str() else {
+        return false;
+    };
+    let mut parameters = value.split(';');
+    if !parameters
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .eq_ignore_ascii_case("application/json")
+    {
+        return false;
+    }
+    parameters.all(|parameter| parameter.trim().eq_ignore_ascii_case("charset=utf-8"))
+}
+
+fn declared_content_length(headers: &HeaderMap) -> Result<Option<usize>, ()> {
+    let mut values = headers.get_all(CONTENT_LENGTH).iter();
+    let Some(value) = values.next() else {
+        return Ok(None);
+    };
+    if values.next().is_some() || headers.contains_key(TRANSFER_ENCODING) {
+        return Err(());
+    }
+    let value = value.to_str().map_err(|_| ())?;
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(());
+    }
+    value.parse::<usize>().map(Some).map_err(|_| ())
+}
+
+fn extract_device_auth_headers(headers: &HeaderMap) -> HeaderMap {
+    let mut selected = HeaderMap::new();
+    for name in headers.keys() {
+        if name.as_str().starts_with("x-ujani-device-") {
+            for value in headers.get_all(name).iter() {
+                let _ = selected.append(name.clone(), value.clone());
+            }
+        }
+    }
+    selected
+}
+
+fn empty_response(status: StatusCode) -> Response {
+    let mut response = Response::new(Body::empty());
+    *response.status_mut() = status;
+    response
+}
+
+fn device_telemetry_error_response(error: DeviceTelemetryServiceError) -> Response {
+    match error {
+        DeviceTelemetryServiceError::Unauthorized => {
+            json_response(StatusCode::UNAUTHORIZED, r#"{"error":"unauthorized"}"#)
+        }
+        DeviceTelemetryServiceError::Forbidden => {
+            json_response(StatusCode::FORBIDDEN, r#"{"error":"forbidden"}"#)
+        }
+        DeviceTelemetryServiceError::InvalidRequest => {
+            json_response(StatusCode::BAD_REQUEST, r#"{"error":"invalid_request"}"#)
+        }
+        DeviceTelemetryServiceError::Conflict => {
+            json_response(StatusCode::CONFLICT, r#"{"error":"conflict"}"#)
+        }
+        DeviceTelemetryServiceError::Unavailable => json_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            r#"{"error":"service_unavailable"}"#,
+        ),
+    }
+}
+
 fn current_unix_time_ms() -> Option<u64> {
     let duration = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
     u64::try_from(duration.as_millis()).ok()
@@ -228,7 +495,193 @@ mod tests {
     use super::*;
     use axum::http::{Method, Request as HttpRequest};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
     use tower::ServiceExt;
+
+    struct MockTelemetryService {
+        calls: AtomicUsize,
+        error: Option<DeviceTelemetryServiceError>,
+        captured: Mutex<Option<(String, String, Vec<u8>, HeaderMap)>>,
+    }
+
+    impl MockTelemetryService {
+        fn success() -> Self {
+            Self {
+                calls: AtomicUsize::new(0),
+                error: None,
+                captured: Mutex::new(None),
+            }
+        }
+
+        fn failing(error: DeviceTelemetryServiceError) -> Self {
+            Self {
+                calls: AtomicUsize::new(0),
+                error: Some(error),
+                captured: Mutex::new(None),
+            }
+        }
+    }
+
+    impl DeviceTelemetryIngestService for MockTelemetryService {
+        fn ingest<'a>(
+            &'a self,
+            request: DeviceTelemetryHttpRequest,
+        ) -> Pin<
+            Box<
+                dyn Future<Output = Result<(), DeviceTelemetryServiceError>> + Send + 'a,
+            >,
+        > {
+            Box::pin(async move {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                let mut captured = self.captured.lock().expect("test capture mutex");
+                *captured = Some((
+                    request.device_id,
+                    request.path,
+                    request.raw_body,
+                    request.device_headers,
+                ));
+                match self.error {
+                    Some(error) => Err(error),
+                    None => Ok(()),
+                }
+            })
+        }
+    }
+
+    fn telemetry_request(body: Vec<u8>) -> HttpRequest<Body> {
+        let mut request = HttpRequest::builder()
+            .method(Method::POST)
+            .uri("/api/v1/devices/device-01/telemetry")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        let _ = request.headers_mut().insert(
+            HeaderName::from_static("x-ujani-device-signature"),
+            HeaderValue::from_static("opaque-test-value"),
+        );
+        request
+    }
+
+    #[tokio::test]
+    async fn telemetry_ingress_is_opt_in_and_preserves_the_exact_bounded_body() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+        let raw_body = br#"{"schema_version":2,"device_id":"device-01"}"#.to_vec();
+        let mut request = telemetry_request(raw_body.clone());
+        let _ = request.headers_mut().insert(
+            COOKIE,
+            HeaderValue::from_static("__Host-ujani_operator_session=must-not-forward"),
+        );
+
+        let response = router_with_device_telemetry(
+            Arc::new(MockService::success()),
+            telemetry.clone(),
+        )
+        .oneshot(request)
+        .await
+        .unwrap();
+
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 1);
+        let captured = telemetry.captured.lock().unwrap();
+        let (device_id, path, body, headers) = captured.as_ref().unwrap();
+        assert_eq!(device_id, "device-01");
+        assert_eq!(path, "/api/v1/devices/device-01/telemetry");
+        assert_eq!(body, &raw_body);
+        assert_eq!(
+            headers.get("x-ujani-device-signature").unwrap(),
+            "opaque-test-value"
+        );
+        assert!(headers.get(COOKIE).is_none());
+    }
+
+    #[tokio::test]
+    async fn telemetry_ingress_rejects_query_and_cross_site_requests_before_dispatch() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+        let query = router_with_device_telemetry(
+            Arc::new(MockService::success()),
+            telemetry.clone(),
+        )
+        .oneshot(request(
+            Method::POST,
+            "/api/v1/devices/device-01/telemetry?tenant=tenant-b",
+        ))
+        .await
+        .unwrap();
+        assert_eq!(query.status(), StatusCode::NOT_FOUND);
+
+        let mut cross_site = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        let _ = cross_site.headers_mut().insert(
+            HeaderName::from_static("sec-fetch-site"),
+            HeaderValue::from_static("cross-site"),
+        );
+        let response = router_with_device_telemetry(
+            Arc::new(MockService::success()),
+            telemetry.clone(),
+        )
+        .oneshot(cross_site)
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn telemetry_ingress_rejects_oversized_or_non_json_requests_before_dispatch() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+        let mut oversized = telemetry_request(vec![b'x'; MAX_DEVICE_INGEST_BODY_BYTES + 1]);
+        let _ = oversized.headers_mut().insert(
+            CONTENT_LENGTH,
+            HeaderValue::from_str(&(MAX_DEVICE_INGEST_BODY_BYTES + 1).to_string()).unwrap(),
+        );
+        let response = router_with_device_telemetry(
+            Arc::new(MockService::success()),
+            telemetry.clone(),
+        )
+        .oneshot(oversized)
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+        let mut wrong_type = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        let _ = wrong_type
+            .headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static("text/plain"));
+        let response = router_with_device_telemetry(
+            Arc::new(MockService::success()),
+            telemetry.clone(),
+        )
+        .oneshot(wrong_type)
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn telemetry_ingress_maps_service_failures_to_generic_statuses() {
+        let telemetry = Arc::new(MockTelemetryService::failing(
+            DeviceTelemetryServiceError::Conflict,
+        ));
+        let response = router_with_device_telemetry(
+            Arc::new(MockService::success()),
+            telemetry,
+        )
+        .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(body.as_ref(), br#"{"error":"conflict"}"#);
+    }
+
+    #[tokio::test]
+    async fn overview_only_router_does_not_expose_device_telemetry() {
+        let response = router(Arc::new(MockService::success()))
+            .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
 
     struct MockService {
         calls: AtomicUsize,
