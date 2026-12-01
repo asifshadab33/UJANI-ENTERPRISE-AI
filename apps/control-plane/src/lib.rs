@@ -466,8 +466,7 @@ fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
         byte_count = byte_count
             .checked_add(name.as_str().len())?
             .checked_add(value.as_bytes().len())?;
-        if field_count > MAX_DEVICE_AUTH_HEADER_FIELDS
-            || byte_count > MAX_DEVICE_AUTH_HEADER_BYTES
+        if field_count > MAX_DEVICE_AUTH_HEADER_FIELDS || byte_count > MAX_DEVICE_AUTH_HEADER_BYTES
         {
             return None;
         }
