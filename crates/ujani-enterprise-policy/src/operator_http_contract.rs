@@ -1484,17 +1484,15 @@ mod resource_tenant_resolution_tests {
         let resolver = FixedTenantResolver::new("tenant-a", false);
 
         // The fixture session expires at 9_000 ms; equality is expired, not current.
-        assert!(
-            authorize_operator_route_for_resource(
-                &model_match_route(),
-                &verifier,
-                "valid-test-token",
-                "device-01",
-                &resolver,
-                9_000,
-            )
-            .is_err()
-        );
+        assert!(authorize_operator_route_for_resource(
+            &model_match_route(),
+            &verifier,
+            "valid-test-token",
+            "device-01",
+            &resolver,
+            9_000,
+        )
+        .is_err());
         assert_eq!(resolver.calls.load(Ordering::SeqCst), 0);
     }
 
