@@ -100,7 +100,10 @@ async fn operator_overview(
 
     let (parts, body) = request.into_parts();
     if is_cross_site_browser_request(&parts.headers) {
-        return json_response(StatusCode::FORBIDDEN, r#"{"error":"cross_origin_request_rejected"}"#);
+        return json_response(
+            StatusCode::FORBIDDEN,
+            r#"{"error":"cross_origin_request_rejected"}"#,
+        );
     }
     if has_unexpected_body(&parts.headers) {
         return json_response(
