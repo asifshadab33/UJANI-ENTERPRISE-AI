@@ -1485,7 +1485,22 @@ mod resource_tenant_resolution_tests {
 
     #[test]
     fn unavailable_revocation_store_cannot_trigger_resource_tenant_lookup() {
-        let verifier = route_verifier(true);
+        let verifier = RevocableOperatorSessionVerifier::new(
+            TestVerifier {
+                claims: OperatorSessionClaims {
+                    subject_id: "operator-01".into(),
+                    tenant_id: "tenant-a".into(),
+                    role: OperatorRole::Administrator,
+                    issued_at_unix_ms: 1_000,
+                    expires_at_unix_ms: 9_000,
+                    nonce: [0x5a; 16],
+                },
+            },
+            TestRevocations {
+                unavailable: true,
+                ..TestRevocations::default()
+            },
+        );
         let resolver = FixedTenantResolver::new("tenant-a", false);
 
         assert!(
