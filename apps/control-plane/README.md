@@ -12,7 +12,7 @@ This separate Cargo workspace provides the first HTTP transport adapter around t
 - The service adapter requires `RevocableOperatorSessionVerifier` with an `OperatorSessionRevocationStore`.
 - Tenant scoping, session signature/expiry/revocation checks, overview validation and audit acknowledgement remain in the existing policy service core.
 - Synchronous policy ports execute on Tokio's blocking pool, with a per-router semaphore limiting admitted overview calls to 16; overload is rejected with a generic `503` rather than queued without bound.
-- This in-process bound is defence in depth, not a substitute for host-level request rate limits, connection limits, or deployment-level load shedding. It applies only to the synchronous overview service; telemetry-ingress concurrency must also be bounded by the host.
+- This in-process bound is defence in depth, not a substitute for host-level request rate limits, connection limits, or deployment-level load shedding. It applies only to the synchronous overview service; telemetry-ingress concurrency must also be bounded by the host. The value of 16 is a conservative initial ceiling, not a benchmark-derived capacity target; production operators must validate and tune it against the host's measured repository/audit latency and resource budget.
 - Query strings and request bodies are rejected; other methods are not routed.
 - JSON responses use no-store/no-cache, nosniff, no-referrer and a restrictive content security policy.
 - Browser requests with `Sec-Fetch-Site` present are accepted only when its value is `same-origin`; duplicate or other values are rejected. No CORS allow-origin headers are emitted.
