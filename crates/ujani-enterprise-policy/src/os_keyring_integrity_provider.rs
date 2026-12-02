@@ -400,11 +400,12 @@ impl<S: ProtectedSecretStore> IntegrityKeyProvider for KeyringIntegrityKeyProvid
         OsRng
             .try_fill_bytes(&mut nonce_bytes)
             .map_err(|_| IntegrityKeyProviderError::Unavailable)?;
-        let nonce = Nonce::from_slice(&nonce_bytes);
+        let nonce = Nonce::try_from(&nonce_bytes[..])
+            .map_err(|_| IntegrityKeyProviderError::EncryptionFailed)?;
         let authenticated_aad = Self::aead_aad(purpose, &key_id, aad);
         let ciphertext = cipher
             .encrypt(
-                nonce,
+                &nonce,
                 Payload {
                     msg: plaintext,
                     aad: &authenticated_aad,
@@ -432,7 +433,8 @@ impl<S: ProtectedSecretStore> IntegrityKeyProvider for KeyringIntegrityKeyProvid
         let material = self.read_material(purpose, key_id)?;
         let cipher = Aes256Gcm::new_from_slice(&material[AEAD_KEY_RANGE])
             .map_err(|_| IntegrityKeyProviderError::EncryptionFailed)?;
-        let nonce = Nonce::from_slice(&sealed[1..1 + ENVELOPE_NONCE_BYTES]);
+        let nonce = Nonce::try_from(&sealed[1..1 + ENVELOPE_NONCE_BYTES])
+            .map_err(|_| IntegrityKeyProviderError::EncryptionFailed)?;
         let authenticated_aad = Self::aead_aad(purpose, key_id, aad);
         cipher
             .decrypt(
