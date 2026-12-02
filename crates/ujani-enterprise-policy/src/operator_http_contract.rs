@@ -1484,6 +1484,30 @@ mod resource_tenant_resolution_tests {
     }
 
     #[test]
+    fn unavailable_revocation_store_cannot_trigger_resource_tenant_lookup() {
+        let verifier = route_verifier(true);
+        let resolver = FixedTenantResolver::new("tenant-a", false);
+
+        assert!(
+            authorize_operator_route_for_resource(
+                &model_match_route(),
+                &verifier,
+                "valid-test-token",
+                "device-01",
+                &resolver,
+                2_000,
+            )
+            .is_err(),
+            "revocation-store outage must fail closed"
+        );
+        assert_eq!(
+            resolver.calls.load(Ordering::SeqCst),
+            0,
+            "resource lookup must not run when durable revocation state is unavailable"
+        );
+    }
+
+    #[test]
     fn revoked_sessions_cannot_trigger_resource_tenant_lookup() {
         let verifier = RevocableOperatorSessionVerifier::new(TestVerifier, RevokedSessions);
         let resolver = FixedTenantResolver::new("tenant-a", false);
