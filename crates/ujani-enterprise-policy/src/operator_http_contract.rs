@@ -1417,6 +1417,31 @@ mod resource_tenant_resolution_tests {
         }
     }
 
+    struct UnavailableRevocations;
+
+    impl OperatorSessionRevocationStore for UnavailableRevocations {
+        fn is_revoked(
+            &self,
+            _tenant_id: &str,
+            _subject_id: &str,
+            _nonce: &[u8; 16],
+            _now_unix_ms: u64,
+        ) -> Result<bool, SessionRevocationStoreError> {
+            Err(SessionRevocationStoreError::Unavailable)
+        }
+
+        fn revoke(
+            &self,
+            _tenant_id: &str,
+            _subject_id: &str,
+            _nonce: &[u8; 16],
+            _expires_at_unix_ms: u64,
+            _now_unix_ms: u64,
+        ) -> Result<(), SessionRevocationStoreError> {
+            Err(SessionRevocationStoreError::Unavailable)
+        }
+    }
+
     fn verifier() -> RevocableOperatorSessionVerifier<TestVerifier, NoRevocations> {
         RevocableOperatorSessionVerifier::new(TestVerifier, NoRevocations)
     }
@@ -1485,22 +1510,7 @@ mod resource_tenant_resolution_tests {
 
     #[test]
     fn unavailable_revocation_store_cannot_trigger_resource_tenant_lookup() {
-        let verifier = RevocableOperatorSessionVerifier::new(
-            TestVerifier {
-                claims: OperatorSessionClaims {
-                    subject_id: "operator-01".into(),
-                    tenant_id: "tenant-a".into(),
-                    role: OperatorRole::Administrator,
-                    issued_at_unix_ms: 1_000,
-                    expires_at_unix_ms: 9_000,
-                    nonce: [0x5a; 16],
-                },
-            },
-            TestRevocations {
-                unavailable: true,
-                ..TestRevocations::default()
-            },
-        );
+        let verifier = RevocableOperatorSessionVerifier::new(TestVerifier, UnavailableRevocations);
         let resolver = FixedTenantResolver::new("tenant-a", false);
 
         assert!(
