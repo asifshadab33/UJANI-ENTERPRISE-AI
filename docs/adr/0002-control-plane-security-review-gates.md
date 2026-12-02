@@ -14,7 +14,7 @@ ADR 0001 explicitly requires an independent security review and provider-compati
 |---|---|---|
 | Threat model | Assets, trust boundaries, attacker capabilities, abuse cases, data flows and residual risks | Pending independent review |
 | OIDC provider compatibility | Maintained library, supported flows, issuer/audience rules, key rotation, JWKS refresh, tenant membership and MFA/conditional-access claims | Pending provider selection and review |
-| Session/key custody | OS-protected local provider; optional organisation KMS/HSM; rotation, overlap, revocation, recovery and key-loss behavior | Pending provider compatibility review |
+| Session/key custody | OS-protected local provider; optional organisation KMS/HSM; rotation, overlap, revocation, recovery and key-loss behavior | In-repository OS credential-manager adapter and provider lifecycle tests exist; real OS-store validation, KMS/HSM adapter selection and independent review remain pending |
 | PostgreSQL boundary | Dedicated service login, NOLOGIN runtime role, transaction-local tenant context, pool reuse and cancellation behavior | SQL foundations exist; host integration pending |
 | Audit durability | Append-only decision record, idempotency, retention, storage outage and recovery behavior | Pending implementation design review |
 | Browser boundary | Cookie flags, CSRF, Origin, callback correlation, CSP, HSTS and proxy trust | Pending browser/security review |
@@ -111,5 +111,36 @@ HTTP requirements:
 No device becomes schedulable merely because it is enrolled or visible. Admission requires verified trust, current signed telemetry, organisation policy, individual device-owner opt-in, resource headroom after OS reserves and active leases, power/thermal/interactive-use policy, quotas and durable audit.
 
 No worker dispatch or remote execution is authorized until receiver-side isolation, authenticated leases, replay protection, result verification, revocation, rollback and recovery have all been independently proven end to end.
+
+## 9. Current implementation evidence — 2 December 2026
+
+This section records implementation evidence for review; it is not an approval, provider selection, or waiver of ADR 0001.
+
+### Local protected-key provider
+
+- `crates/ujani-enterprise-policy/src/os_keyring_integrity_provider.rs` contains `KeyringIntegrityKeyProvider` and `OsKeyringSecretStore`, backed by the platform credential-manager abstraction (Windows Credential Manager, macOS Keychain and Linux Secret Service).
+- The adapter has no plaintext-file or environment-variable fallback. It separates MAC and AEAD subkeys, uses OS randomness and AES-256-GCM for encrypted envelopes, namespaces keys by purpose, and serializes lifecycle operations with a process mutex plus a service-private inter-process lock file.
+- The provider is protected at rest but must **not** be described as TPM/HSM non-exportable: the trusted service process can retrieve the secret for cryptographic operations.
+- The provider tests inject a memory-backed `ProtectedSecretStore`; they exercise key purpose separation, AEAD associated-data binding, nonce freshness, rotation, retirement, cross-process locking, and fail-closed malformed/missing-key behavior. They do not prove access-control or availability of a real Windows, macOS or Linux credential store.
+- Linux headless deployments require a persistent Secret Service available to the service account. The adapter is synchronous and has no cancellation/deadline parameter; an async host must use a dedicated blocking pool and must reconcile uncertain lifecycle-operation outcomes before retrying. This is not a substitute for bounded I/O in a future network KMS/HSM adapter.
+- An organisation-managed KMS/HSM adapter is not implemented or selected. Cloud KMS remains optional. No UJANI-created root key is permitted.
+
+### Related exact-head service evidence
+
+| Pull request | Exact head | Verified workflow evidence | Boundary still missing |
+|---|---|---|---|
+| [#391](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/391) | `fabd3004bd195b8e7b38f4445fb03bef26b09893` | Enterprise CI `46459932814`, CodeQL `46459932905`, RustSec `46459933570`, security watch `46459933071`: all successful | OIDC/JWT provider validation, live listener, database transaction binder and production identity custody |
+| [#401](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/401) | `386f98e8f12762fed64297c9ea815442cbe99de8` | Enterprise CI `46798288859` and security watch `46798288983`: successful | Exact-head CodeQL/RustSec runs were not present in the observed run set; no live service or transaction binder |
+| [#406](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/406) | `916f52c5a1bab6a0f37905ad083c081bf2cd3a61` | Adapter workflow `46785144380`, Enterprise CI `46785144302`, CodeQL `46785144279`, RustSec `46785144292`, security watch `46785144293`: all successful | Bounded HTTP transport only; no production telemetry service, OIDC/SAML composition, PostgreSQL repository/transaction binder or durable audit |
+
+PR #401 remains stacked on #391. PR #406 remains draft. Their passing hosted checks validate the code in those exact commits, not an end-to-end customer-hosted identity or telemetry workflow.
+
+### Remaining gate decisions
+
+1. Independent reviewer must assess the threat model, provider compatibility, browser boundary, PostgreSQL transaction/pool lifecycle, audit durability and deployment assumptions, with findings and residual risks recorded.
+2. A customer-selected OIDC provider and maintained client library must be evaluated for version, licence, MSRV, maintenance and security posture before selection.
+3. Real OS credential-manager integration and access-control behavior must be validated on supported Windows, macOS and Linux deployment configurations. KMS/HSM remains an optional customer adapter, not a prerequisite for every installation.
+4. Issue #353 remains open until the authenticated customer-hosted service and adversarial tenant/transaction tests exist.
+5. Issue #356 remains dependent on #353; no external monotonic-anchor provider or rollback-resistant consent authority is implemented.
 
 **Current decision: implementation gate remains closed pending independent review and provider-compatibility acceptance.** This checklist prepares that review; it does not satisfy or waive it.
