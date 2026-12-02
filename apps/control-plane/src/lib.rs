@@ -472,6 +472,12 @@ fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
         }
         let _ = selected.append(name.clone(), value.clone());
     }
+    // An empty authentication envelope is never useful to the trusted ingest
+    // service. Reject it at the transport boundary instead of dispatching a
+    // request that cannot possibly authenticate.
+    if field_count == 0 {
+        return None;
+    }
     Some(selected)
 }
 
@@ -732,6 +738,26 @@ mod tests {
                 .oneshot(too_large)
                 .await
                 .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn telemetry_ingress_rejects_missing_device_auth_headers_before_dispatch() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+        let request = HttpRequest::builder()
+            .method(Method::POST)
+            .uri("/api/v1/devices/device-01/telemetry")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(br#"{"schema_version":2}"#.to_vec()))
+            .unwrap();
+
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(request)
+                .await
+                .unwrap();
+
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
     }
