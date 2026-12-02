@@ -25,6 +25,7 @@ use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use ujani_enterprise_policy::operator_control_plane::{
     OperatorAuditSink, OperatorControlPlane, OperatorOverviewRepository, OperatorServiceError,
     OperatorSessionVerifier,
@@ -41,6 +42,7 @@ pub const OPERATOR_OVERVIEW_PATH: &str = "/api/v1/operator/overview";
 pub const DEVICE_TELEMETRY_ROUTE_PATTERN: &str = "/api/v1/devices/{device_id}/telemetry";
 pub const DEVICE_TELEMETRY_BODY_TIMEOUT: Duration = Duration::from_secs(2);
 pub const DEVICE_TELEMETRY_SERVICE_TIMEOUT: Duration = Duration::from_secs(5);
+pub const MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS: usize = 16;
 pub const MAX_DEVICE_AUTH_HEADER_FIELDS: usize = 8;
 pub const MAX_DEVICE_AUTH_HEADER_BYTES: usize = 4 * 1024;
 
@@ -120,6 +122,7 @@ pub trait DeviceTelemetryIngestService: Send + Sync + 'static {
 struct AppState {
     service: Arc<dyn OperatorOverviewService>,
     telemetry: Option<Arc<dyn DeviceTelemetryIngestService>>,
+    overview_slots: Arc<Semaphore>,
 }
 
 /// Build the overview-only router. Device telemetry remains unavailable unless
@@ -130,6 +133,7 @@ pub fn router(service: Arc<dyn OperatorOverviewService>) -> Router {
         AppState {
             service,
             telemetry: None,
+            overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
         },
         false,
     )
@@ -147,6 +151,7 @@ pub fn router_with_device_telemetry(
         AppState {
             service,
             telemetry: Some(telemetry),
+            overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
         },
         true,
     )
@@ -226,10 +231,23 @@ async fn operator_overview(
             r#"{"error":"service_unavailable"}"#,
         );
     };
+    // `spawn_blocking` work cannot be aborted once it starts. Admit only a
+    // bounded number of authenticated overview calls so slow repositories or
+    // audit sinks cannot enqueue unbounded blocking work in Tokio's pool.
+    let permit = match state.overview_slots.clone().try_acquire_owned() {
+        Ok(permit) => permit,
+        Err(_) => {
+            return json_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                r#"{"error":"service_unavailable"}"#,
+            );
+        }
+    };
     let service = Arc::clone(&state.service);
     let session_token = session_token.to_owned();
 
     match tokio::task::spawn_blocking(move || {
+        let _permit: OwnedSemaphorePermit = permit;
         service.get_overview_json(&session_token, now_unix_ms)
     })
     .await
@@ -864,6 +882,29 @@ mod tests {
             .uri(uri)
             .body(Body::empty())
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn saturated_overview_admission_rejects_before_service_dispatch() {
+        let service = Arc::new(MockService::success());
+        let state = AppState {
+            service: service.clone(),
+            telemetry: None,
+            overview_slots: Arc::new(Semaphore::new(0)),
+        };
+        let mut request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let _ = request.headers_mut().insert(
+            HeaderName::from_static("sec-fetch-site"),
+            HeaderValue::from_static("same-origin"),
+        );
+
+        let response = build_router(state, false).oneshot(request).await.unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(service.calls.load(Ordering::SeqCst), 0);
     }
 
     #[tokio::test]
