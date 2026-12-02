@@ -438,7 +438,7 @@ impl<S: ProtectedSecretStore> IntegrityKeyProvider for KeyringIntegrityKeyProvid
         let authenticated_aad = Self::aead_aad(purpose, key_id, aad);
         cipher
             .decrypt(
-                nonce,
+                &nonce,
                 Payload {
                     msg: &sealed[1 + ENVELOPE_NONCE_BYTES..],
                     aad: &authenticated_aad,
