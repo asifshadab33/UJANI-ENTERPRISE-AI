@@ -1458,6 +1458,56 @@ mod resource_tenant_resolution_tests {
         );
     }
 
+    struct RevokedSessions;
+
+    impl OperatorSessionRevocationStore for RevokedSessions {
+        fn is_revoked(
+            &self,
+            _tenant_id: &str,
+            _subject_id: &str,
+            _nonce: &[u8; 16],
+            _now_unix_ms: u64,
+        ) -> Result<bool, SessionRevocationStoreError> {
+            Ok(true)
+        }
+
+        fn revoke(
+            &self,
+            _tenant_id: &str,
+            _subject_id: &str,
+            _nonce: &[u8; 16],
+            _expires_at_unix_ms: u64,
+            _now_unix_ms: u64,
+        ) -> Result<(), SessionRevocationStoreError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn revoked_sessions_cannot_trigger_resource_tenant_lookup() {
+        let verifier = RevocableOperatorSessionVerifier::new(TestVerifier, RevokedSessions);
+        let resolver = FixedTenantResolver::new("tenant-a", false);
+
+        assert_eq!(
+            authorize_operator_route_for_resource(
+                &model_match_route(),
+                &verifier,
+                "valid-test-token",
+                "device-01",
+                &resolver,
+                2_000,
+            ),
+            Err(OperatorRouteAuthenticationError::Authentication(
+                OperatorAuthError::InvalidClaims
+            ))
+        );
+        assert_eq!(
+            resolver.calls.load(Ordering::SeqCst),
+            0,
+            "revoked session must be rejected before trusted resource lookup"
+        );
+    }
+
     #[test]
     fn authentication_precedes_resource_lookup_and_invalid_tokens_cannot_probe_resources() {
         let verifier = verifier();
