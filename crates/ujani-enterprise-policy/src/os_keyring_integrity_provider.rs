@@ -28,7 +28,7 @@ use aes_gcm::{
     Aes256Gcm, KeyInit, Nonce,
 };
 use hmac::{Hmac, KeyInit as HmacKeyInit, Mac};
-use rand::{rngs::OsRng, RngCore};
+use rand::{rngs::SysRng, TryRng};
 use sha2::Sha256;
 use std::fs::{self, File, OpenOptions};
 use std::path::{Component, Path, PathBuf};
@@ -329,7 +329,7 @@ impl<S: ProtectedSecretStore> IntegrityKeyProvider for KeyringIntegrityKeyProvid
             return Err(IntegrityKeyProviderError::KeyAlreadyExists);
         }
         let mut material = Zeroizing::new([0u8; KEY_MATERIAL_BYTES]);
-        OsRng
+        SysRng
             .try_fill_bytes(&mut *material)
             .map_err(|_| IntegrityKeyProviderError::Unavailable)?;
         self.store.put(&name, &*material)?;
@@ -397,7 +397,7 @@ impl<S: ProtectedSecretStore> IntegrityKeyProvider for KeyringIntegrityKeyProvid
         // Use the fallible OS RNG API: a nonce-generation failure must return
         // an error, never panic or continue with an uninitialized/reused nonce.
         let mut nonce_bytes = [0u8; ENVELOPE_NONCE_BYTES];
-        OsRng
+        SysRng
             .try_fill_bytes(&mut nonce_bytes)
             .map_err(|_| IntegrityKeyProviderError::Unavailable)?;
         let nonce = Nonce::from_slice(&nonce_bytes);
@@ -833,7 +833,7 @@ mod tests {
     #[test]
     fn protected_provider_reopens_the_durable_registry_and_reservation_ledger() {
         let mut random = [0u8; 8];
-        OsRng.try_fill_bytes(&mut random).unwrap();
+        SysRng.try_fill_bytes(&mut random).unwrap();
         let directory = std::env::temp_dir().join(format!(
             "ujani-enterprise-keyring-integration-{}",
             u64::from_ne_bytes(random)
@@ -891,7 +891,7 @@ mod tests {
     #[test]
     fn protected_provider_reopens_anchored_registry_and_ledger() {
         let mut random = [0u8; 8];
-        OsRng.try_fill_bytes(&mut random).unwrap();
+        SysRng.try_fill_bytes(&mut random).unwrap();
         let directory = std::env::temp_dir().join(format!(
             "ujani-enterprise-anchored-keyring-{}",
             u64::from_ne_bytes(random)
