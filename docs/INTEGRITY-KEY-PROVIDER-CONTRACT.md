@@ -2,21 +2,37 @@
 
 ## Status
 
-The Enterprise policy crate defines a host-owned `IntegrityKeyProvider`
+The Enterprise policy crate defines the host-owned `IntegrityKeyProvider`
 interface in `integrity_key_provider.rs`. Both the durable device-trust registry
-and durable reservation ledger now expose provider-backed constructors. New
-snapshots are signed with the provider's active key, and snapshots signed by a
-retained previous key can be verified during rotation. Store tests cover
-sequential rotation and fail-closed provider absence; the ledger also tests
-provider-backed anchored backup recovery.
+and durable reservation ledger expose provider-backed constructors. New
+snapshots can be authenticated and encrypted through the active purpose-scoped
+key; retained previous keys remain available for verification/decryption during
+a staged rotation.
 
-Both stores retain caller-injected raw-key constructors for prototype
-compatibility and existing tests. Those constructors are not a completed
-production custody design. There is no production OS-keyring, TPM, KMS or HSM
-adapter in this repository. Windows anchored ledger snapshot writes remain
-disabled until a safe durable-rename adapter is available; the provider-backed
-anchored backup-recovery regression therefore runs on Unix platforms only.
-Unanchored provider-backed ledger persistence is still exercised on Windows.
+The repository also contains `KeyringIntegrityKeyProvider<OsKeyringSecretStore>`
+in `os_keyring_integrity_provider.rs`. It uses the `keyring` crate's native
+Windows Credential Manager, macOS Keychain and persistent Linux Secret Service
+backends. It provisions 64 bytes of random key material inside the OS credential
+store, separates the HMAC and AEAD subkeys, uses HMAC-SHA-256 and AES-256-GCM,
+zeroizes temporary key buffers, and serializes lifecycle operations with a
+private inter-process lock file. It fails closed; there is no plaintext-file or
+environment-variable fallback. The provider is synchronous and can block on the
+platform credential service, so hosts must run it on a dedicated blocking pool.
+
+This is an implemented OS-protected local adapter, **not** a claim of
+hardware-non-exportable custody: the credential manager protects secrets at
+rest, but the adapter retrieves key material into the trusted process for
+cryptographic use. No production customer KMS/HSM adapter is included. The
+adapter has deterministic injected-store tests and cross-platform CI coverage,
+but it has not yet been validated against real customer OS credential stores
+or a deployed customer-hosted service.
+
+Both stores still retain caller-injected raw-key constructors for prototype
+compatibility and tests; these are not a production custody path. Windows
+anchored ledger snapshot writes remain disabled until a safe durable-rename
+adapter is available; provider-backed anchored backup-recovery regression
+therefore runs on Unix platforms only. Unanchored provider-backed ledger
+persistence is also exercised on Windows.
 
 ## Provider boundary
 
@@ -82,14 +98,22 @@ Before this can be considered a production key-custody implementation:
   retained-backup verification, key retirement and crash recovery. Current
   tests cover sequential rotation and fail-closed startup; the ledger additionally
   exercises provider-backed anchored backup recovery;
-- implement at least one reviewed OS-protected local adapter and document
-  platform-specific custody and access-control limits;
+- independently review and validate the existing `KeyringIntegrityKeyProvider`
+  against real Windows Credential Manager, macOS Keychain and Linux Secret
+  Service deployments, including service-account ACLs, headless startup,
+  lock-file ownership, rotation and recovery; document platform-specific
+  custody limits and do not describe OS-protected keys as hardware non-exportable;
 - add an optional customer KMS/HSM adapter boundary and integration tests;
-- test crash/power-loss behavior during key rotation and backup replacement.
+- test crash/power-loss behavior during key rotation and backup replacement;
+- add a bounded, cancellation-aware provider-call contract or prove that each
+  host confines synchronous credential-store calls to a bounded dedicated
+  blocking pool with a fail-closed shutdown policy.
 
-Provider calls are synchronous at this boundary. Each production adapter must
-apply strict transport deadlines internally and fail closed; an explicit shared
-cancellation/deadline context for key-provider calls remains future work.
+Provider calls are synchronous at this boundary and the current OS keyring
+adapter does not expose a cancellation/deadline parameter. Each production
+host must keep these calls off async executor workers. A future remote KMS/HSM
+adapter must enforce strict transport deadlines, cancellation and fail-closed
+outage handling internally.
 
 Until those steps pass review and deployment testing, key custody remains
 partially integrated and remote worker dispatch must remain disabled.
