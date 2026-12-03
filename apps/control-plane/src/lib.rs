@@ -256,10 +256,7 @@ async fn operator_overview(
         Ok(Ok(body)) if body.len() <= MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES => {
             json_response(StatusCode::OK, body)
         }
-        Ok(Ok(_)) => json_response(
-            StatusCode::BAD_GATEWAY,
-            r#"{"error":"invalid_response"}"#,
-        ),
+        Ok(Ok(_)) => json_response(StatusCode::BAD_GATEWAY, r#"{"error":"invalid_response"}"#),
         Ok(Err(OperatorServiceError::Unauthorized)) => {
             json_response(StatusCode::UNAUTHORIZED, r#"{"error":"unauthorized"}"#)
         }
