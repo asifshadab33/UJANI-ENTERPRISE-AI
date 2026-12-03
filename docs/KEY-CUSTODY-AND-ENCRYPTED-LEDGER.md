@@ -67,11 +67,12 @@ Encryption does **not** prevent restoration of an older, valid encrypted snapsho
 
 ## Current implementation status
 
-- The provider abstraction and versioned encrypted snapshot envelope are being added for the durable reservation ledger and device-trust registry.
-- The in-repository provider used by unit tests is deliberately test-only and is **not cryptography**.
-- UJANI does not yet ship production Windows, macOS, Linux, TPM, KMS or HSM adapters. Therefore no production deployment should yet be described as having completed encryption-at-rest support.
-- The legacy host-injected-key path remains HMAC-only and is not suitable for production storage of sensitive records.
-- Production adapters, explicit legacy migration, recovery drills, anti-rollback validation and independent security review remain release gates.
+- The provider abstraction, versioned encrypted snapshot envelope, and provider-backed constructors are implemented for the durable reservation ledger and device-trust registry.
+- The repository includes `KeyringIntegrityKeyProvider<OsKeyringSecretStore>`, which uses the native Windows Credential Manager, macOS Keychain and persistent Linux Secret Service backends. It uses separate HMAC/AEAD subkeys, AES-256-GCM, fallible OS randomness, zeroized temporary key buffers, purpose-separated key IDs, and a private inter-process lifecycle lock. It has deterministic injected-store tests and cross-platform CI coverage.
+- The OS keyring adapter is an implemented local custody option, but not hardware-non-exportable custody: it retrieves secrets into the trusted process. Real customer OS-store setup, ACL, headless Linux, rotation and recovery validation remain outstanding. Provider calls are synchronous and must run on a dedicated blocking pool; the current interface has no cancellation/deadline context.
+- No production customer KMS/HSM adapter is included. Cloud KMS is optional, not mandatory; an organisation may use the OS-protected local adapter or supply a reviewed external provider.
+- The legacy host-injected raw-key path remains HMAC-only and is not suitable for production storage of sensitive records.
+- Explicit legacy migration, deployment validation, recovery drills, anti-rollback validation, KMS/HSM integration where selected, and independent security review remain release gates. The OS keyring adapter alone does not make the control plane deployable or release-ready.
 
 ## Required validation before production use
 
