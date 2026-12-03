@@ -37,8 +37,12 @@ jobs:
           components: rustfmt, clippy
       - name: Check formatting
         run: cargo fmt --manifest-path apps/control-plane/Cargo.toml --all -- --check
-      - name: Regenerate standalone lockfile for integration repair evidence
-        run: cargo generate-lockfile --manifest-path apps/control-plane/Cargo.toml
+      - name: Regenerate root policy and standalone control-plane lockfiles
+        run: |
+          cargo generate-lockfile --manifest-path Cargo.toml
+          cargo generate-lockfile --manifest-path apps/control-plane/Cargo.toml
+      - name: Verify root policy workspace with regenerated lockfile
+        run: cargo test --workspace --locked
       - name: Run isolated control-plane HTTP tests
         run: cargo test --manifest-path apps/control-plane/Cargo.toml --locked
       - name: Run Clippy on all targets
@@ -52,14 +56,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- apps/control-plane/Cargo.lock; then
-            echo "Standalone lockfile is already current."
+          if git diff --quiet -- Cargo.lock apps/control-plane/Cargo.lock; then
+            echo "Both Cargo lockfiles are already current."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- apps/control-plane/Cargo.lock
-          git commit -m "build(control-plane): regenerate standalone dependency lockfile"
+          git add -- Cargo.lock apps/control-plane/Cargo.lock
+          git commit -m "build(control-plane): regenerate policy and standalone dependency lockfiles"
           git push origin "HEAD:refs/heads/feature/control-plane-http-readonly-20261201"
 
   dependency-audit:
