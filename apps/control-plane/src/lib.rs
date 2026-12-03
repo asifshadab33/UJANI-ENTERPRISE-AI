@@ -43,6 +43,9 @@ pub const DEVICE_TELEMETRY_ROUTE_PATTERN: &str = "/api/v1/devices/{device_id}/te
 pub const DEVICE_TELEMETRY_BODY_TIMEOUT: Duration = Duration::from_secs(2);
 pub const DEVICE_TELEMETRY_SERVICE_TIMEOUT: Duration = Duration::from_secs(5);
 pub const MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS: usize = 16;
+/// Bound in-flight telemetry bodies and service futures per router instance.
+/// This is defense in depth; the host must also enforce global rate/concurrency limits.
+pub const MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS: usize = 8;
 pub const MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES: usize = 1024 * 1024;
 pub const MAX_DEVICE_AUTH_HEADER_FIELDS: usize = 8;
 pub const MAX_DEVICE_AUTH_HEADER_BYTES: usize = 4 * 1024;
@@ -124,6 +127,7 @@ struct AppState {
     service: Arc<dyn OperatorOverviewService>,
     telemetry: Option<Arc<dyn DeviceTelemetryIngestService>>,
     overview_slots: Arc<Semaphore>,
+    telemetry_slots: Arc<Semaphore>,
 }
 
 /// Build the overview-only router. Device telemetry remains unavailable unless
@@ -135,6 +139,7 @@ pub fn router(service: Arc<dyn OperatorOverviewService>) -> Router {
             service,
             telemetry: None,
             overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
+            telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
         },
         false,
     )
@@ -153,6 +158,7 @@ pub fn router_with_device_telemetry(
             service,
             telemetry: Some(telemetry),
             overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
+            telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
         },
         true,
     )
@@ -318,6 +324,25 @@ async fn device_telemetry(
         );
     }
 
+    // Reject malformed authentication envelopes before buffering a body, then
+    // admit only a bounded number of requests into body-read and service work.
+    let Some(device_headers) = extract_device_auth_headers(&parts.headers) else {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            r#"{"error":"invalid_device_auth_headers"}"#,
+        );
+    };
+    let device_id = uri.path().split('/').nth(4).unwrap_or_default().to_owned();
+    let _telemetry_permit = match state.telemetry_slots.clone().try_acquire_owned() {
+        Ok(permit) => permit,
+        Err(_) => {
+            return json_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                r#"{"error":"service_unavailable"}"#,
+            );
+        }
+    };
+
     let raw_body = match tokio::time::timeout(
         DEVICE_TELEMETRY_BODY_TIMEOUT,
         to_bytes(body, contract.max_body_bytes),
@@ -346,13 +371,6 @@ async fn device_telemetry(
         return json_response(
             StatusCode::SERVICE_UNAVAILABLE,
             r#"{"error":"service_unavailable"}"#,
-        );
-    };
-    let device_id = uri.path().split('/').nth(4).unwrap_or_default().to_owned();
-    let Some(device_headers) = extract_device_auth_headers(&parts.headers) else {
-        return json_response(
-            StatusCode::BAD_REQUEST,
-            r#"{"error":"invalid_device_auth_headers"}"#,
         );
     };
     let service_request = DeviceTelemetryHttpRequest {
@@ -599,6 +617,7 @@ mod tests {
 
     struct PendingTelemetryService {
         dropped: Arc<AtomicBool>,
+        calls: Arc<AtomicUsize>,
     }
 
     struct DropSignal(Arc<AtomicBool>);
@@ -616,7 +635,9 @@ mod tests {
         ) -> Pin<Box<dyn Future<Output = Result<(), DeviceTelemetryServiceError>> + Send + 'a>>
         {
             let dropped = Arc::clone(&self.dropped);
+            let calls = Arc::clone(&self.calls);
             Box::pin(async move {
+                calls.fetch_add(1, Ordering::SeqCst);
                 let _signal = DropSignal(dropped);
                 std::future::pending::<Result<(), DeviceTelemetryServiceError>>().await
             })
@@ -822,6 +843,7 @@ mod tests {
         let dropped = Arc::new(AtomicBool::new(false));
         let telemetry = Arc::new(PendingTelemetryService {
             dropped: dropped.clone(),
+            calls: Arc::new(AtomicUsize::new(0)),
         });
         let response = router_with_device_telemetry(Arc::new(MockService::success()), telemetry)
             .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
@@ -829,6 +851,51 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
+        assert!(dropped.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn telemetry_ingress_rejects_over_capacity_before_dispatch() {
+        let dropped = Arc::new(AtomicBool::new(false));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let telemetry = Arc::new(PendingTelemetryService {
+            dropped: dropped.clone(),
+            calls: calls.clone(),
+        });
+        let app = router_with_device_telemetry(Arc::new(MockService::success()), telemetry);
+
+        let mut requests = Vec::new();
+        for _ in 0..MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS {
+            let app = app.clone();
+            requests.push(tokio::spawn(async move {
+                app.oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
+                    .await
+                    .unwrap()
+            }));
+        }
+
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while calls.load(Ordering::SeqCst) < MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("all admitted telemetry requests should reach the pending service");
+
+        let rejected = app
+            .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
+            .await
+            .unwrap();
+        assert_eq!(rejected.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS
+        );
+
+        for request in requests {
+            request.abort();
+            let _ = request.await;
+        }
         assert!(dropped.load(Ordering::SeqCst));
     }
 
@@ -956,6 +1023,7 @@ mod tests {
         let state = AppState {
             service: service.clone(),
             telemetry: None,
+            telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
             overview_slots: Arc::new(Semaphore::new(1)),
         };
         let app = build_router(state, false);
@@ -1002,6 +1070,7 @@ mod tests {
         let state = AppState {
             service: service.clone(),
             telemetry: None,
+            telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
             overview_slots: Arc::new(Semaphore::new(0)),
         };
         let mut request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
@@ -1024,6 +1093,7 @@ mod tests {
         let state = AppState {
             service: Arc::new(OversizedOverviewService),
             telemetry: None,
+            telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
             overview_slots: Arc::new(Semaphore::new(1)),
         };
         let app = build_router(state, false);
@@ -1047,6 +1117,7 @@ mod tests {
         let state = AppState {
             service: service.clone(),
             telemetry: None,
+            telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
             overview_slots: Arc::new(Semaphore::new(1)),
         };
         let app = build_router(state, false);
