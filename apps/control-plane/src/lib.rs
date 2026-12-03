@@ -883,6 +883,7 @@ mod tests {
         .expect("all admitted telemetry requests should reach the pending service");
 
         let rejected = app
+            .clone()
             .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
             .await
             .unwrap();
@@ -897,6 +898,25 @@ mod tests {
             let _ = request.await;
         }
         assert!(dropped.load(Ordering::SeqCst));
+
+        // Cancellation must release the admission permits, not merely drop the
+        // service futures. A subsequent request must be admitted immediately.
+        let next_app = app.clone();
+        let next = tokio::spawn(async move {
+            next_app
+                .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
+                .await
+                .unwrap()
+        });
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while calls.load(Ordering::SeqCst) <= MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("a new request should acquire a permit after cancellation");
+        next.abort();
+        let _ = next.await;
     }
 
     #[tokio::test]
