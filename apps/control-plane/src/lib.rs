@@ -43,6 +43,7 @@ pub const DEVICE_TELEMETRY_ROUTE_PATTERN: &str = "/api/v1/devices/{device_id}/te
 pub const DEVICE_TELEMETRY_BODY_TIMEOUT: Duration = Duration::from_secs(2);
 pub const DEVICE_TELEMETRY_SERVICE_TIMEOUT: Duration = Duration::from_secs(5);
 pub const MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS: usize = 16;
+pub const MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES: usize = 1024 * 1024;
 pub const MAX_DEVICE_AUTH_HEADER_FIELDS: usize = 8;
 pub const MAX_DEVICE_AUTH_HEADER_BYTES: usize = 4 * 1024;
 
@@ -252,7 +253,13 @@ async fn operator_overview(
     })
     .await
     {
-        Ok(Ok(body)) => json_response(StatusCode::OK, body),
+        Ok(Ok(body)) if body.len() <= MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES => {
+            json_response(StatusCode::OK, body)
+        }
+        Ok(Ok(_)) => json_response(
+            StatusCode::BAD_GATEWAY,
+            r#"{"error":"invalid_response"}"#,
+        ),
         Ok(Err(OperatorServiceError::Unauthorized)) => {
             json_response(StatusCode::UNAUTHORIZED, r#"{"error":"unauthorized"}"#)
         }
@@ -897,6 +904,18 @@ mod tests {
         }
     }
 
+    struct OversizedOverviewService;
+
+    impl OperatorOverviewService for OversizedOverviewService {
+        fn get_overview_json(
+            &self,
+            _session_token: &str,
+            _now_unix_ms: u64,
+        ) -> Result<String, OperatorServiceError> {
+            Ok("x".repeat(MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES + 1))
+        }
+    }
+
     struct PanicOnceOverviewService {
         should_panic: AtomicBool,
         calls: AtomicUsize,
@@ -1001,6 +1020,25 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(service.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn oversized_overview_response_is_rejected_with_a_generic_error() {
+        let state = AppState {
+            service: Arc::new(OversizedOverviewService),
+            telemetry: None,
+            overview_slots: Arc::new(Semaphore::new(1)),
+        };
+        let app = build_router(state, false);
+        let mut request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        let body = to_bytes(response.into_body(), 128).await.unwrap();
+        assert_eq!(body.as_ref(), br#"{"error":"invalid_response"}"#);
     }
 
     #[tokio::test]
