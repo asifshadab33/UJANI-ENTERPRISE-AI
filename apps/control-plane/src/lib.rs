@@ -887,7 +887,10 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(rejected.status(), StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(calls.load(Ordering::SeqCst), MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS);
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS
+        );
 
         for request in requests {
             request.abort();
