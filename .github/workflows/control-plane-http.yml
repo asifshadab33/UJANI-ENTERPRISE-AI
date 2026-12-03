@@ -38,10 +38,11 @@ jobs:
           components: rustfmt, clippy
       - name: Check formatting
         run: cargo fmt --manifest-path apps/control-plane/Cargo.toml --all -- --check
-      - name: Regenerate root policy and standalone control-plane lockfiles
+      - name: Reconcile dependency locks without unrelated upgrades
         run: |
-          cargo generate-lockfile --manifest-path Cargo.toml
-          cargo generate-lockfile --manifest-path apps/control-plane/Cargo.toml
+          git fetch origin main --depth=1
+          git show origin/main:Cargo.lock > Cargo.lock
+          cargo update --manifest-path apps/control-plane/Cargo.toml -p rand
       - name: Verify root policy workspace with regenerated lockfile
         run: cargo test --workspace --locked
       - name: Run isolated control-plane HTTP tests
