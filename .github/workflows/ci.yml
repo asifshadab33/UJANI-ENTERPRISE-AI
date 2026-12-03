@@ -4,7 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # Include the authenticated-operator feature branch so its stacked security slices
+    # receive the full workspace and PostgreSQL tenant-isolation suite before merge.
+    branches: [main, feat/operator-authenticated-tenant-context-20261129]
   # Repeat the complete validation suite every 30 minutes (UTC).
   schedule:
     - cron: "11,41 * * * *"
@@ -71,11 +73,11 @@ jobs:
 
   customer-hosted-database-tests:
     name: Customer-hosted PostgreSQL tenant isolation (PostgreSQL ${{ matrix.postgres-version }})
-    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         postgres-version: ["16", "17"]
+    runs-on: ubuntu-latest
     services:
       postgres:
         image: postgres:${{ matrix.postgres-version }}

@@ -3,12 +3,18 @@
 //! This module is deliberately transport-neutral: it does not open a socket,
 //! terminate TLS, validate OIDC tokens, persist leases, or execute workloads.
 //! The HTTP adapter MUST resolve routes through this contract before dispatch,
-//! enforce the declared body limit, authenticate the declared principal, and
-//! fail closed for every unknown method/path. The host adapter must authenticate
+//! enforce the declared body limit, call `authorize_operator_route_for_token` on
+//! every protected operator request, and fail closed for every unknown method/path.
+//! The host adapter must authenticate
 //! `DeviceOwnerConsent` with the enrolled device signature and dispatch the verified
 //! command to `DurableDeviceRegistry::apply_owner_consent`. No remote-execution route exists.
 use super::operator_control_plane::{
-    OperatorModelTaskMatchRequest, OperatorRole, OperatorServiceError,
+    OperatorAuthError, OperatorModelTaskMatchRequest, OperatorRole, OperatorServiceError,
+    OperatorSessionVerifier,
+};
+use crate::operator_session_revocation::{
+    authenticate_current_operator_session, CurrentOperatorSession, OperatorSessionRevocationStore,
+    RevocableOperatorSessionVerifier,
 };
 
 pub const MAX_OPERATOR_ACTION_BODY_BYTES: usize = 16 * 1024;
@@ -94,6 +100,174 @@ impl RouteContract {
     pub fn permits_body_size(&self, actual_bytes: usize) -> bool {
         actual_bytes <= self.max_body_bytes
     }
+}
+
+/// Opaque principal derived from a session accepted by the session verifier and
+/// durable revocation check. Its fields are private so transport adapters cannot
+/// manufacture authenticated identity from request-body tenant/subject/role fields.
+#[must_use = "operator principals are request-scoped; revalidate the session on every request"]
+#[derive(Debug, PartialEq, Eq)]
+struct AuthenticatedOperatorPrincipal {
+    tenant_id: String,
+    subject_id: String,
+    role: OperatorRole,
+    expires_at_unix_ms: u64,
+}
+
+impl AuthenticatedOperatorPrincipal {
+    /// Construct an authorization principal only from a currently verified session.
+    /// The CurrentOperatorSession type has a private payload and is returned by the
+    /// signature/expiry/revocation verification boundary.
+    fn from_current_session(
+        session: &CurrentOperatorSession,
+        now_unix_ms: u64,
+    ) -> Result<Self, OperatorAuthorizationError> {
+        if !session.is_current_at(now_unix_ms) {
+            return Err(OperatorAuthorizationError::SessionExpired);
+        }
+        if !valid_identity_component(session.tenant_id())
+            || !valid_identity_component(session.subject_id())
+        {
+            return Err(OperatorAuthorizationError::InvalidPrincipal);
+        }
+        Ok(Self {
+            tenant_id: session.tenant_id().to_owned(),
+            subject_id: session.subject_id().to_owned(),
+            role: session.role(),
+            expires_at_unix_ms: session.expires_at_unix_ms(),
+        })
+    }
+
+    pub fn is_current_at(&self, now_unix_ms: u64) -> bool {
+        self.expires_at_unix_ms > now_unix_ms
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OperatorAuthorizationError {
+    AuthenticationRequired,
+    InvalidPrincipal,
+    TenantBoundaryMismatch,
+    InsufficientRole,
+    OperatorRouteRequired,
+    SessionExpired,
+}
+
+fn valid_identity_component(value: &str) -> bool {
+    !value.is_empty()
+        && value != "."
+        && value != ".."
+        && value.len() <= 128
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
+}
+
+/// Opaque tenant/actor scope returned only after route authorization succeeds.
+/// Hosting adapters should use this scope—not tenant/role fields from the request
+/// body—to bind the database transaction and audit actor.
+#[must_use = "authorized contexts are request-scoped and must not be cached across requests"]
+#[derive(Debug, PartialEq, Eq)]
+pub struct AuthorizedOperatorContext {
+    tenant_id: String,
+    subject_id: String,
+    role: OperatorRole,
+    expires_at_unix_ms: u64,
+}
+
+impl AuthorizedOperatorContext {
+    pub fn tenant_id(&self) -> &str {
+        &self.tenant_id
+    }
+    pub fn subject_id(&self) -> &str {
+        &self.subject_id
+    }
+    pub fn role(&self) -> OperatorRole {
+        self.role
+    }
+    pub fn is_current_at(&self, now_unix_ms: u64) -> bool {
+        self.expires_at_unix_ms > now_unix_ms
+    }
+}
+
+/// Internal policy check for a principal derived during the current request.
+///
+/// This function is private so a transport adapter cannot cache or supply a
+/// principal while bypassing the per-request durable revocation check. The public
+/// `authorize_operator_route_for_token` entry point resolves the tenant from
+/// trusted server-side state and performs authentication, revocation and role checks.
+fn authorize_operator_route(
+    contract: &RouteContract,
+    principal: Option<&AuthenticatedOperatorPrincipal>,
+    resolved_resource_tenant_id: &str,
+    now_unix_ms: u64,
+) -> Result<AuthorizedOperatorContext, OperatorAuthorizationError> {
+    let RoutePrincipal::Operator { minimum_role } = contract.principal else {
+        return Err(OperatorAuthorizationError::OperatorRouteRequired);
+    };
+    let principal = principal.ok_or(OperatorAuthorizationError::AuthenticationRequired)?;
+    if !principal.is_current_at(now_unix_ms) {
+        return Err(OperatorAuthorizationError::SessionExpired);
+    }
+    if !valid_identity_component(&principal.tenant_id)
+        || !valid_identity_component(&principal.subject_id)
+        || !valid_identity_component(resolved_resource_tenant_id)
+    {
+        return Err(OperatorAuthorizationError::InvalidPrincipal);
+    }
+    if principal.tenant_id != resolved_resource_tenant_id {
+        return Err(OperatorAuthorizationError::TenantBoundaryMismatch);
+    }
+    if role_rank(principal.role) < role_rank(minimum_role) {
+        return Err(OperatorAuthorizationError::InsufficientRole);
+    }
+    Ok(AuthorizedOperatorContext {
+        tenant_id: principal.tenant_id.clone(),
+        subject_id: principal.subject_id.clone(),
+        role: principal.role,
+        expires_at_unix_ms: principal.expires_at_unix_ms,
+    })
+}
+
+/// Authentication failures and route-policy failures remain distinguishable to
+/// the hosting adapter without exposing whether a session was specifically revoked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OperatorRouteAuthenticationError {
+    Authentication(OperatorAuthError),
+    Authorization(OperatorAuthorizationError),
+}
+
+/// Authenticate and authorize one operator request in a single boundary.
+///
+/// The verifier type is deliberately the revocation-decorated verifier, not the
+/// underlying signature verifier. This function performs signature/claim/key checks
+/// and a durable revocation lookup on every call before deriving the opaque principal.
+/// HTTP adapters should call it for every protected request and use the returned
+/// context only for that request's tenant-scoped transaction. Never cache either
+/// the principal or the authorized context between requests. The caller must supply
+/// `now_unix_ms` from a trusted server clock, never from request data or a client.
+pub fn authorize_operator_route_for_token<V, R>(
+    contract: &RouteContract,
+    verifier: &RevocableOperatorSessionVerifier<V, R>,
+    token: &str,
+    resolved_resource_tenant_id: &str,
+    now_unix_ms: u64,
+) -> Result<AuthorizedOperatorContext, OperatorRouteAuthenticationError>
+where
+    V: OperatorSessionVerifier,
+    R: OperatorSessionRevocationStore,
+{
+    let session = authenticate_current_operator_session(verifier, token, now_unix_ms)
+        .map_err(OperatorRouteAuthenticationError::Authentication)?;
+    let principal = AuthenticatedOperatorPrincipal::from_current_session(&session, now_unix_ms)
+        .map_err(OperatorRouteAuthenticationError::Authorization)?;
+    authorize_operator_route(
+        contract,
+        Some(&principal),
+        resolved_resource_tenant_id,
+        now_unix_ms,
+    )
+    .map_err(OperatorRouteAuthenticationError::Authorization)
 }
 
 fn role_rank(role: OperatorRole) -> u8 {
@@ -773,6 +947,309 @@ mod model_task_match_body_decoder_tests {
         assert_eq!(
             decode_model_task_match_request(format!("{VALID} {{}}").as_bytes()),
             Err(ModelTaskMatchBodyError::InvalidJson)
+        );
+    }
+}
+
+#[cfg(test)]
+mod authenticated_operator_context_tests {
+    use super::*;
+
+    fn overview() -> RouteContract {
+        resolve_route(HttpMethod::Get, "/api/v1/operator/overview").unwrap()
+    }
+
+    fn principal(tenant_id: &str, role: OperatorRole) -> AuthenticatedOperatorPrincipal {
+        let session = crate::operator_session_revocation::test_current_operator_session(
+            tenant_id,
+            "operator-01",
+            role,
+            u64::MAX,
+        );
+        AuthenticatedOperatorPrincipal::from_current_session(&session, 1).unwrap()
+    }
+
+    #[test]
+    fn authorized_scope_is_derived_from_verified_principal_not_request_body() {
+        let authenticated = principal("tenant-a", OperatorRole::Viewer);
+        let scope =
+            authorize_operator_route(&overview(), Some(&authenticated), "tenant-a", 10).unwrap();
+        assert_eq!(scope.tenant_id(), "tenant-a");
+        assert_eq!(scope.subject_id(), "operator-01");
+        assert_eq!(scope.role(), OperatorRole::Viewer);
+        assert!(scope.is_current_at(10));
+        assert!(!scope.is_current_at(u64::MAX));
+        assert_eq!(
+            authorize_operator_route(&overview(), Some(&authenticated), "tenant-b", 10),
+            Err(OperatorAuthorizationError::TenantBoundaryMismatch)
+        );
+    }
+
+    #[test]
+    fn missing_or_malformed_identity_fails_closed() {
+        assert_eq!(
+            authorize_operator_route(&overview(), None, "tenant-a", 10),
+            Err(OperatorAuthorizationError::AuthenticationRequired)
+        );
+        let invalid_tenant = crate::operator_session_revocation::test_current_operator_session(
+            "../tenant",
+            "operator-01",
+            OperatorRole::Administrator,
+            u64::MAX,
+        );
+        assert_eq!(
+            AuthenticatedOperatorPrincipal::from_current_session(&invalid_tenant, 1),
+            Err(OperatorAuthorizationError::InvalidPrincipal)
+        );
+        let invalid_subject = crate::operator_session_revocation::test_current_operator_session(
+            "tenant-a",
+            "bad/subject",
+            OperatorRole::Administrator,
+            u64::MAX,
+        );
+        assert_eq!(
+            AuthenticatedOperatorPrincipal::from_current_session(&invalid_subject, 1),
+            Err(OperatorAuthorizationError::InvalidPrincipal)
+        );
+    }
+
+    #[test]
+    fn expired_verified_session_is_rejected_when_principal_is_created_or_used() {
+        let expired = crate::operator_session_revocation::test_current_operator_session(
+            "tenant-a",
+            "operator-01",
+            OperatorRole::Administrator,
+            10,
+        );
+        assert_eq!(
+            AuthenticatedOperatorPrincipal::from_current_session(&expired, 10),
+            Err(OperatorAuthorizationError::SessionExpired)
+        );
+        let still_current = crate::operator_session_revocation::test_current_operator_session(
+            "tenant-a",
+            "operator-01",
+            OperatorRole::Administrator,
+            20,
+        );
+        let principal =
+            AuthenticatedOperatorPrincipal::from_current_session(&still_current, 1).unwrap();
+        assert_eq!(
+            authorize_operator_route(&overview(), Some(&principal), "tenant-a", 20),
+            Err(OperatorAuthorizationError::SessionExpired)
+        );
+    }
+
+    #[test]
+    fn dot_path_segments_are_not_valid_identity_components() {
+        for invalid in [".", ".."] {
+            let session = crate::operator_session_revocation::test_current_operator_session(
+                invalid,
+                "operator-01",
+                OperatorRole::Administrator,
+                u64::MAX,
+            );
+            assert_eq!(
+                AuthenticatedOperatorPrincipal::from_current_session(&session, 1),
+                Err(OperatorAuthorizationError::InvalidPrincipal)
+            );
+        }
+    }
+
+    #[test]
+    fn operator_role_floor_is_applied_and_non_operator_routes_are_rejected() {
+        let admin_route = resolve_route(HttpMethod::Post, "/api/v1/devices/enroll").unwrap();
+        for role in [OperatorRole::Viewer, OperatorRole::Operator] {
+            let principal = principal("tenant-a", role);
+            assert_eq!(
+                authorize_operator_route(&admin_route, Some(&principal), "tenant-a", 10),
+                Err(OperatorAuthorizationError::InsufficientRole),
+                "role {role:?} must not authorize administrator-only enrollment"
+            );
+        }
+
+        let administrator = principal("tenant-a", OperatorRole::Administrator);
+        let scope =
+            authorize_operator_route(&overview(), Some(&administrator), "tenant-a", 10).unwrap();
+        assert_eq!(scope.role(), OperatorRole::Administrator);
+        let health = resolve_route(HttpMethod::Get, "/healthz").unwrap();
+        assert_eq!(
+            authorize_operator_route(&health, Some(&administrator), "tenant-a", 10),
+            Err(OperatorAuthorizationError::OperatorRouteRequired)
+        );
+    }
+
+    #[test]
+    fn malformed_server_resolved_resource_tenant_fails_closed() {
+        let authenticated = principal("tenant-a", OperatorRole::Administrator);
+        for invalid_tenant in ["", ".", "..", "../tenant-b", "tenant/a", &"t".repeat(129)] {
+            assert_eq!(
+                authorize_operator_route(&overview(), Some(&authenticated), invalid_tenant, 10),
+                Err(OperatorAuthorizationError::InvalidPrincipal),
+                "invalid trusted resource tenant must be rejected: {invalid_tenant:?}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod authenticated_operator_route_tests {
+    use super::*;
+    use crate::operator_control_plane::OperatorSessionClaims;
+    use crate::operator_session_revocation::{
+        OperatorSessionRevocationStore, SessionRevocationStoreError,
+    };
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+
+    struct TestVerifier {
+        claims: OperatorSessionClaims,
+    }
+
+    impl OperatorSessionVerifier for TestVerifier {
+        fn verify_session(
+            &self,
+            token: &str,
+            _now_unix_ms: u64,
+        ) -> Result<OperatorSessionClaims, OperatorAuthError> {
+            if token == "valid-test-token" {
+                Ok(self.claims.clone())
+            } else {
+                Err(OperatorAuthError::InvalidSignature)
+            }
+        }
+    }
+
+    #[derive(Default)]
+    struct TestRevocations {
+        entries: Mutex<HashSet<(String, String, [u8; 16])>>,
+        unavailable: bool,
+    }
+
+    impl OperatorSessionRevocationStore for TestRevocations {
+        fn is_revoked(
+            &self,
+            tenant_id: &str,
+            subject_id: &str,
+            nonce: &[u8; 16],
+            _now_unix_ms: u64,
+        ) -> Result<bool, SessionRevocationStoreError> {
+            if self.unavailable {
+                return Err(SessionRevocationStoreError::Unavailable);
+            }
+            let entries = self
+                .entries
+                .lock()
+                .map_err(|_| SessionRevocationStoreError::IntegrityFailure)?;
+            Ok(entries.contains(&(tenant_id.into(), subject_id.into(), *nonce)))
+        }
+
+        fn revoke(
+            &self,
+            tenant_id: &str,
+            subject_id: &str,
+            nonce: &[u8; 16],
+            expires_at_unix_ms: u64,
+            now_unix_ms: u64,
+        ) -> Result<(), SessionRevocationStoreError> {
+            if self.unavailable {
+                return Err(SessionRevocationStoreError::Unavailable);
+            }
+            if expires_at_unix_ms <= now_unix_ms {
+                return Err(SessionRevocationStoreError::IntegrityFailure);
+            }
+            let mut entries = self
+                .entries
+                .lock()
+                .map_err(|_| SessionRevocationStoreError::IntegrityFailure)?;
+            entries.insert((tenant_id.into(), subject_id.into(), *nonce));
+            Ok(())
+        }
+    }
+
+    fn route_verifier(
+        unavailable: bool,
+    ) -> RevocableOperatorSessionVerifier<TestVerifier, TestRevocations> {
+        RevocableOperatorSessionVerifier::new(
+            TestVerifier {
+                claims: OperatorSessionClaims {
+                    subject_id: "operator-01".into(),
+                    tenant_id: "tenant-a".into(),
+                    role: OperatorRole::Administrator,
+                    issued_at_unix_ms: 1_000,
+                    expires_at_unix_ms: 9_000,
+                    nonce: [0x5a; 16],
+                },
+            },
+            TestRevocations {
+                unavailable,
+                ..TestRevocations::default()
+            },
+        )
+    }
+
+    fn overview() -> RouteContract {
+        resolve_route(HttpMethod::Get, "/api/v1/operator/overview").unwrap()
+    }
+
+    #[test]
+    fn every_route_authorization_rechecks_durable_session_revocation() {
+        let verifier = route_verifier(false);
+        assert!(authorize_operator_route_for_token(
+            &overview(),
+            &verifier,
+            "valid-test-token",
+            "tenant-a",
+            2_000,
+        )
+        .is_ok());
+
+        assert_eq!(verifier.revoke_token("valid-test-token", 2_001), Ok(()));
+
+        assert_eq!(
+            authorize_operator_route_for_token(
+                &overview(),
+                &verifier,
+                "valid-test-token",
+                "tenant-a",
+                2_002,
+            ),
+            Err(OperatorRouteAuthenticationError::Authentication(
+                OperatorAuthError::InvalidClaims
+            ))
+        );
+    }
+
+    #[test]
+    fn unavailable_revocation_store_denies_operator_route() {
+        let verifier = route_verifier(true);
+        assert_eq!(
+            authorize_operator_route_for_token(
+                &overview(),
+                &verifier,
+                "valid-test-token",
+                "tenant-a",
+                2_000,
+            ),
+            Err(OperatorRouteAuthenticationError::Authentication(
+                OperatorAuthError::InvalidClaims
+            ))
+        );
+    }
+
+    #[test]
+    fn token_route_authorization_still_enforces_tenant_scope() {
+        let verifier = route_verifier(false);
+        assert_eq!(
+            authorize_operator_route_for_token(
+                &overview(),
+                &verifier,
+                "valid-test-token",
+                "tenant-b",
+                2_000,
+            ),
+            Err(OperatorRouteAuthenticationError::Authorization(
+                OperatorAuthorizationError::TenantBoundaryMismatch
+            ))
         );
     }
 }
