@@ -37,6 +37,15 @@ jobs:
           components: rustfmt, clippy
       - name: Check formatting
         run: cargo fmt --manifest-path apps/control-plane/Cargo.toml --all -- --check
+      - name: Regenerate standalone lockfile for integration repair evidence
+        run: cargo generate-lockfile --manifest-path apps/control-plane/Cargo.toml
+      - name: Upload regenerated lockfile for reviewed commit
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: control-plane-regenerated-lockfile
+          path: apps/control-plane/Cargo.lock
+          if-no-files-found: error
+          retention-days: 3
       - name: Run isolated control-plane HTTP tests
         run: cargo test --manifest-path apps/control-plane/Cargo.toml --locked
       - name: Run Clippy on all targets
