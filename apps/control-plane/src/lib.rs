@@ -536,7 +536,7 @@ mod tests {
     use super::*;
     use axum::http::{Method, Request as HttpRequest};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::Mutex;
+    use std::sync::{Condvar, Mutex};
     use tower::ServiceExt;
 
     struct CapturedTelemetryRequest {
@@ -872,6 +872,31 @@ mod tests {
         }
     }
 
+    struct BlockingOverviewService {
+        calls: AtomicUsize,
+        entered: Mutex<Option<std::sync::mpsc::Sender<()>>>,
+        release: Arc<(Mutex<bool>, Condvar)>,
+    }
+
+    impl OperatorOverviewService for BlockingOverviewService {
+        fn get_overview_json(
+            &self,
+            _session_token: &str,
+            _now_unix_ms: u64,
+        ) -> Result<String, OperatorServiceError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if let Some(entered) = self.entered.lock().expect("entered mutex").take() {
+                let _ = entered.send(());
+            }
+            let (released, condition) = &*self.release;
+            let mut released = released.lock().expect("release mutex");
+            while !*released {
+                released = condition.wait(released).expect("release condition");
+            }
+            Ok(r#"{"schema_version":1,"tenant_id":"tenant-a"}"#.to_string())
+        }
+    }
+
     fn valid_cookie() -> String {
         format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32))
     }
@@ -882,6 +907,62 @@ mod tests {
             .uri(uri)
             .body(Body::empty())
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn overview_admission_holds_its_slot_until_blocking_service_work_finishes() {
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let release = Arc::new((Mutex::new(false), Condvar::new()));
+        let service = Arc::new(BlockingOverviewService {
+            calls: AtomicUsize::new(0),
+            entered: Mutex::new(Some(entered_tx)),
+            release: Arc::clone(&release),
+        });
+        let state = AppState {
+            service: service.clone(),
+            telemetry: None,
+            overview_slots: Arc::new(Semaphore::new(1)),
+        };
+        let app = build_router(state, false);
+
+        let mut first_request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = first_request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let first_app = app.clone();
+        let first = tokio::spawn(async move {
+            first_app.oneshot(first_request).await.unwrap()
+        });
+
+        tokio::task::spawn_blocking(move || {
+            entered_rx.recv_timeout(Duration::from_secs(2))
+        })
+        .await
+        .expect("entry wait task should complete")
+        .expect("first overview call should enter the blocking service");
+
+        let mut second_request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = second_request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let second = app.oneshot(second_request).await.unwrap();
+        assert_eq!(second.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            service.calls.load(Ordering::SeqCst),
+            1,
+            "the rejected request must not enter the blocking service"
+        );
+
+        let (released, condition) = &*release;
+        *released.lock().expect("release mutex") = true;
+        condition.notify_one();
+
+        let first = tokio::time::timeout(Duration::from_secs(2), first)
+            .await
+            .expect("the admitted overview call should finish")
+            .expect("overview task should not panic");
+        assert_eq!(first.status(), StatusCode::OK);
+        assert_eq!(service.calls.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
