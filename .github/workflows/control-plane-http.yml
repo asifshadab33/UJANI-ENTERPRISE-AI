@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   test:
@@ -31,38 +31,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          persist-credentials: true
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           components: rustfmt, clippy
       - name: Check formatting
         run: cargo fmt --manifest-path apps/control-plane/Cargo.toml --all -- --check
-      - name: Reconcile dependency locks without unrelated upgrades
-        run: |
-          git fetch origin main --depth=1
-          git show origin/main:Cargo.lock > Cargo.lock
-          cargo update --manifest-path apps/control-plane/Cargo.toml -p rand
-      - name: Verify root policy workspace with regenerated lockfile
-        run: cargo test --workspace --locked
       - name: Run isolated control-plane HTTP tests
         run: cargo test --manifest-path apps/control-plane/Cargo.toml --locked
       - name: Run Clippy on all targets
         run: cargo clippy --manifest-path apps/control-plane/Cargo.toml --all-targets --locked -- -D warnings
-      - name: Commit only the regenerated standalone lockfile
-        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/control-plane-http-readonly-20261201'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if git diff --quiet -- Cargo.lock apps/control-plane/Cargo.lock; then
-            echo "Both Cargo lockfiles are already current."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- Cargo.lock apps/control-plane/Cargo.lock
-          git commit -m "build(control-plane): regenerate policy and standalone dependency lockfiles"
-          git push origin "HEAD:refs/heads/feature/control-plane-http-readonly-20261201"
 
   dependency-audit:
     runs-on: ubuntu-24.04
