@@ -1,0 +1,55 @@
+name: Customer-hosted control-plane HTTP adapter
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - apps/control-plane/**
+      - crates/ujani-enterprise-policy/**
+      - .github/workflows/control-plane-http.yml
+  pull_request:
+    branches:
+      - main
+      - security/operator-session-cookie-parser-20261201
+      - feature/control-plane-http-readonly-20261201
+    paths:
+      - apps/control-plane/**
+      - crates/ujani-enterprise-policy/**
+      - .github/workflows/control-plane-http.yml
+
+concurrency:
+  group: control-plane-http-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --manifest-path apps/control-plane/Cargo.toml --all -- --check
+      - name: Run isolated control-plane HTTP tests
+        run: cargo test --manifest-path apps/control-plane/Cargo.toml --locked
+      - name: Run Clippy on all targets
+        run: cargo clippy --manifest-path apps/control-plane/Cargo.toml --all-targets --locked -- -D warnings
+
+  dependency-audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --version 0.22.2 --locked
+      - name: Audit isolated control-plane dependency lockfile
+        run: cargo audit --file apps/control-plane/Cargo.lock

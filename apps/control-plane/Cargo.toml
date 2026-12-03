@@ -1,0 +1,17 @@
+[package]
+name = "ujani-control-plane-http"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+description = "Customer-hosted, authenticated HTTP adapter for the UJANI Enterprise policy service"
+
+[workspace]
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+ujani-enterprise-policy = { path = "../../crates/ujani-enterprise-policy" }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
