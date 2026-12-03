@@ -100,7 +100,7 @@ jobs:
               }
               print(json.dumps(summary, sort_keys=True))
               with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
-                  report.write(f"- **{path}**: format={summary['bomFormat']!r}, specVersion={summary['specVersion']!r}, root keys={', '.join(summary['rootKeys'])}\\n")
+                  report.write(f"- **{path}**: format={summary['bomFormat']!r}, specVersion={summary['specVersion']!r}, root keys={', '.join(summary['rootKeys'])}\n")
               if bom.get("bomFormat") != "CycloneDX" or not isinstance(bom.get("specVersion"), str):
                   raise SystemExit(f"{path}: invalid CycloneDX root metadata")
           PY
