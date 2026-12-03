@@ -930,13 +930,9 @@ mod tests {
             .headers_mut()
             .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
         let first_app = app.clone();
-        let first = tokio::spawn(async move {
-            first_app.oneshot(first_request).await.unwrap()
-        });
+        let first = tokio::spawn(async move { first_app.oneshot(first_request).await.unwrap() });
 
-        tokio::task::spawn_blocking(move || {
-            entered_rx.recv_timeout(Duration::from_secs(2))
-        })
+        tokio::task::spawn_blocking(move || entered_rx.recv_timeout(Duration::from_secs(2)))
         .await
         .expect("entry wait task should complete")
         .expect("first overview call should enter the blocking service");
