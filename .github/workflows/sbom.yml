@@ -28,13 +28,17 @@ jobs:
       - name: Install pinned CycloneDX Rust generator
         run: cargo install cargo-cyclonedx --version 0.5.10 --locked
 
-      - name: Generate Enterprise Rust SBOM from the locked workspace
-        run: cargo cyclonedx --manifest-path Cargo.toml --format json --spec-version 1.7 --all-features --target all --override-filename ujani-enterprise
+      - name: Verify Enterprise workspace lockfile and generate SBOM
+        run: |
+          cargo metadata --locked --manifest-path Cargo.toml --format-version 1 --all-features > /dev/null
+          cargo cyclonedx --manifest-path Cargo.toml --format json --spec-version 1.7 --all-features --target all --override-filename ujani-enterprise
 
       # The HTTP adapter is a separate Cargo workspace; include it when present.
-      - name: Generate customer-hosted control-plane SBOM when present
+      - name: Verify control-plane lockfile and generate SBOM when present
         if: ${{ hashFiles('apps/control-plane/Cargo.toml') != '' }}
-        run: cargo cyclonedx --manifest-path apps/control-plane/Cargo.toml --format json --spec-version 1.7 --all-features --target all --override-filename ujani-enterprise-control-plane
+        run: |
+          cargo metadata --locked --manifest-path apps/control-plane/Cargo.toml --format-version 1 --all-features > /dev/null
+          cargo cyclonedx --manifest-path apps/control-plane/Cargo.toml --format json --spec-version 1.7 --all-features --target all --override-filename ujani-enterprise-control-plane
 
       - name: Collect SBOMs and record artifact digests
         shell: bash
