@@ -25,6 +25,7 @@ use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use ujani_enterprise_policy::operator_control_plane::{
     OperatorAuditSink, OperatorControlPlane, OperatorOverviewRepository, OperatorServiceError,
     OperatorSessionVerifier,
@@ -41,6 +42,8 @@ pub const OPERATOR_OVERVIEW_PATH: &str = "/api/v1/operator/overview";
 pub const DEVICE_TELEMETRY_ROUTE_PATTERN: &str = "/api/v1/devices/{device_id}/telemetry";
 pub const DEVICE_TELEMETRY_BODY_TIMEOUT: Duration = Duration::from_secs(2);
 pub const DEVICE_TELEMETRY_SERVICE_TIMEOUT: Duration = Duration::from_secs(5);
+pub const MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS: usize = 16;
+pub const MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES: usize = 1024 * 1024;
 pub const MAX_DEVICE_AUTH_HEADER_FIELDS: usize = 8;
 pub const MAX_DEVICE_AUTH_HEADER_BYTES: usize = 4 * 1024;
 
@@ -120,6 +123,7 @@ pub trait DeviceTelemetryIngestService: Send + Sync + 'static {
 struct AppState {
     service: Arc<dyn OperatorOverviewService>,
     telemetry: Option<Arc<dyn DeviceTelemetryIngestService>>,
+    overview_slots: Arc<Semaphore>,
 }
 
 /// Build the overview-only router. Device telemetry remains unavailable unless
@@ -130,6 +134,7 @@ pub fn router(service: Arc<dyn OperatorOverviewService>) -> Router {
         AppState {
             service,
             telemetry: None,
+            overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
         },
         false,
     )
@@ -147,6 +152,7 @@ pub fn router_with_device_telemetry(
         AppState {
             service,
             telemetry: Some(telemetry),
+            overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
         },
         true,
     )
@@ -226,15 +232,31 @@ async fn operator_overview(
             r#"{"error":"service_unavailable"}"#,
         );
     };
+    // `spawn_blocking` work cannot be aborted once it starts. Admit only a
+    // bounded number of authenticated overview calls so slow repositories or
+    // audit sinks cannot enqueue unbounded blocking work in Tokio's pool.
+    let permit = match state.overview_slots.clone().try_acquire_owned() {
+        Ok(permit) => permit,
+        Err(_) => {
+            return json_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                r#"{"error":"service_unavailable"}"#,
+            );
+        }
+    };
     let service = Arc::clone(&state.service);
     let session_token = session_token.to_owned();
 
     match tokio::task::spawn_blocking(move || {
+        let _permit: OwnedSemaphorePermit = permit;
         service.get_overview_json(&session_token, now_unix_ms)
     })
     .await
     {
-        Ok(Ok(body)) => json_response(StatusCode::OK, body),
+        Ok(Ok(body)) if body.len() <= MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES => {
+            json_response(StatusCode::OK, body)
+        }
+        Ok(Ok(_)) => json_response(StatusCode::BAD_GATEWAY, r#"{"error":"invalid_response"}"#),
         Ok(Err(OperatorServiceError::Unauthorized)) => {
             json_response(StatusCode::UNAUTHORIZED, r#"{"error":"unauthorized"}"#)
         }
@@ -518,7 +540,7 @@ mod tests {
     use super::*;
     use axum::http::{Method, Request as HttpRequest};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::Mutex;
+    use std::sync::{Condvar, Mutex};
     use tower::ServiceExt;
 
     struct CapturedTelemetryRequest {
@@ -854,6 +876,62 @@ mod tests {
         }
     }
 
+    struct BlockingOverviewService {
+        calls: AtomicUsize,
+        entered: Mutex<Option<std::sync::mpsc::Sender<()>>>,
+        release: Arc<(Mutex<bool>, Condvar)>,
+    }
+
+    impl OperatorOverviewService for BlockingOverviewService {
+        fn get_overview_json(
+            &self,
+            _session_token: &str,
+            _now_unix_ms: u64,
+        ) -> Result<String, OperatorServiceError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if let Some(entered) = self.entered.lock().expect("entered mutex").take() {
+                let _ = entered.send(());
+            }
+            let (released, condition) = &*self.release;
+            let mut released = released.lock().expect("release mutex");
+            while !*released {
+                released = condition.wait(released).expect("release condition");
+            }
+            Ok(r#"{"schema_version":1,"tenant_id":"tenant-a"}"#.to_string())
+        }
+    }
+
+    struct OversizedOverviewService;
+
+    impl OperatorOverviewService for OversizedOverviewService {
+        fn get_overview_json(
+            &self,
+            _session_token: &str,
+            _now_unix_ms: u64,
+        ) -> Result<String, OperatorServiceError> {
+            Ok("x".repeat(MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES + 1))
+        }
+    }
+
+    struct PanicOnceOverviewService {
+        should_panic: AtomicBool,
+        calls: AtomicUsize,
+    }
+
+    impl OperatorOverviewService for PanicOnceOverviewService {
+        fn get_overview_json(
+            &self,
+            _session_token: &str,
+            _now_unix_ms: u64,
+        ) -> Result<String, OperatorServiceError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if self.should_panic.swap(false, Ordering::SeqCst) {
+                panic!("intentional test panic to verify semaphore permit release");
+            }
+            Ok(r#"{"schema_version":1,"tenant_id":"tenant-a"}"#.to_string())
+        }
+    }
+
     fn valid_cookie() -> String {
         format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32))
     }
@@ -864,6 +942,141 @@ mod tests {
             .uri(uri)
             .body(Body::empty())
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn overview_admission_holds_its_slot_until_blocking_service_work_finishes() {
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let release = Arc::new((Mutex::new(false), Condvar::new()));
+        let service = Arc::new(BlockingOverviewService {
+            calls: AtomicUsize::new(0),
+            entered: Mutex::new(Some(entered_tx)),
+            release: Arc::clone(&release),
+        });
+        let state = AppState {
+            service: service.clone(),
+            telemetry: None,
+            overview_slots: Arc::new(Semaphore::new(1)),
+        };
+        let app = build_router(state, false);
+
+        let mut first_request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = first_request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let first_app = app.clone();
+        let first = tokio::spawn(async move { first_app.oneshot(first_request).await.unwrap() });
+
+        tokio::task::spawn_blocking(move || entered_rx.recv_timeout(Duration::from_secs(2)))
+            .await
+            .expect("entry wait task should complete")
+            .expect("first overview call should enter the blocking service");
+
+        let mut second_request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = second_request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let second = app.oneshot(second_request).await.unwrap();
+        assert_eq!(second.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            service.calls.load(Ordering::SeqCst),
+            1,
+            "the rejected request must not enter the blocking service"
+        );
+
+        let (released, condition) = &*release;
+        *released.lock().expect("release mutex") = true;
+        condition.notify_one();
+
+        let first = tokio::time::timeout(Duration::from_secs(2), first)
+            .await
+            .expect("the admitted overview call should finish")
+            .expect("overview task should not panic");
+        assert_eq!(first.status(), StatusCode::OK);
+        assert_eq!(service.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn saturated_overview_admission_rejects_before_service_dispatch() {
+        let service = Arc::new(MockService::success());
+        let state = AppState {
+            service: service.clone(),
+            telemetry: None,
+            overview_slots: Arc::new(Semaphore::new(0)),
+        };
+        let mut request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let _ = request.headers_mut().insert(
+            HeaderName::from_static("sec-fetch-site"),
+            HeaderValue::from_static("same-origin"),
+        );
+
+        let response = build_router(state, false).oneshot(request).await.unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(service.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn oversized_overview_response_is_rejected_with_a_generic_error() {
+        let state = AppState {
+            service: Arc::new(OversizedOverviewService),
+            telemetry: None,
+            overview_slots: Arc::new(Semaphore::new(1)),
+        };
+        let app = build_router(state, false);
+        let mut request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        let body = to_bytes(response.into_body(), 128).await.unwrap();
+        assert_eq!(body.as_ref(), br#"{"error":"invalid_response"}"#);
+    }
+
+    #[tokio::test]
+    async fn overview_admission_releases_its_slot_when_blocking_service_panics() {
+        let service = Arc::new(PanicOnceOverviewService {
+            should_panic: AtomicBool::new(true),
+            calls: AtomicUsize::new(0),
+        });
+        let state = AppState {
+            service: service.clone(),
+            telemetry: None,
+            overview_slots: Arc::new(Semaphore::new(1)),
+        };
+        let app = build_router(state, false);
+
+        let mut first_request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = first_request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let first = app
+            .clone()
+            .oneshot(first_request)
+            .await
+            .expect("the handler should convert a blocking-task panic to a response");
+        assert_eq!(first.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(service.calls.load(Ordering::SeqCst), 1);
+
+        let mut second_request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = second_request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let second = app
+            .oneshot(second_request)
+            .await
+            .expect("the second overview request should complete");
+        assert_eq!(
+            second.status(),
+            StatusCode::OK,
+            "the semaphore permit must be released while unwinding the panicked blocking task"
+        );
+        assert_eq!(service.calls.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]
