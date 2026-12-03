@@ -1631,6 +1631,26 @@ mod resource_tenant_resolution_tests {
         );
         assert_eq!(resolver.calls.load(Ordering::SeqCst), 0);
 
+        let long_resource_id = "a".repeat(129);
+        assert_eq!(
+            authorize_operator_route_for_resource(
+                &model_match_route(),
+                &verifier,
+                "valid-test-token",
+                &long_resource_id,
+                &resolver,
+                2_000,
+            ),
+            Err(OperatorRouteAuthenticationError::Authorization(
+                OperatorAuthorizationError::InvalidPrincipal
+            ))
+        );
+        assert_eq!(
+            resolver.calls.load(Ordering::SeqCst),
+            0,
+            "overlong resource identifiers must be rejected before repository lookup"
+        );
+
         let unavailable = FixedTenantResolver::new("tenant-a", true);
         assert_eq!(
             authorize_operator_route_for_resource(
