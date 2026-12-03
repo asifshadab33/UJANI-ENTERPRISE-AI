@@ -1,0 +1,37 @@
+name: Control-plane lockfile regeneration evidence
+
+on:
+  push:
+    branches:
+      - feature/control-plane-http-readonly-20261201
+    paths:
+      - apps/control-plane/Cargo.toml
+      - crates/ujani-enterprise-policy/Cargo.toml
+      - .github/workflows/control-plane-lockfile-evidence.yml
+
+permissions:
+  contents: read
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+      - name: Regenerate standalone lockfile from manifests
+        run: cargo generate-lockfile --manifest-path apps/control-plane/Cargo.toml
+      - name: Verify locked dependency graph
+        run: cargo metadata --manifest-path apps/control-plane/Cargo.toml --locked --format-version 1 > /tmp/control-plane-metadata.json
+      - name: Test and lint regenerated graph
+        run: |
+          cargo test --manifest-path apps/control-plane/Cargo.toml --locked
+          cargo clippy --manifest-path apps/control-plane/Cargo.toml --all-targets --locked -- -D warnings
+      - name: Upload generated lockfile
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: control-plane-regenerated-lockfile
+          path: apps/control-plane/Cargo.lock
+          if-no-files-found: error
+          retention-days: 3
