@@ -933,9 +933,9 @@ mod tests {
         let first = tokio::spawn(async move { first_app.oneshot(first_request).await.unwrap() });
 
         tokio::task::spawn_blocking(move || entered_rx.recv_timeout(Duration::from_secs(2)))
-        .await
-        .expect("entry wait task should complete")
-        .expect("first overview call should enter the blocking service");
+            .await
+            .expect("entry wait task should complete")
+            .expect("first overview call should enter the blocking service");
 
         let mut second_request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
         let _ = second_request
