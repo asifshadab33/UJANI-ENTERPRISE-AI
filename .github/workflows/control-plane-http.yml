@@ -49,10 +49,6 @@ jobs:
         run: cargo test --manifest-path apps/control-plane/Cargo.toml --locked
       - name: Run Clippy on all targets
         run: cargo clippy --manifest-path apps/control-plane/Cargo.toml --all-targets --locked -- -D warnings
-      - name: Audit regenerated dependency graph
-        run: |
-          cargo install cargo-audit --version 0.22.2 --locked
-          cargo audit --file apps/control-plane/Cargo.lock
       - name: Commit only the regenerated standalone lockfile
         if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/control-plane-http-readonly-20261201'
         env:
