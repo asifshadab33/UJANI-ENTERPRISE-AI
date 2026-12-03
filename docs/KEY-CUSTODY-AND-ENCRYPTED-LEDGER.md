@@ -67,11 +67,12 @@ Encryption does **not** prevent restoration of an older, valid encrypted snapsho
 
 ## Current implementation status
 
-- The provider abstraction and versioned encrypted snapshot envelope are being added for the durable reservation ledger and device-trust registry.
-- The in-repository provider used by unit tests is deliberately test-only and is **not cryptography**.
-- UJANI does not yet ship production Windows, macOS, Linux, TPM, KMS or HSM adapters. Therefore no production deployment should yet be described as having completed encryption-at-rest support.
-- The legacy host-injected-key path remains HMAC-only and is not suitable for production storage of sensitive records.
-- Production adapters, explicit legacy migration, recovery drills, anti-rollback validation and independent security review remain release gates.
+- The `IntegrityKeyProvider` abstraction and versioned encrypted snapshot envelope are implemented for provider-backed durable reservation-ledger and device-trust paths.
+- An in-repository OS credential-manager adapter exists in `crates/ujani-enterprise-policy/src/os_keyring_integrity_provider.rs`. It uses the platform backend selected by the `keyring` crate (Windows Credential Manager, macOS Keychain or Linux Secret Service), has no plaintext-file/environment fallback, separates MAC and AEAD subkeys, and uses AES-256-GCM with OS randomness.
+- The OS adapter is protected at rest, but is not a TPM/HSM non-exportable key handle. Its cryptographic/lifecycle tests use an injected memory-backed secret store; they do not prove real OS credential-store ACLs, availability or recovery. Linux headless deployments require a persistent Secret Service for the service account. Real OS-store validation remains outstanding.
+- The OS adapter is synchronous and the provider interface has no explicit cancellation/deadline context. Async hosts must use a dedicated blocking pool; future network KMS/HSM adapters must enforce bounded I/O and fail closed. No customer KMS/HSM adapter is currently implemented or selected, and cloud KMS is optional.
+- Caller-injected raw-key constructors remain for prototype compatibility and tests; they are not a production custody path. No production deployment should be described as release-ready for encrypted ledger recovery until the selected provider, legacy migration, backup/restore, crash/power-loss behavior and platform access controls are validated.
+- Encryption and local HMAC do not provide external anti-rollback. The separately administered monotonic anchor remains unimplemented under issue #356, which depends on the authenticated service boundary in #353.
 
 ## Required validation before production use
 

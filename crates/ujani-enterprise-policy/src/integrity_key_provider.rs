@@ -1,8 +1,10 @@
-//! Protected integrity-key provider boundary for durable Enterprise state.
+//! Provider-neutral integrity-key boundary for durable Enterprise state.
 //!
 //! This module defines operations over protected integrity and encryption keys.
-//! It deliberately does not provide a production key store: hosts must supply an
-//! OS-protected provider or an organisation-managed KMS/HSM adapter.
+//! The in-repository OS credential-manager adapter is implemented separately in
+//! `os_keyring_integrity_provider`; organisation-managed KMS/HSM adapters remain
+//! host-supplied. The OS adapter is protected at rest, not a claim of TPM/HSM
+//! non-exportability or external anti-rollback.
 
 use std::fmt;
 
