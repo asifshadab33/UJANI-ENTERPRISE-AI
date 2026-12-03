@@ -1023,6 +1023,7 @@ mod tests {
         let state = AppState {
             service: service.clone(),
             telemetry: None,
+            telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
             overview_slots: Arc::new(Semaphore::new(1)),
         };
         let app = build_router(state, false);
@@ -1069,6 +1070,7 @@ mod tests {
         let state = AppState {
             service: service.clone(),
             telemetry: None,
+            telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
             overview_slots: Arc::new(Semaphore::new(0)),
         };
         let mut request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
@@ -1091,6 +1093,7 @@ mod tests {
         let state = AppState {
             service: Arc::new(OversizedOverviewService),
             telemetry: None,
+            telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
             overview_slots: Arc::new(Semaphore::new(1)),
         };
         let app = build_router(state, false);
@@ -1114,6 +1117,7 @@ mod tests {
         let state = AppState {
             service: service.clone(),
             telemetry: None,
+            telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
             overview_slots: Arc::new(Semaphore::new(1)),
         };
         let app = build_router(state, false);
