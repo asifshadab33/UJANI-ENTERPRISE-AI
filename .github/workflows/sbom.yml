@@ -31,24 +31,39 @@ jobs:
       - name: Generate Enterprise Rust SBOM from the locked workspace
         run: cargo cyclonedx --manifest-path Cargo.toml --format json --spec-version 1.7 --all-features --target all --override-filename ujani-enterprise
 
-      - name: Collect SBOM and record artifact digest
+      # The HTTP adapter is a separate Cargo workspace; include it when present.
+      - name: Generate customer-hosted control-plane SBOM when present
+        if: ${{ hashFiles('apps/control-plane/Cargo.toml') != '' }}
+        run: cargo cyclonedx --manifest-path apps/control-plane/Cargo.toml --format json --spec-version 1.7 --all-features --target all --override-filename ujani-enterprise-control-plane
+
+      - name: Collect SBOMs and record artifact digests
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p sbom
           mapfile -d '' candidates < <(
-            find . -type f \( -name 'ujani-enterprise.json' \) \
+            find . -type f \( -name 'ujani-enterprise.json' -o -name 'ujani-enterprise-control-plane.json' \) \
               -not -path './.git/*' \
               -not -path './sbom/*' -print0 | sort -z
           )
-          if [[ "${#candidates[@]}" -ne 1 ]]; then
-            printf 'Expected exactly 1 Enterprise SBOM file; found %s. Candidates:\n' "${#candidates[@]}"
-            printf '  %s\n' "${candidates[@]}"
+          expected_count=1
+          if [[ -f apps/control-plane/Cargo.toml ]]; then
+            expected_count=2
+          fi
+          if [[ "\${#candidates[@]}" -ne "$expected_count" ]]; then
+            printf 'Expected %s Enterprise SBOM file(s); found %s. Candidates:\n' "$expected_count" "\${#candidates[@]}"
+            printf '  %s\n' "\${candidates[@]}"
             exit 1
           fi
-          file="${candidates[0]}"
-          test -s "$file"
-          cp "$file" sbom/ujani-enterprise.cdx.json
+          for file in "\${candidates[@]}"; do
+            test -s "$file"
+            case "$(basename "$file")" in
+              ujani-enterprise.json) destination="ujani-enterprise.cdx.json" ;;
+              ujani-enterprise-control-plane.json) destination="ujani-enterprise-control-plane.cdx.json" ;;
+              *) printf 'Unexpected SBOM output: %s\n' "$file"; exit 1 ;;
+            esac
+            cp "$file" "sbom/$destination"
+          done
           (cd sbom && sha256sum -- *.json > SHA256SUMS)
 
       - name: Verify Enterprise SBOM checksum manifest
@@ -72,21 +87,24 @@ jobs:
           import os
           from pathlib import Path
 
-          path = Path("sbom/ujani-enterprise.cdx.json")
-          with path.open(encoding="utf-8") as source:
-              bom = json.load(source)
-          if not isinstance(bom, dict):
-              raise SystemExit(f"{path}: expected a JSON object, got {type(bom).__name__}")
-          summary = {
-              "file": str(path),
-              "bomFormat": bom.get("bomFormat"),
-              "specVersion": bom.get("specVersion"),
-              "componentCount": len(bom.get("components", [])) if isinstance(bom.get("components", []), list) else None,
-              "rootKeys": sorted(bom.keys()),
-          }
-          print(json.dumps(summary, sort_keys=True))
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
-              report.write(f"- **{path}**: format={summary['bomFormat']!r}, specVersion={summary['specVersion']!r}, root keys={', '.join(summary['rootKeys'])}\\n")
-          if bom.get("bomFormat") != "CycloneDX" or not isinstance(bom.get("specVersion"), str):
-              raise SystemExit(f"{path}: invalid CycloneDX root metadata")
+          paths = sorted(Path("sbom").glob("*.json"))
+          if not paths:
+              raise SystemExit("No Enterprise CycloneDX SBOMs were collected")
+          for path in paths:
+              with path.open(encoding="utf-8") as source:
+                  bom = json.load(source)
+              if not isinstance(bom, dict):
+                  raise SystemExit(f"{path}: expected a JSON object, got {type(bom).__name__}")
+              summary = {
+                  "file": str(path),
+                  "bomFormat": bom.get("bomFormat"),
+                  "specVersion": bom.get("specVersion"),
+                  "componentCount": len(bom.get("components", [])) if isinstance(bom.get("components", []), list) else None,
+                  "rootKeys": sorted(bom.keys()),
+              }
+              print(json.dumps(summary, sort_keys=True))
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
+                  report.write(f"- **{path}**: format={summary['bomFormat']!r}, specVersion={summary['specVersion']!r}, root keys={', '.join(summary['rootKeys'])}\\n")
+              if bom.get("bomFormat") != "CycloneDX" or not isinstance(bom.get("specVersion"), str):
+                  raise SystemExit(f"{path}: invalid CycloneDX root metadata")
           PY
