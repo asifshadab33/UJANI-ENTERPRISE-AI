@@ -897,6 +897,25 @@ mod tests {
         }
     }
 
+    struct PanicOnceOverviewService {
+        should_panic: AtomicBool,
+        calls: AtomicUsize,
+    }
+
+    impl OperatorOverviewService for PanicOnceOverviewService {
+        fn get_overview_json(
+            &self,
+            _session_token: &str,
+            _now_unix_ms: u64,
+        ) -> Result<String, OperatorServiceError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if self.should_panic.swap(false, Ordering::SeqCst) {
+                panic!("intentional test panic to verify semaphore permit release");
+            }
+            Ok(r#"{"schema_version":1,"tenant_id":"tenant-a"}"#.to_string())
+        }
+    }
+
     fn valid_cookie() -> String {
         format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32))
     }
@@ -982,6 +1001,47 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(service.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn overview_admission_releases_its_slot_when_blocking_service_panics() {
+        let service = Arc::new(PanicOnceOverviewService {
+            should_panic: AtomicBool::new(true),
+            calls: AtomicUsize::new(0),
+        });
+        let state = AppState {
+            service: service.clone(),
+            telemetry: None,
+            overview_slots: Arc::new(Semaphore::new(1)),
+        };
+        let app = build_router(state, false);
+
+        let mut first_request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = first_request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let first = app
+            .clone()
+            .oneshot(first_request)
+            .await
+            .expect("the handler should convert a blocking-task panic to a response");
+        assert_eq!(first.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(service.calls.load(Ordering::SeqCst), 1);
+
+        let mut second_request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = second_request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let second = app
+            .oneshot(second_request)
+            .await
+            .expect("the second overview request should complete");
+        assert_eq!(
+            second.status(),
+            StatusCode::OK,
+            "the semaphore permit must be released while unwinding the panicked blocking task"
+        );
+        assert_eq!(service.calls.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]
