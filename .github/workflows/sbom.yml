@@ -50,12 +50,12 @@ jobs:
           if [[ -f apps/control-plane/Cargo.toml ]]; then
             expected_count=2
           fi
-          if [[ "\${#candidates[@]}" -ne "$expected_count" ]]; then
-            printf 'Expected %s Enterprise SBOM file(s); found %s. Candidates:\n' "$expected_count" "\${#candidates[@]}"
-            printf '  %s\n' "\${candidates[@]}"
+          if [[ "${#candidates[@]}" -ne "$expected_count" ]]; then
+            printf 'Expected %s Enterprise SBOM file(s); found %s. Candidates:\n' "$expected_count" "${#candidates[@]}"
+            printf '  %s\n' "${candidates[@]}"
             exit 1
           fi
-          for file in "\${candidates[@]}"; do
+          for file in "${candidates[@]}"; do
             test -s "$file"
             case "$(basename "$file")" in
               ujani-enterprise.json) destination="ujani-enterprise.cdx.json" ;;
