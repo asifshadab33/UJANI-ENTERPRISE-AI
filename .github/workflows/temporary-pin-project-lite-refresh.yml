@@ -9,7 +9,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
-    if: startsWith(github.event.head_commit.message, 'deps: prepare pin-project-lite lock refresh')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
