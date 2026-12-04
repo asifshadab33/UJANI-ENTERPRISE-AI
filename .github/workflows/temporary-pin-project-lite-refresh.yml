@@ -35,9 +35,14 @@ jobs:
               if versions != ["0.2.19"]:
                   raise SystemExit(f"{name}: expected only pin-project-lite 0.2.19, got {versions}")
           PY
-          changed="$(git diff --name-only | sort)"
-          expected="$(printf '%s\\n' Cargo.lock apps/control-plane/Cargo.lock | sort)"
-          test "$changed" = "$expected"
+          python3 - <<'PY'
+          import subprocess
+          changed = sorted(subprocess.check_output(["git", "diff", "--name-only"], text=True).splitlines())
+          expected = ["Cargo.lock", "apps/control-plane/Cargo.lock"]
+          print("Cargo-generated changed paths:", changed)
+          if changed != expected:
+              raise SystemExit(f"Expected only {expected}, got {changed}")
+          PY
       - name: Commit only the Cargo-generated lockfiles
         run: |
           set -euo pipefail
