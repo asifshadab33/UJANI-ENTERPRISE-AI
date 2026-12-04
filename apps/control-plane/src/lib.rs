@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+pub mod consent_anchor;
+
 //! Customer-hosted HTTP adapter for the existing Enterprise policy service core.
 //!
 //! The router exposes a read-only operator overview and an optional, bounded
