@@ -483,10 +483,8 @@ mod tests {
         );
         // The external provider may have accepted the append, but no local
         // authority transition is authorized without a verified proof.
-        assert_eq!(
-            anchor.read_current("tenant-a").await.unwrap().unwrap().position.sequence,
-            1
-        );
+        let current = anchor.read_current("tenant-a").await.unwrap().unwrap();
+        assert_eq!(current.position.sequence, 1);
     }
 
     #[test]
