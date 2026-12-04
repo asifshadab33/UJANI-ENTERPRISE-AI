@@ -961,7 +961,10 @@ mod tests {
     #[test]
     fn lease_mutations_reject_wrong_route_and_body_digest_before_reservation_mutation() {
         let fixture = setup();
-        let before = fixture.ledger.snapshot().expect("read initial lease snapshot");
+        let before = fixture
+            .ledger
+            .snapshot()
+            .expect("read initial lease snapshot");
 
         let renew_as_release = signed_request(
             &fixture.device,
@@ -1055,23 +1058,31 @@ mod tests {
             Err(LeaseControlError::DeviceAuthenticationFailed)
         );
 
-        let after = fixture.ledger.snapshot().expect("read unchanged lease snapshot");
+        let after = fixture
+            .ledger
+            .snapshot()
+            .expect("read unchanged lease snapshot");
         assert_eq!(after.active_jobs, before.active_jobs);
         assert_eq!(after.reserved_cpu_millis, before.reserved_cpu_millis);
         assert_eq!(after.reserved_memory_mb, before.reserved_memory_mb);
         assert_eq!(
-            fixture.ledger.reservation_revision(DEVICE_ID, 1_501).unwrap(),
+            fixture
+                .ledger
+                .reservation_revision(DEVICE_ID, 1_501)
+                .unwrap(),
             1,
             "wrong-route and body-substitution requests must not renew, release or revise the reservation"
         );
         cleanup(fixture);
     }
 
-
     #[test]
-    fn oversized_lease_bodies_are_rejected_before_reservation_mutation() {
+    fn oversized_lease_bodies_are_rejected_before_reservation_mutation {
         let fixture = setup();
-        let before = fixture.ledger.snapshot().expect("read initial lease snapshot");
+        let before = fixture
+            .ledger
+            .snapshot()
+            .expect("read initial lease snapshot");
         let oversized_body = vec![b'x'; MAX_DEVICE_REQUEST_BODY_BYTES + 1];
 
         let renew = signed_request(
@@ -1120,12 +1131,18 @@ mod tests {
             Err(LeaseControlError::RequestBodyTooLarge)
         );
 
-        let after = fixture.ledger.snapshot().expect("read unchanged lease snapshot");
+        let after = fixture
+            .ledger
+            .snapshot()
+            .expect("read unchanged lease snapshot");
         assert_eq!(after.active_jobs, before.active_jobs);
         assert_eq!(after.reserved_cpu_millis, before.reserved_cpu_millis);
         assert_eq!(after.reserved_memory_mb, before.reserved_memory_mb);
         assert_eq!(
-            fixture.ledger.reservation_revision(DEVICE_ID, 1_501).unwrap(),
+            fixture
+                .ledger
+                .reservation_revision(DEVICE_ID, 1_501)
+                .unwrap(),
             1,
             "oversized bodies must not renew, release or revise a reservation"
         );
@@ -1135,7 +1152,10 @@ mod tests {
     #[test]
     fn trusted_tenant_workload_and_manifest_mismatches_are_rejected_before_mutation() {
         let fixture = setup();
-        let before = fixture.ledger.snapshot().expect("read initial lease snapshot");
+        let before = fixture
+            .ledger
+            .snapshot()
+            .expect("read initial lease snapshot");
         let body = b"bound request";
 
         let request = signed_request(
@@ -1244,16 +1264,21 @@ mod tests {
             Err(LeaseControlError::RequestBindingMismatch)
         );
 
-        let after = fixture.ledger.snapshot().expect("read unchanged lease snapshot");
+        let after = fixture
+            .ledger
+            .snapshot()
+            .expect("read unchanged lease snapshot");
         assert_eq!(after.active_jobs, before.active_jobs);
         assert_eq!(after.reserved_cpu_millis, before.reserved_cpu_millis);
         assert_eq!(after.reserved_memory_mb, before.reserved_memory_mb);
         assert_eq!(
-            fixture.ledger.reservation_revision(DEVICE_ID, 1_501).unwrap(),
+            fixture
+                .ledger
+                .reservation_revision(DEVICE_ID, 1_501)
+                .unwrap(),
             1,
             "trusted-context mismatches must not mutate a lease"
         );
         cleanup(fixture);
     }
-
 }
