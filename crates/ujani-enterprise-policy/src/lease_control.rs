@@ -738,6 +738,7 @@ mod tests {
         );
         cleanup(fixture);
     }
+
     #[test]
     fn replayed_authenticated_renewal_cannot_mutate_the_lease_twice() {
         let fixture = setup();
@@ -806,6 +807,7 @@ mod tests {
         );
         cleanup(fixture);
     }
+
     #[test]
     fn concurrent_replayed_authenticated_renewal_is_consumed_once_across_store_handles() {
         let fixture = setup();
@@ -886,6 +888,7 @@ mod tests {
         );
         cleanup(fixture);
     }
+
     #[test]
     fn oversized_authenticated_lease_bodies_fail_before_authentication_or_mutation() {
         let fixture = setup();
@@ -958,6 +961,7 @@ mod tests {
         );
         cleanup(fixture);
     }
+
     #[test]
     fn lease_mutations_reject_wrong_route_and_body_digest_before_reservation_mutation() {
         let fixture = setup();
