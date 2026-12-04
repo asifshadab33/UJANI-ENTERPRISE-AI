@@ -144,11 +144,13 @@ pub fn authenticate_identity<V: IdentityAssertionVerifier>(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// User-principal operations only. Marking a checkpoint anchored is deliberately
+/// excluded: that transition must be performed by a separate internal service
+/// after cryptographic verification of the external provider receipt.
 pub enum TenantOperation {
     ReadOperatorOverview,
     ReadConsentCheckpoint,
     AppendPendingConsentCheckpoint,
-    MarkConsentCheckpointAnchored,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -194,9 +196,6 @@ fn authorize_tenant_operation(
         TenantOperation::ReadOperatorOverview | TenantOperation::ReadConsentCheckpoint => true,
         TenantOperation::AppendPendingConsentCheckpoint => {
             matches!(principal.role, OperatorRole::Operator | OperatorRole::Administrator)
-        }
-        TenantOperation::MarkConsentCheckpointAnchored => {
-            principal.role == OperatorRole::Administrator
         }
     };
     if allowed {
@@ -445,16 +444,7 @@ mod tests {
             .await,
             Err(TenantTransactionError::Forbidden)
         );
-        assert_eq!(
-            execute_tenant_operation(
-                &transactions,
-                &operator,
-                TenantOperation::MarkConsentCheckpointAnchored,
-                NOW,
-            )
-            .await,
-            Err(TenantTransactionError::Forbidden)
-        );
+        // External-anchor completion is not a user-principal operation at all.
         assert!(execute_tenant_operation(
             &transactions,
             &operator,
@@ -466,7 +456,7 @@ mod tests {
         assert!(execute_tenant_operation(
             &transactions,
             &administrator,
-            TenantOperation::MarkConsentCheckpointAnchored,
+            TenantOperation::ReadConsentCheckpoint,
             NOW,
         )
         .await
