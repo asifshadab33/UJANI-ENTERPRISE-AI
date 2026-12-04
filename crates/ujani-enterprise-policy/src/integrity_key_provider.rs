@@ -839,7 +839,8 @@ mod tests {
         )
         .unwrap();
 
-        for invalid in ["", "line\nbreak", "line\rbreak", &"x".repeat(129)] {
+        let overlong_header = "x".repeat(129);
+        for invalid in ["", "line\nbreak", "line\rbreak", overlong_header.as_str()] {
             assert_eq!(
                 seal_snapshot(&provider, purpose, invalid, b"tenant-a", b"payload"),
                 Err(IntegrityKeyProviderError::InvalidKeyId)
