@@ -339,7 +339,7 @@ mod tests {
             "terminal-retry-with-new-key",
         );
         assert_eq!(
-            run(anchor.compare_and_append(Some(terminal.position), next)),
+            run(anchor.compare_and_append(Some(terminal.position.clone()), next)),
             Err(AnchorError::ForkOrSequenceConflict)
         );
         assert_eq!(
