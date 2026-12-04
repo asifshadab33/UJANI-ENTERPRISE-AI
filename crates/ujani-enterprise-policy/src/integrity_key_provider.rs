@@ -168,10 +168,7 @@ pub fn seal_snapshot(
     caller_aad: &[u8],
     plaintext: &[u8],
 ) -> Result<Vec<u8>, IntegrityKeyProviderError> {
-    if header.is_empty()
-        || header.len() > 128
-        || header.bytes().any(|byte| byte == b'\n' || byte == b'\r')
-    {
+    if !valid_snapshot_header(header) {
         return Err(IntegrityKeyProviderError::InvalidKeyId);
     }
     let mut aad = Vec::with_capacity(header.len() + caller_aad.len() + 32);
@@ -191,6 +188,14 @@ pub fn seal_snapshot(
     output.push(b'\n');
     output.extend_from_slice(&sealed);
     Ok(output)
+}
+
+
+/// Validate the bounded, single-line format identifier used by snapshot envelopes.
+fn valid_snapshot_header(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && !value.bytes().any(|byte| matches!(byte, b'\n' | b'\r'))
 }
 
 /// Return the non-secret key identifier in a versioned encrypted snapshot.
@@ -227,6 +232,9 @@ pub fn open_snapshot(
     caller_aad: &[u8],
     bytes: &[u8],
 ) -> Result<Vec<u8>, IntegrityKeyProviderError> {
+    if !valid_snapshot_header(expected_header) {
+        return Err(IntegrityKeyProviderError::EncryptionFailed);
+    }
     let header_end = bytes
         .iter()
         .position(|byte| *byte == b'\n')
@@ -816,4 +824,36 @@ mod tests {
             Err(IntegrityKeyProviderError::KeyAlreadyExists)
         );
     }
+    #[test]
+    fn snapshot_header_validation_is_consistent_and_rejects_ambiguous_headers() {
+        let provider = TestIntegrityKeyProvider::default();
+        let purpose = IntegrityKeyPurpose::ReservationLedger;
+        provider.provision_key(purpose, "ledger-header-v1").unwrap();
+        provider.activate_key(purpose, "ledger-header-v1").unwrap();
+        let sealed = seal_snapshot(
+            &provider,
+            purpose,
+            "UJANI-TEST-HEADER-V1",
+            b"tenant-a",
+            b"synthetic snapshot",
+        )
+        .unwrap();
+
+        for invalid in ["", "line\nbreak", "line\rbreak", &"x".repeat(129)] {
+            assert_eq!(
+                seal_snapshot(&provider, purpose, invalid, b"tenant-a", b"payload"),
+                Err(IntegrityKeyProviderError::InvalidKeyId)
+            );
+            assert_eq!(
+                open_snapshot(&provider, purpose, invalid, b"tenant-a", &sealed),
+                Err(IntegrityKeyProviderError::EncryptionFailed)
+            );
+        }
+        assert_eq!(
+            open_snapshot(&provider, purpose, "UJANI-TEST-HEADER-V1", b"tenant-a", &sealed)
+                .unwrap(),
+            b"synthetic snapshot"
+        );
+    }
+
 }
