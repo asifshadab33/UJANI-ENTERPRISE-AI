@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 import unittest
 from pathlib import Path
 from typing import Any
@@ -65,7 +66,17 @@ class SharedContractManifestTests(unittest.TestCase):
                 path = ROOT / relative_path
                 self.assertTrue(path.is_file(), f"missing shared contract artefact: {relative_path}")
                 self.assertTrue(path.resolve().is_relative_to(ROOT.resolve()))
-                actual = _git_blob_sha1(path.read_bytes())
+                # Read the committed Git object, not the checkout bytes. On Windows,
+                # core.autocrlf may convert LF files to CRLF in the worktree; hashing
+                # those transformed bytes produces a false stale-pin failure.
+                committed = subprocess.run(
+                    ["git", "cat-file", "blob", f"HEAD:{relative_path}"],
+                    cwd=ROOT,
+                    check=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                ).stdout
+                actual = _git_blob_sha1(committed)
                 self.assertEqual(actual, expected, f"stale shared contract pin: {relative_path}")
 
     def test_task_contract_schema_identity_is_pinned(self) -> None:
