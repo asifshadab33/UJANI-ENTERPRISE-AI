@@ -109,8 +109,21 @@ pub fn authenticate_identity<V: IdentityAssertionVerifier>(
     if assertion.is_empty() || assertion.len() > 16 * 1024 {
         return Err(IdentityError::InvalidAssertion);
     }
+    if policy.issuer.is_empty()
+        || policy.audience.is_empty()
+        || policy.issuer.len() > 2_048
+        || policy.audience.len() > 2_048
+    {
+        return Err(IdentityError::IssuerOrAudienceMismatch);
+    }
     let claims = verifier.verify(assertion, now_unix_ms)?;
-    if claims.issuer != policy.issuer || claims.audience != policy.audience {
+    if claims.issuer.is_empty()
+        || claims.audience.is_empty()
+        || claims.issuer.len() > 2_048
+        || claims.audience.len() > 2_048
+        || claims.issuer != policy.issuer
+        || claims.audience != policy.audience
+    {
         return Err(IdentityError::IssuerOrAudienceMismatch);
     }
     if !bounded_identifier(&claims.subject_id) || !bounded_identifier(&claims.tenant_id) {
@@ -367,6 +380,37 @@ mod tests {
                 NOW,
             ),
             Err(IdentityError::InvalidAssertion)
+        );
+    }
+
+    #[test]
+    fn empty_or_oversized_identity_policy_is_rejected() {
+        let verifier = FakeVerifier { claims: Ok(claims()) };
+        let empty_policy = IdentityPolicy {
+            issuer: String::new(),
+            audience: "ujani-enterprise".into(),
+        };
+        assert_eq!(
+            authenticate_identity(
+                &verifier,
+                &empty_policy,
+                b"verified-test-assertion",
+                NOW,
+            ),
+            Err(IdentityError::IssuerOrAudienceMismatch)
+        );
+        let oversized_policy = IdentityPolicy {
+            issuer: "i".repeat(2_049),
+            audience: "ujani-enterprise".into(),
+        };
+        assert_eq!(
+            authenticate_identity(
+                &verifier,
+                &oversized_policy,
+                b"verified-test-assertion",
+                NOW,
+            ),
+            Err(IdentityError::IssuerOrAudienceMismatch)
         );
     }
 
