@@ -1190,6 +1190,60 @@ mod tests {
             Err(LeaseControlError::RequestBindingMismatch)
         );
 
+        // Release must enforce the same trusted tenant/workload/manifest binding
+        // as renewal. A valid device signature cannot authorize a different
+        // customer context or workload through the release route.
+        let release_request = signed_request(
+            &fixture.device,
+            fixture.manifest_sha256,
+            LEASE_RELEASE_RESOURCE,
+            64,
+            1_500,
+            body,
+        );
+        assert_eq!(
+            authenticate_and_release_device_lease(
+                &fixture.registry,
+                &fixture.ledger,
+                &release_request,
+                body,
+                "tenant-b",
+                WORKLOAD_ID,
+                &fixture.manifest_sha256,
+                &fixture.lease_token,
+                1_500,
+            ),
+            Err(LeaseControlError::RequestBindingMismatch)
+        );
+        assert_eq!(
+            authenticate_and_release_device_lease(
+                &fixture.registry,
+                &fixture.ledger,
+                &release_request,
+                body,
+                TENANT_ID,
+                "another-workload",
+                &fixture.manifest_sha256,
+                &fixture.lease_token,
+                1_500,
+            ),
+            Err(LeaseControlError::RequestBindingMismatch)
+        );
+        assert_eq!(
+            authenticate_and_release_device_lease(
+                &fixture.registry,
+                &fixture.ledger,
+                &release_request,
+                body,
+                TENANT_ID,
+                WORKLOAD_ID,
+                &other_manifest,
+                &fixture.lease_token,
+                1_500,
+            ),
+            Err(LeaseControlError::RequestBindingMismatch)
+        );
+
         let after = fixture.ledger.snapshot().expect("read unchanged lease snapshot");
         assert_eq!(after.active_jobs, before.active_jobs);
         assert_eq!(after.reserved_cpu_millis, before.reserved_cpu_millis);
