@@ -385,18 +385,15 @@ mod tests {
 
     #[test]
     fn empty_or_oversized_identity_policy_is_rejected() {
-        let verifier = FakeVerifier { claims: Ok(claims()) };
+        let verifier = FakeVerifier {
+            claims: Ok(claims()),
+        };
         let empty_policy = IdentityPolicy {
             issuer: String::new(),
             audience: "ujani-enterprise".into(),
         };
         assert_eq!(
-            authenticate_identity(
-                &verifier,
-                &empty_policy,
-                b"verified-test-assertion",
-                NOW,
-            ),
+            authenticate_identity(&verifier, &empty_policy, b"verified-test-assertion", NOW,),
             Err(IdentityError::IssuerOrAudienceMismatch)
         );
         let oversized_policy = IdentityPolicy {
