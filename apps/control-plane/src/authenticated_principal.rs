@@ -1,0 +1,363 @@
+//! Server-side identity and tenant-transaction boundary for the customer-hosted host.
+//!
+//! This is a provider-neutral seam, not an OIDC implementation. The injected
+//! verifier must validate the signed identity assertion, issuer, audience,
+//! nonce/state, key status/rotation, tenant membership, account status and
+//! required MFA/conditional-access policy. Request headers, URL parameters and
+//! JSON fields are never identity authority.
+
+use std::future::Future;
+use std::pin::Pin;
+
+pub const MAX_IDENTITY_FIELD_BYTES: usize = 256;
+pub const MAX_IDENTITY_TTL_MS: u64 = 15 * 60 * 1000;
+pub const MAX_CLOCK_SKEW_MS: u64 = 30_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OperatorRole {
+    Viewer,
+    Operator,
+    Administrator,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifiedIdentityClaims {
+    pub issuer: String,
+    pub audience: String,
+    pub subject_id: String,
+    pub tenant_id: String,
+    pub role: OperatorRole,
+    pub issued_at_unix_ms: u64,
+    pub expires_at_unix_ms: u64,
+    /// Set only after the adapter verifies active tenant membership.
+    pub tenant_membership_verified: bool,
+    /// Set only after the adapter verifies the account is active.
+    pub account_active: bool,
+    /// Set only after the adapter verifies the configured authentication policy.
+    pub required_authentication_satisfied: bool,
+}
+
+/// Trust boundary implemented by the selected customer identity adapter.
+/// Implementations must reject invalid signatures, issuer/audience mismatch,
+/// nonce/state replay, revoked keys/accounts and stale membership. Key refresh
+/// must be bounded and performed without accepting an unknown signing key.
+pub trait IdentityAssertionVerifier: Send + Sync {
+    fn verify(
+        &self,
+        assertion: &[u8],
+        now_unix_ms: u64,
+    ) -> Result<VerifiedIdentityClaims, IdentityError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IdentityPolicy {
+    pub issuer: String,
+    pub audience: String,
+}
+
+/// Fields are private so request handlers cannot construct a principal from
+/// caller-supplied tenant or role values. Only authenticate_identity can mint it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifiedPrincipal {
+    subject_id: String,
+    tenant_id: String,
+    role: OperatorRole,
+    expires_at_unix_ms: u64,
+}
+
+impl VerifiedPrincipal {
+    pub fn subject_id(&self) -> &str { &self.subject_id }
+    pub fn tenant_id(&self) -> &str { &self.tenant_id }
+    pub fn role(&self) -> OperatorRole { self.role }
+    pub fn expires_at_unix_ms(&self) -> u64 { self.expires_at_unix_ms }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IdentityError {
+    InvalidAssertion,
+    IssuerOrAudienceMismatch,
+    InvalidIdentityClaims,
+    MembershipNotVerified,
+    AccountInactive,
+    AuthenticationPolicyNotSatisfied,
+    ExpiredOrExcessiveLifetime,
+}
+
+fn bounded_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_IDENTITY_FIELD_BYTES
+        && value.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'@' | b':')
+        })
+}
+
+/// Create a principal only from a successful server-side verifier result.
+pub fn authenticate_identity<V: IdentityAssertionVerifier>(
+    verifier: &V,
+    policy: &IdentityPolicy,
+    assertion: &[u8],
+    now_unix_ms: u64,
+) -> Result<VerifiedPrincipal, IdentityError> {
+    if assertion.is_empty() || assertion.len() > 16 * 1024 {
+        return Err(IdentityError::InvalidAssertion);
+    }
+    let claims = verifier.verify(assertion, now_unix_ms)?;
+    if claims.issuer != policy.issuer || claims.audience != policy.audience {
+        return Err(IdentityError::IssuerOrAudienceMismatch);
+    }
+    if !bounded_identifier(&claims.subject_id) || !bounded_identifier(&claims.tenant_id) {
+        return Err(IdentityError::InvalidIdentityClaims);
+    }
+    if !claims.tenant_membership_verified {
+        return Err(IdentityError::MembershipNotVerified);
+    }
+    if !claims.account_active {
+        return Err(IdentityError::AccountInactive);
+    }
+    if !claims.required_authentication_satisfied {
+        return Err(IdentityError::AuthenticationPolicyNotSatisfied);
+    }
+    if claims.issued_at_unix_ms > now_unix_ms.saturating_add(MAX_CLOCK_SKEW_MS)
+        || claims.expires_at_unix_ms <= now_unix_ms
+        || claims.expires_at_unix_ms <= claims.issued_at_unix_ms
+        || claims.expires_at_unix_ms.saturating_sub(claims.issued_at_unix_ms)
+            > MAX_IDENTITY_TTL_MS
+    {
+        return Err(IdentityError::ExpiredOrExcessiveLifetime);
+    }
+    Ok(VerifiedPrincipal {
+        subject_id: claims.subject_id,
+        tenant_id: claims.tenant_id,
+        role: claims.role,
+        expires_at_unix_ms: claims.expires_at_unix_ms,
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TenantOperation {
+    ReadOperatorOverview,
+    ReadConsentCheckpoint,
+    AppendPendingConsentCheckpoint,
+    MarkConsentCheckpointAnchored,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TenantTransactionResult {
+    pub tenant_id: String,
+    pub committed: bool,
+}
+
+/// Service-owned transaction port. Implementations derive the tenant only from
+/// VerifiedPrincipal, begin a bounded transaction, set role/tenant context
+/// transaction-locally, execute one allow-listed operation, and commit or roll
+/// back. Dropping the future must cancel pending I/O and roll back uncommitted
+/// work. Never accept raw SQL, a caller-supplied tenant, or an arbitrary closure.
+pub trait TenantTransactionPort: Send + Sync {
+    fn execute<'a>(
+        &'a self,
+        principal: &'a VerifiedPrincipal,
+        operation: TenantOperation,
+    ) -> Pin<Box<dyn Future<Output = Result<TenantTransactionResult, TenantTransactionError>> + Send + 'a>>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TenantTransactionError {
+    Forbidden,
+    Unavailable,
+    RolledBack,
+    TenantBindingMismatch,
+    CommitNotConfirmed,
+}
+
+/// Enforce the postcondition at the service boundary as defense in depth.
+pub async fn execute_tenant_operation<T: TenantTransactionPort>(
+    transactions: &T,
+    principal: &VerifiedPrincipal,
+    operation: TenantOperation,
+    now_unix_ms: u64,
+) -> Result<TenantTransactionResult, TenantTransactionError> {
+    if now_unix_ms >= principal.expires_at_unix_ms {
+        return Err(TenantTransactionError::Forbidden);
+    }
+    let result = transactions.execute(principal, operation).await?;
+    if result.tenant_id != principal.tenant_id {
+        return Err(TenantTransactionError::TenantBindingMismatch);
+    }
+    if !result.committed {
+        return Err(TenantTransactionError::CommitNotConfirmed);
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::future::{ready, Future};
+    use std::pin::Pin;
+
+    const NOW: u64 = 1_000_000;
+
+    struct FakeVerifier {
+        claims: Result<VerifiedIdentityClaims, IdentityError>,
+    }
+
+    impl IdentityAssertionVerifier for FakeVerifier {
+        fn verify(
+            &self,
+            assertion: &[u8],
+            _now_unix_ms: u64,
+        ) -> Result<VerifiedIdentityClaims, IdentityError> {
+            if assertion != b"verified-test-assertion" {
+                return Err(IdentityError::InvalidAssertion);
+            }
+            self.claims.clone()
+        }
+    }
+
+    fn claims() -> VerifiedIdentityClaims {
+        VerifiedIdentityClaims {
+            issuer: "https://idp.example.test".into(),
+            audience: "ujani-enterprise".into(),
+            subject_id: "subject-01".into(),
+            tenant_id: "tenant-a".into(),
+            role: OperatorRole::Operator,
+            issued_at_unix_ms: NOW - 100,
+            expires_at_unix_ms: NOW + 60_000,
+            tenant_membership_verified: true,
+            account_active: true,
+            required_authentication_satisfied: true,
+        }
+    }
+
+    fn principal() -> VerifiedPrincipal {
+        authenticate_identity(
+            &FakeVerifier { claims: Ok(claims()) },
+            &IdentityPolicy {
+                issuer: "https://idp.example.test".into(),
+                audience: "ujani-enterprise".into(),
+            },
+            b"verified-test-assertion",
+            NOW,
+        ).unwrap()
+    }
+
+    struct FakeTransactions {
+        tenant_id: String,
+        committed: bool,
+    }
+
+    impl TenantTransactionPort for FakeTransactions {
+        fn execute<'a>(
+            &'a self,
+            _principal: &'a VerifiedPrincipal,
+            _operation: TenantOperation,
+        ) -> Pin<Box<dyn Future<Output = Result<TenantTransactionResult, TenantTransactionError>> + Send + 'a>> {
+            Box::pin(ready(Ok(TenantTransactionResult {
+                tenant_id: self.tenant_id.clone(),
+                committed: self.committed,
+            })))
+        }
+    }
+
+    #[test]
+    fn only_verifier_minted_claims_can_create_principal() {
+        let verifier = FakeVerifier { claims: Ok(claims()) };
+        let p = authenticate_identity(
+            &verifier,
+            &IdentityPolicy {
+                issuer: "https://idp.example.test".into(),
+                audience: "ujani-enterprise".into(),
+            },
+            b"verified-test-assertion",
+            NOW,
+        ).unwrap();
+        assert_eq!(p.tenant_id(), "tenant-a");
+        assert_eq!(p.role(), OperatorRole::Operator);
+        assert_eq!(
+            authenticate_identity(
+                &verifier,
+                &IdentityPolicy {
+                    issuer: "https://idp.example.test".into(),
+                    audience: "ujani-enterprise".into(),
+                },
+                br#"{"tenant_id":"tenant-b","role":"administrator"}"#,
+                NOW,
+            ),
+            Err(IdentityError::InvalidAssertion)
+        );
+    }
+
+    #[test]
+    fn issuer_audience_membership_account_and_authentication_are_required() {
+        let policy = IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "ujani-enterprise".into(),
+        };
+        let mut c = claims();
+        c.issuer = "https://attacker.invalid".into();
+        assert_eq!(
+            authenticate_identity(&FakeVerifier { claims: Ok(c) }, &policy, b"verified-test-assertion", NOW),
+            Err(IdentityError::IssuerOrAudienceMismatch)
+        );
+        let mut c = claims();
+        c.tenant_membership_verified = false;
+        assert_eq!(
+            authenticate_identity(&FakeVerifier { claims: Ok(c) }, &policy, b"verified-test-assertion", NOW),
+            Err(IdentityError::MembershipNotVerified)
+        );
+        let mut c = claims();
+        c.account_active = false;
+        assert_eq!(
+            authenticate_identity(&FakeVerifier { claims: Ok(c) }, &policy, b"verified-test-assertion", NOW),
+            Err(IdentityError::AccountInactive)
+        );
+        let mut c = claims();
+        c.required_authentication_satisfied = false;
+        assert_eq!(
+            authenticate_identity(&FakeVerifier { claims: Ok(c) }, &policy, b"verified-test-assertion", NOW),
+            Err(IdentityError::AuthenticationPolicyNotSatisfied)
+        );
+    }
+
+    #[test]
+    fn identity_lifetime_is_bounded_and_expiry_is_rejected() {
+        let policy = IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "ujani-enterprise".into(),
+        };
+        let mut c = claims();
+        c.expires_at_unix_ms = c.issued_at_unix_ms + MAX_IDENTITY_TTL_MS + 1;
+        assert_eq!(
+            authenticate_identity(&FakeVerifier { claims: Ok(c) }, &policy, b"verified-test-assertion", NOW),
+            Err(IdentityError::ExpiredOrExcessiveLifetime)
+        );
+        let mut c = claims();
+        c.expires_at_unix_ms = NOW;
+        assert_eq!(
+            authenticate_identity(&FakeVerifier { claims: Ok(c) }, &policy, b"verified-test-assertion", NOW),
+            Err(IdentityError::ExpiredOrExcessiveLifetime)
+        );
+    }
+
+    #[tokio::test]
+    async fn transaction_tenant_mismatch_and_unconfirmed_commit_fail_closed() {
+        let p = principal();
+        let wrong_tenant = FakeTransactions { tenant_id: "tenant-b".into(), committed: true };
+        assert_eq!(
+            execute_tenant_operation(&wrong_tenant, &p, TenantOperation::ReadOperatorOverview, NOW).await,
+            Err(TenantTransactionError::TenantBindingMismatch)
+        );
+        let not_committed = FakeTransactions { tenant_id: "tenant-a".into(), committed: false };
+        assert_eq!(
+            execute_tenant_operation(&not_committed, &p, TenantOperation::AppendPendingConsentCheckpoint, NOW).await,
+            Err(TenantTransactionError::CommitNotConfirmed)
+        );
+        let expired = execute_tenant_operation(
+            &FakeTransactions { tenant_id: "tenant-a".into(), committed: true },
+            &p,
+            TenantOperation::ReadOperatorOverview,
+            p.expires_at_unix_ms(),
+        ).await;
+        assert_eq!(expired, Err(TenantTransactionError::Forbidden));
+    }
+}
