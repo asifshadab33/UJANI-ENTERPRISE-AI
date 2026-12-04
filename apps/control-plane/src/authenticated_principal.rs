@@ -195,7 +195,10 @@ fn authorize_tenant_operation(
     let allowed = match operation {
         TenantOperation::ReadOperatorOverview | TenantOperation::ReadConsentCheckpoint => true,
         TenantOperation::AppendPendingConsentCheckpoint => {
-            matches!(principal.role, OperatorRole::Operator | OperatorRole::Administrator)
+            matches!(
+                principal.role,
+                OperatorRole::Operator | OperatorRole::Administrator
+            )
         }
     };
     if allowed {
