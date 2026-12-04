@@ -41,15 +41,17 @@ impl ConsentAuditCheckpoint {
         if self.schema_version != CHECKPOINT_SCHEMA_VERSION
             || self.tenant_id.is_empty()
             || self.tenant_id.len() > MAX_TENANT_ID_BYTES
-            || !self.tenant_id.bytes().all(|b| {
-                b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')
-            })
+            || !self
+                .tenant_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
             || self.sequence == 0
             || self.idempotency_key.is_empty()
             || self.idempotency_key.len() > MAX_IDEMPOTENCY_KEY_BYTES
-            || !self.idempotency_key.bytes().all(|b| {
-                b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':')
-            })
+            || !self
+                .idempotency_key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
         {
             return Err(AnchorError::InvalidCheckpoint);
         }
@@ -152,8 +154,14 @@ mod tests {
         ) -> Pin<Box<dyn Future<Output = Result<AnchorReceipt, AnchorError>> + Send + 'a>> {
             let result = (|| {
                 checkpoint.validate()?;
-                let idem_key = (checkpoint.tenant_id.clone(), checkpoint.idempotency_key.clone());
-                let mut idempotency = self.idempotency.lock().map_err(|_| AnchorError::Unavailable)?;
+                let idem_key = (
+                    checkpoint.tenant_id.clone(),
+                    checkpoint.idempotency_key.clone(),
+                );
+                let mut idempotency = self
+                    .idempotency
+                    .lock()
+                    .map_err(|_| AnchorError::Unavailable)?;
                 if let Some((prior, receipt)) = idempotency.get(&idem_key) {
                     return if prior == &checkpoint {
                         Ok(receipt.clone())
@@ -174,9 +182,7 @@ mod tests {
                 if checkpoint.sequence != expected_sequence {
                     return Err(AnchorError::ForkOrSequenceConflict);
                 }
-                if checkpoint.previous_digest
-                    != actual_previous.as_ref().map(|p| p.digest)
-                {
+                if checkpoint.previous_digest != actual_previous.as_ref().map(|p| p.digest) {
                     return Err(AnchorError::StalePredecessor);
                 }
 
@@ -200,7 +206,8 @@ mod tests {
         fn read_current<'a>(
             &'a self,
             tenant_id: &'a str,
-        ) -> Pin<Box<dyn Future<Output = Result<Option<AnchorReceipt>, AnchorError>> + Send + 'a>> {
+        ) -> Pin<Box<dyn Future<Output = Result<Option<AnchorReceipt>, AnchorError>> + Send + 'a>>
+        {
             let result = self
                 .tenants
                 .lock()
@@ -232,7 +239,9 @@ mod tests {
         // avoids adding a runtime dependency to this contract-only test module.
         use std::task::{Context, Poll, Wake, Waker};
         struct Noop;
-        impl Wake for Noop { fn wake(self: std::sync::Arc<Self>) {} }
+        impl Wake for Noop {
+            fn wake(self: std::sync::Arc<Self>) {}
+        }
         let waker = Waker::from(std::sync::Arc::new(Noop));
         let mut context = Context::from_waker(&waker);
         let mut future = Box::pin(future);
@@ -288,8 +297,22 @@ mod tests {
         let b = checkpoint("tenant-b", 1, None, [2; 32], "request-1");
         run(anchor.compare_and_append(None, a)).unwrap();
         run(anchor.compare_and_append(None, b)).unwrap();
-        assert_eq!(run(anchor.read_current("tenant-a")).unwrap().unwrap().position.digest, [1; 32]);
-        assert_eq!(run(anchor.read_current("tenant-b")).unwrap().unwrap().position.digest, [2; 32]);
+        assert_eq!(
+            run(anchor.read_current("tenant-a"))
+                .unwrap()
+                .unwrap()
+                .position
+                .digest,
+            [1; 32]
+        );
+        assert_eq!(
+            run(anchor.read_current("tenant-b"))
+                .unwrap()
+                .unwrap()
+                .position
+                .digest,
+            [2; 32]
+        );
     }
 
     #[test]
@@ -297,11 +320,17 @@ mod tests {
         let request = checkpoint("tenant-a", 4, Some([1; 32]), [2; 32], "request-4");
         let wrong = AnchorReceipt {
             tenant_id: "tenant-b".into(),
-            position: AnchorPosition { sequence: 4, digest: [2; 32] },
+            position: AnchorPosition {
+                sequence: 4,
+                digest: [2; 32],
+            },
             provider_key_id: "provider-key".into(),
             trusted_time_unix_ms: 10,
             signature: vec![1],
         };
-        assert_eq!(validate_anchor_receipt(&request, &wrong), Err(AnchorError::InvalidReceipt));
+        assert_eq!(
+            validate_anchor_receipt(&request, &wrong),
+            Err(AnchorError::InvalidReceipt)
+        );
     }
 }
