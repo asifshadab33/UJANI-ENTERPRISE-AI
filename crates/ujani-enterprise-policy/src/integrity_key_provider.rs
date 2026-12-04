@@ -190,7 +190,6 @@ pub fn seal_snapshot(
     Ok(output)
 }
 
-
 /// Validate the bounded, single-line format identifier used by snapshot envelopes.
 fn valid_snapshot_header(value: &str) -> bool {
     !value.is_empty()
@@ -862,10 +861,15 @@ mod tests {
             );
         }
         assert_eq!(
-            open_snapshot(&provider, purpose, "UJANI-TEST-HEADER-V1", b"tenant-a", &sealed)
-                .unwrap(),
+            open_snapshot(
+                &provider,
+                purpose,
+                "UJANI-TEST-HEADER-V1",
+                b"tenant-a",
+                &sealed
+            )
+            .unwrap(),
             b"synthetic snapshot"
         );
     }
-
 }
