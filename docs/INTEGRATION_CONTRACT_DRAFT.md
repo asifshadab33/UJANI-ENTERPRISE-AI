@@ -279,3 +279,43 @@ This run adds identical validator regressions in both repositories to reject the
 ### Subsequent Public merge
 
 Public PR #433 was subsequently merged as `72d6e2d09b41098afa7f5c5344a97ec4b71cf651`. Its exact-head CI [45432201114](https://github.com/asifshadab33/UJANI-PUBLIC-AI-/actions/runs/45432201114), CodeQL [45432201146](https://github.com/asifshadab33/UJANI-PUBLIC-AI-/actions/runs/45432201146), Android compatibility [45432201084](https://github.com/asifshadab33/UJANI-PUBLIC-AI-/actions/runs/45432201084), installer-size audit [45432201415](https://github.com/asifshadab33/UJANI-PUBLIC-AI-/actions/runs/45432201415) and security-sensitive change watch [45432201119](https://github.com/asifshadab33/UJANI-PUBLIC-AI-/actions/runs/45432201119) passed. Unsigned preview installers were skipped. The merge only clarifies the current filesystem-walker limitation in comments; issue #408 remains open and the TOCTOU vulnerability is not fixed. Public main advanced to `72d6e2d09b41098afa7f5c5344a97ec4b71cf651`; its post-merge CI [45435833021](https://github.com/asifshadab33/UJANI-PUBLIC-AI-/actions/runs/45435833021) and CodeQL [45435833174](https://github.com/asifshadab33/UJANI-PUBLIC-AI-/actions/runs/45435833174) were still running when this follow-up was written.
+
+
+## Live integration readiness matrix — 4 December 2026
+
+This section is an evidence-oriented implementation boundary shared by Public AI and Enterprise AI. It distinguishes shared artefact compatibility from a working end-to-end product integration. This matrix is a design and status record; it does not enable transport, remote execution, or data sharing.
+
+| Integration boundary | Evidence present in both repositories | Missing integration / acceptance gate | Status |
+|---|---|---|---|
+| Shared task-contract schema | Identical `schemas/personal-enterprise-task-contract-v1.schema.json` blob and identical `schemas/shared-contract-manifest-v1.json`; same validator and fixed consent-binding test vector. | CI must continue to compare pinned artefact hashes and run both language implementations against the same positive and negative vectors on every contract change. | Schema artefacts aligned; CI integration evidence required on each exact head. |
+| Legacy protocol compatibility | Public peer envelope v2 and Enterprise WorkloadManifest v1 remain explicitly separate from shared task-contract v1. | No implicit conversion or relabelling. Any adapter must be versioned, loss-aware and reject fields/semantics it cannot preserve. | Not wire-compatible; no adapter. |
+| Sender identity and audience | v1 schema carries principal, device, organisation and service identifiers; Enterprise has tenant-context foundations. | Authenticated transport must derive principal/tenant from verified server-side identity, not caller-supplied JSON. Bind identity to key enrollment, audience and transaction. | Blocked by Enterprise #353 and #90. |
+| Consent | v1 schema and test vector bind consent to the canonical task digest; Public has explicit local/cloud approval foundations; Enterprise has separate administrator and device-owner policy foundations. | One lifecycle must verify user approval, organisation approval and worker-owner approval as applicable, persist revocation, and reject stale/mismatched consent before admission. | Contract exists; end-to-end consent lifecycle is not integrated. Enterprise #356/#39. |
+| Replay and idempotency | Enterprise has durable replay schema/functions; Public peer protocol v2 has only a bounded in-memory replay guard. | Authenticated intake must atomically claim nonce, idempotency key, consent state and task identity in the same transaction as admission; test retries, concurrency, expiry, rollback and pool reuse. | Partial primitives; no cross-product atomic admission. |
+| Lease and resource admission | Enterprise has bounded admission/lease policy and reservation ledger; PR #425 adds negative route/body binding tests for lease mutation. | Bind authenticated v1 task digest, consent, replay claim, target device and resource reservation into one auditable transaction. | Partial Enterprise foundations; end-to-end integration absent. |
+| Dispatch and execution | Public local-first execution works independently; Enterprise has local placement and lease-control policy foundations. | No remote dispatch until identity, consent, replay, isolation, lease and receiver authorization are production-proven. | Intentionally disabled. |
+| Status, cancellation and receipts | v1 defines status and receipt message shapes; Public local receipt v3 and Enterprise audit/ledger evidence are separate implementations. | Add signed monotonic status, cancellation acknowledgement, receiver-bound output digest/length verification and organisation/worker-bound signed receipt. Persist and verify across both sides. | Schema only; interoperable lifecycle not implemented. |
+| Model/runtime inventory | Shared v1/v2 schema and catalogue hashes are pinned; Public has personal-local observations; Enterprise has enrolled-device preflight and admission foundations. | Connect authenticated v2 operator projection to a live read API; enforce tenant policy, freshness, provenance and privacy. Inventory must never itself grant execution permission. | Contract aligned; live operator read integration incomplete. |
+| Operator/user experience | Public and Enterprise have separate UIs and read-only/demo foundations. | Show local versus organisation-managed capabilities, explicit approval state, policy denial reason, task lifecycle and receipt verification without leaking tenant data. | Partial UI foundations; no integrated workflow. |
+| Deployment and operations | Customer-hosted deployment plans and platform CI foundations exist. | Production OIDC/provider compatibility, key custody, TLS/mTLS policy, secret rotation, migrations, backup/restore, audit retention, observability and incident recovery require deployment evidence. | Human/customer infrastructure decisions and independent security review required. |
+
+### Required end-to-end integration sequence
+
+1. Freeze the shared v1 contract and keep legacy v2/WorkloadManifest adapters absent until a lossless, versioned mapping is specified and reviewed.
+2. Complete Enterprise authenticated principal-to-tenant binding (#353) and customer-hosted service boundary (#90); do not accept tenant or role claims from untrusted request bodies.
+3. Implement a provider-backed, independently administered consent rollback anchor (#356) and dual-consent/revocation lifecycle (#39). Fail closed on unavailable or stale checkpoints.
+4. Bind authenticated task digest, nonce/idempotency, consent, target device and lease reservation into one atomic admission transaction. Test concurrent replay, retry, cancellation, rollback, expiry and database connection reuse.
+5. Only after the previous gates pass, implement a disabled-by-default transport adapter with strict TLS/mTLS, request-size/time limits, authenticated receiver identity, bounded destinations and no implicit payload forwarding.
+6. Prove worker-side OS isolation, least privilege, resource limits, cancellation/kill semantics, result byte/digest verification and signed receipts. No silent execution or device wake-up.
+7. Integrate status/receipt views into both UIs and test the complete lifecycle across Windows, macOS and Linux plus supported customer PostgreSQL versions.
+8. Obtain independent security review and customer/provider deployment acceptance before any remote execution or Collective Defence enablement.
+
+### Integration blockers that require human/customer input
+
+- Customer-selected OIDC/OAuth identity provider, issuer/audience configuration and tenant mapping acceptance (#353/#90).
+- Customer-managed key custody/KMS/HSM and independent consent-anchor provider selection (#356 and key-custody work).
+- Customer-approved TLS/mTLS trust roots, network destinations, retention, data classification and audit policy.
+- Worker OS isolation profile and supported deployment environments; unsupported platforms must remain unavailable rather than silently downgraded.
+- Independent security review of tenant isolation, consent, replay/lease atomicity, cryptographic envelope and remote execution threat model.
+
+Where these decisions are unavailable, continue provider-neutral interfaces, strict contract tests, local-only behavior and fail-closed states. Do not fabricate identity, anchor, transport, test evidence or production capability.
