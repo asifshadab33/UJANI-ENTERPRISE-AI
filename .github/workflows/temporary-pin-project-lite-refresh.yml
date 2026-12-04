@@ -37,11 +37,26 @@ jobs:
           PY
           python3 - <<'PY'
           import subprocess
+          import tomllib
+          from pathlib import Path
+
+          paths = ("Cargo.lock", "apps/control-plane/Cargo.lock")
           changed = sorted(subprocess.check_output(["git", "diff", "--name-only"], text=True).splitlines())
-          expected = ["Cargo.lock", "apps/control-plane/Cargo.lock"]
+          expected = sorted(paths)
           print("Cargo-generated changed paths:", changed)
           if changed != expected:
               raise SystemExit(f"Expected only {expected}, got {changed}")
+          for name in paths:
+              before = tomllib.loads(subprocess.check_output(["git", "show", f"HEAD:{name}"], text=True))
+              after = tomllib.loads(Path(name).read_text())
+              before_packages = [p for p in before["package"] if p["name"] != "pin-project-lite"]
+              after_packages = [p for p in after["package"] if p["name"] != "pin-project-lite"]
+              if before_packages != after_packages:
+                  raise SystemExit(f"{name}: unrelated package graph changes detected")
+              old_versions = [p["version"] for p in before["package"] if p["name"] == "pin-project-lite"]
+              new_versions = [p["version"] for p in after["package"] if p["name"] == "pin-project-lite"]
+              if old_versions != ["0.2.18"] or new_versions != ["0.2.19"]:
+                  raise SystemExit(f"{name}: unexpected target versions {old_versions} -> {new_versions}")
           PY
       - name: Commit only the Cargo-generated lockfiles
         run: |
