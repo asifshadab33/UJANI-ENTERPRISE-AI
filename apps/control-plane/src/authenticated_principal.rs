@@ -334,7 +334,12 @@ mod tests {
         };
         let oversized = vec![b'x'; 16 * 1024 + 1];
         assert_eq!(
-            authenticate_identity(&NeverCalledVerifier, &policy, &oversized, NOW),
+            authenticate_identity(
+                &NeverCalledVerifier,
+                &policy,
+                &oversized,
+                NOW
+            ),
             Err(IdentityError::InvalidAssertion)
         );
     }
