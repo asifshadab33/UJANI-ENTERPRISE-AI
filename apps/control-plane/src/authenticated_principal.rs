@@ -412,6 +412,23 @@ mod tests {
             ),
             Err(IdentityError::IssuerOrAudienceMismatch)
         );
+
+        let mut oversized_claims = claims();
+        oversized_claims.audience = "a".repeat(2_049);
+        assert_eq!(
+            authenticate_identity(
+                &FakeVerifier {
+                    claims: Ok(oversized_claims),
+                },
+                &IdentityPolicy {
+                    issuer: "https://idp.example.test".into(),
+                    audience: "ujani-enterprise".into(),
+                },
+                b"verified-test-assertion",
+                NOW,
+            ),
+            Err(IdentityError::IssuerOrAudienceMismatch)
+        );
     }
 
     #[test]
