@@ -108,6 +108,43 @@ pub trait AnchorReceiptVerifier: Send + Sync {
     fn verify(&self, receipt: &AnchorReceipt) -> Result<(), AnchorError>;
 }
 
+/// Opaque proof that an external anchor receipt passed both structural
+/// binding checks and the configured cryptographic verifier. Its fields are
+/// private so downstream state transitions cannot accept an unverified receipt.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifiedAnchorReceipt {
+    receipt: AnchorReceipt,
+}
+
+impl VerifiedAnchorReceipt {
+    pub fn receipt(&self) -> &AnchorReceipt {
+        &self.receipt
+    }
+}
+
+/// Append a checkpoint and return trusted evidence only after cryptographic
+/// receipt verification. A structurally matching response alone is insufficient.
+/// Callers may use the returned proof in a separate committing DB transaction;
+/// this function itself never changes local consent or lease authority.
+pub async fn append_and_verify_anchor<A, V>(
+    anchor: &A,
+    verifier: &V,
+    expected_previous: Option<AnchorPosition>,
+    checkpoint: ConsentAuditCheckpoint,
+) -> Result<VerifiedAnchorReceipt, AnchorError>
+where
+    A: ConsentAuditAnchor,
+    V: AnchorReceiptVerifier,
+{
+    checkpoint.validate()?;
+    let receipt = anchor
+        .compare_and_append(expected_previous, checkpoint.clone())
+        .await?;
+    validate_anchor_receipt(&checkpoint, &receipt)?;
+    verifier.verify(&receipt)?;
+    Ok(VerifiedAnchorReceipt { receipt })
+}
+
 /// Reject a provider response unless it exactly acknowledges the requested
 /// tenant, sequence and chain digest and carries bounded verification metadata.
 /// Call the configured cryptographic verifier after this structural check.
@@ -392,6 +429,64 @@ mod tests {
             );
         }
         assert_eq!(validate_anchor_receipt(&request, &valid), Ok(()));
+    }
+
+    struct AcceptReceiptVerifier;
+
+    impl AnchorReceiptVerifier for AcceptReceiptVerifier {
+        fn verify(&self, receipt: &AnchorReceipt) -> Result<(), AnchorError> {
+            if receipt.signature == vec![0xA5] && receipt.provider_key_id == "fake-test-key" {
+                Ok(())
+            } else {
+                Err(AnchorError::ReceiptVerificationFailed)
+            }
+        }
+    }
+
+    struct RejectReceiptVerifier;
+
+    impl AnchorReceiptVerifier for RejectReceiptVerifier {
+        fn verify(&self, _receipt: &AnchorReceipt) -> Result<(), AnchorError> {
+            Err(AnchorError::ReceiptVerificationFailed)
+        }
+    }
+
+    #[tokio::test]
+    async fn append_returns_verified_proof_only_after_cryptographic_verification() {
+        let anchor = FakeAnchor::default();
+        let request = checkpoint("tenant-a", 1, None, [7; 32], "request-verified");
+        let proof = append_and_verify_anchor(
+            &anchor,
+            &AcceptReceiptVerifier,
+            None,
+            request,
+        )
+        .await
+        .unwrap();
+        assert_eq!(proof.receipt().tenant_id, "tenant-a");
+        assert_eq!(proof.receipt().position.sequence, 1);
+    }
+
+    #[tokio::test]
+    async fn cryptographic_verification_failure_never_returns_verified_proof() {
+        let anchor = FakeAnchor::default();
+        let request = checkpoint("tenant-a", 1, None, [7; 32], "request-rejected");
+        assert_eq!(
+            append_and_verify_anchor(
+                &anchor,
+                &RejectReceiptVerifier,
+                None,
+                request,
+            )
+            .await,
+            Err(AnchorError::ReceiptVerificationFailed)
+        );
+        // The external provider may have accepted the append, but no local
+        // authority transition is authorized without a verified proof.
+        assert_eq!(
+            anchor.read_current("tenant-a").await.unwrap().unwrap().position.sequence,
+            1
+        );
     }
 
     #[test]
