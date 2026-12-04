@@ -10,6 +10,11 @@
 //! dual-consent checks, replay/order enforcement and the committing database
 //! transaction. This crate never dispatches workloads.
 
+/// Provider-neutral verified identity and tenant transaction boundary.
+pub mod authenticated_principal;
+/// Contract for an independently administered monotonic consent-audit anchor.
+pub mod consent_anchor;
+
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
