@@ -66,10 +66,18 @@ pub struct VerifiedPrincipal {
 }
 
 impl VerifiedPrincipal {
-    pub fn subject_id(&self) -> &str { &self.subject_id }
-    pub fn tenant_id(&self) -> &str { &self.tenant_id }
-    pub fn role(&self) -> OperatorRole { self.role }
-    pub fn expires_at_unix_ms(&self) -> u64 { self.expires_at_unix_ms }
+    pub fn subject_id(&self) -> &str {
+        &self.subject_id
+    }
+    pub fn tenant_id(&self) -> &str {
+        &self.tenant_id
+    }
+    pub fn role(&self) -> OperatorRole {
+        self.role
+    }
+    pub fn expires_at_unix_ms(&self) -> u64 {
+        self.expires_at_unix_ms
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,9 +94,9 @@ pub enum IdentityError {
 fn bounded_identifier(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= MAX_IDENTITY_FIELD_BYTES
-        && value.bytes().all(|b| {
-            b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'@' | b':')
-        })
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'@' | b':'))
 }
 
 /// Create a principal only from a successful server-side verifier result.
@@ -120,7 +128,9 @@ pub fn authenticate_identity<V: IdentityAssertionVerifier>(
     if claims.issued_at_unix_ms > now_unix_ms.saturating_add(MAX_CLOCK_SKEW_MS)
         || claims.expires_at_unix_ms <= now_unix_ms
         || claims.expires_at_unix_ms <= claims.issued_at_unix_ms
-        || claims.expires_at_unix_ms.saturating_sub(claims.issued_at_unix_ms)
+        || claims
+            .expires_at_unix_ms
+            .saturating_sub(claims.issued_at_unix_ms)
             > MAX_IDENTITY_TTL_MS
     {
         return Err(IdentityError::ExpiredOrExcessiveLifetime);
@@ -157,7 +167,13 @@ pub trait TenantTransactionPort: Send + Sync {
         &'a self,
         principal: &'a VerifiedPrincipal,
         operation: TenantOperation,
-    ) -> Pin<Box<dyn Future<Output = Result<TenantTransactionResult, TenantTransactionError>> + Send + 'a>>;
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<TenantTransactionResult, TenantTransactionError>>
+                + Send
+                + 'a,
+        >,
+    >;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -231,14 +247,17 @@ mod tests {
 
     fn principal() -> VerifiedPrincipal {
         authenticate_identity(
-            &FakeVerifier { claims: Ok(claims()) },
+            &FakeVerifier {
+                claims: Ok(claims()),
+            },
             &IdentityPolicy {
                 issuer: "https://idp.example.test".into(),
                 audience: "ujani-enterprise".into(),
             },
             b"verified-test-assertion",
             NOW,
-        ).unwrap()
+        )
+        .unwrap()
     }
 
     struct FakeTransactions {
@@ -251,7 +270,13 @@ mod tests {
             &'a self,
             _principal: &'a VerifiedPrincipal,
             _operation: TenantOperation,
-        ) -> Pin<Box<dyn Future<Output = Result<TenantTransactionResult, TenantTransactionError>> + Send + 'a>> {
+        ) -> Pin<
+            Box<
+                dyn Future<Output = Result<TenantTransactionResult, TenantTransactionError>>
+                    + Send
+                    + 'a,
+            >,
+        > {
             Box::pin(ready(Ok(TenantTransactionResult {
                 tenant_id: self.tenant_id.clone(),
                 committed: self.committed,
@@ -261,7 +286,9 @@ mod tests {
 
     #[test]
     fn only_verifier_minted_claims_can_create_principal() {
-        let verifier = FakeVerifier { claims: Ok(claims()) };
+        let verifier = FakeVerifier {
+            claims: Ok(claims()),
+        };
         let p = authenticate_identity(
             &verifier,
             &IdentityPolicy {
@@ -270,7 +297,8 @@ mod tests {
             },
             b"verified-test-assertion",
             NOW,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(p.tenant_id(), "tenant-a");
         assert_eq!(p.role(), OperatorRole::Operator);
         assert_eq!(
@@ -296,25 +324,45 @@ mod tests {
         let mut c = claims();
         c.issuer = "https://attacker.invalid".into();
         assert_eq!(
-            authenticate_identity(&FakeVerifier { claims: Ok(c) }, &policy, b"verified-test-assertion", NOW),
+            authenticate_identity(
+                &FakeVerifier { claims: Ok(c) },
+                &policy,
+                b"verified-test-assertion",
+                NOW
+            ),
             Err(IdentityError::IssuerOrAudienceMismatch)
         );
         let mut c = claims();
         c.tenant_membership_verified = false;
         assert_eq!(
-            authenticate_identity(&FakeVerifier { claims: Ok(c) }, &policy, b"verified-test-assertion", NOW),
+            authenticate_identity(
+                &FakeVerifier { claims: Ok(c) },
+                &policy,
+                b"verified-test-assertion",
+                NOW
+            ),
             Err(IdentityError::MembershipNotVerified)
         );
         let mut c = claims();
         c.account_active = false;
         assert_eq!(
-            authenticate_identity(&FakeVerifier { claims: Ok(c) }, &policy, b"verified-test-assertion", NOW),
+            authenticate_identity(
+                &FakeVerifier { claims: Ok(c) },
+                &policy,
+                b"verified-test-assertion",
+                NOW
+            ),
             Err(IdentityError::AccountInactive)
         );
         let mut c = claims();
         c.required_authentication_satisfied = false;
         assert_eq!(
-            authenticate_identity(&FakeVerifier { claims: Ok(c) }, &policy, b"verified-test-assertion", NOW),
+            authenticate_identity(
+                &FakeVerifier { claims: Ok(c) },
+                &policy,
+                b"verified-test-assertion",
+                NOW
+            ),
             Err(IdentityError::AuthenticationPolicyNotSatisfied)
         );
     }
@@ -328,13 +376,23 @@ mod tests {
         let mut c = claims();
         c.expires_at_unix_ms = c.issued_at_unix_ms + MAX_IDENTITY_TTL_MS + 1;
         assert_eq!(
-            authenticate_identity(&FakeVerifier { claims: Ok(c) }, &policy, b"verified-test-assertion", NOW),
+            authenticate_identity(
+                &FakeVerifier { claims: Ok(c) },
+                &policy,
+                b"verified-test-assertion",
+                NOW
+            ),
             Err(IdentityError::ExpiredOrExcessiveLifetime)
         );
         let mut c = claims();
         c.expires_at_unix_ms = NOW;
         assert_eq!(
-            authenticate_identity(&FakeVerifier { claims: Ok(c) }, &policy, b"verified-test-assertion", NOW),
+            authenticate_identity(
+                &FakeVerifier { claims: Ok(c) },
+                &policy,
+                b"verified-test-assertion",
+                NOW
+            ),
             Err(IdentityError::ExpiredOrExcessiveLifetime)
         );
     }
@@ -342,22 +400,44 @@ mod tests {
     #[tokio::test]
     async fn transaction_tenant_mismatch_and_unconfirmed_commit_fail_closed() {
         let p = principal();
-        let wrong_tenant = FakeTransactions { tenant_id: "tenant-b".into(), committed: true };
+        let wrong_tenant = FakeTransactions {
+            tenant_id: "tenant-b".into(),
+            committed: true,
+        };
         assert_eq!(
-            execute_tenant_operation(&wrong_tenant, &p, TenantOperation::ReadOperatorOverview, NOW).await,
+            execute_tenant_operation(
+                &wrong_tenant,
+                &p,
+                TenantOperation::ReadOperatorOverview,
+                NOW
+            )
+            .await,
             Err(TenantTransactionError::TenantBindingMismatch)
         );
-        let not_committed = FakeTransactions { tenant_id: "tenant-a".into(), committed: false };
+        let not_committed = FakeTransactions {
+            tenant_id: "tenant-a".into(),
+            committed: false,
+        };
         assert_eq!(
-            execute_tenant_operation(&not_committed, &p, TenantOperation::AppendPendingConsentCheckpoint, NOW).await,
+            execute_tenant_operation(
+                &not_committed,
+                &p,
+                TenantOperation::AppendPendingConsentCheckpoint,
+                NOW
+            )
+            .await,
             Err(TenantTransactionError::CommitNotConfirmed)
         );
         let expired = execute_tenant_operation(
-            &FakeTransactions { tenant_id: "tenant-a".into(), committed: true },
+            &FakeTransactions {
+                tenant_id: "tenant-a".into(),
+                committed: true,
+            },
             &p,
             TenantOperation::ReadOperatorOverview,
             p.expires_at_unix_ms(),
-        ).await;
+        )
+        .await;
         assert_eq!(expired, Err(TenantTransactionError::Forbidden));
     }
 }
