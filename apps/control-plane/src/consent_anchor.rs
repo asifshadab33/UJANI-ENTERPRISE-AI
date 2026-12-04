@@ -6,10 +6,8 @@
 //! The in-memory fake below is test-only and must never be configured as production
 //! authority.
 
-use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Mutex;
 
 pub const CHECKPOINT_SCHEMA_VERSION: u16 = 1;
 pub const MAX_TENANT_ID_BYTES: usize = 128;
@@ -134,6 +132,8 @@ pub fn validate_anchor_receipt(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
     use super::*;
     use std::collections::HashMap;
     use std::future::{ready, Future};
@@ -237,13 +237,8 @@ mod tests {
     fn run<F: Future>(future: F) -> F::Output {
         // All fake operations are immediately-ready futures. This tiny executor
         // avoids adding a runtime dependency to this contract-only test module.
-        use std::task::{Context, Poll, Wake, Waker};
-        struct Noop;
-        impl Wake for Noop {
-            fn wake(self: std::sync::Arc<Self>) {}
-        }
-        let waker = Waker::from(std::sync::Arc::new(Noop));
-        let mut context = Context::from_waker(&waker);
+        use std::task::{Context, Poll, Waker};
+        let mut context = Context::from_waker(Waker::noop());
         let mut future = Box::pin(future);
         match future.as_mut().poll(&mut context) {
             Poll::Ready(value) => value,
