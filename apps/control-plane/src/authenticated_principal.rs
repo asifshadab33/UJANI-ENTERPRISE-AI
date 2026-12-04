@@ -185,6 +185,27 @@ pub enum TenantTransactionError {
     CommitNotConfirmed,
 }
 
+/// Enforce least-privilege role policy before opening a tenant transaction.
+fn authorize_tenant_operation(
+    principal: &VerifiedPrincipal,
+    operation: TenantOperation,
+) -> Result<(), TenantTransactionError> {
+    let allowed = match operation {
+        TenantOperation::ReadOperatorOverview | TenantOperation::ReadConsentCheckpoint => true,
+        TenantOperation::AppendPendingConsentCheckpoint => {
+            matches!(principal.role, OperatorRole::Operator | OperatorRole::Administrator)
+        }
+        TenantOperation::MarkConsentCheckpointAnchored => {
+            principal.role == OperatorRole::Administrator
+        }
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err(TenantTransactionError::Forbidden)
+    }
+}
+
 /// Enforce the postcondition at the service boundary as defense in depth.
 pub async fn execute_tenant_operation<T: TenantTransactionPort>(
     transactions: &T,
@@ -195,6 +216,7 @@ pub async fn execute_tenant_operation<T: TenantTransactionPort>(
     if now_unix_ms >= principal.expires_at_unix_ms {
         return Err(TenantTransactionError::Forbidden);
     }
+    authorize_tenant_operation(principal, operation)?;
     let result = transactions.execute(principal, operation).await?;
     if result.tenant_id != principal.tenant_id {
         return Err(TenantTransactionError::TenantBindingMismatch);
@@ -245,10 +267,12 @@ mod tests {
         }
     }
 
-    fn principal() -> VerifiedPrincipal {
+    fn principal_with_role(role: OperatorRole) -> VerifiedPrincipal {
+        let mut verified_claims = claims();
+        verified_claims.role = role;
         authenticate_identity(
             &FakeVerifier {
-                claims: Ok(claims()),
+                claims: Ok(verified_claims),
             },
             &IdentityPolicy {
                 issuer: "https://idp.example.test".into(),
@@ -258,6 +282,10 @@ mod tests {
             NOW,
         )
         .unwrap()
+    }
+
+    fn principal() -> VerifiedPrincipal {
+        principal_with_role(OperatorRole::Operator)
     }
 
     struct FakeTransactions {
@@ -395,6 +423,54 @@ mod tests {
             ),
             Err(IdentityError::ExpiredOrExcessiveLifetime)
         );
+    }
+
+    #[tokio::test]
+    async fn tenant_operations_enforce_least_privilege_before_transaction() {
+        let viewer = principal_with_role(OperatorRole::Viewer);
+        let operator = principal_with_role(OperatorRole::Operator);
+        let administrator = principal_with_role(OperatorRole::Administrator);
+        let transactions = FakeTransactions {
+            tenant_id: "tenant-a".into(),
+            committed: true,
+        };
+
+        assert_eq!(
+            execute_tenant_operation(
+                &transactions,
+                &viewer,
+                TenantOperation::AppendPendingConsentCheckpoint,
+                NOW,
+            )
+            .await,
+            Err(TenantTransactionError::Forbidden)
+        );
+        assert_eq!(
+            execute_tenant_operation(
+                &transactions,
+                &operator,
+                TenantOperation::MarkConsentCheckpointAnchored,
+                NOW,
+            )
+            .await,
+            Err(TenantTransactionError::Forbidden)
+        );
+        assert!(execute_tenant_operation(
+            &transactions,
+            &operator,
+            TenantOperation::AppendPendingConsentCheckpoint,
+            NOW,
+        )
+        .await
+        .is_ok());
+        assert!(execute_tenant_operation(
+            &transactions,
+            &administrator,
+            TenantOperation::MarkConsentCheckpointAnchored,
+            NOW,
+        )
+        .await
+        .is_ok());
     }
 
     #[tokio::test]
