@@ -958,4 +958,113 @@ mod tests {
         );
         cleanup(fixture);
     }
+    #[test]
+    fn lease_mutations_reject_wrong_route_and_body_digest_before_reservation_mutation() {
+        let fixture = setup();
+        let before = fixture.ledger.snapshot().expect("read initial lease snapshot");
+
+        let renew_as_release = signed_request(
+            &fixture.device,
+            fixture.manifest_sha256,
+            "lease.release",
+            51,
+            1_500,
+            b"route mismatch",
+        );
+        assert_eq!(
+            authenticate_and_renew_device_lease(
+                &fixture.registry,
+                &fixture.ledger,
+                &renew_as_release,
+                b"route mismatch",
+                TENANT_ID,
+                WORKLOAD_ID,
+                &fixture.manifest_sha256,
+                &fixture.lease_token,
+                1_500,
+            ),
+            Err(LeaseControlError::DeviceAuthenticationFailed)
+        );
+
+        let release_as_renew = signed_request(
+            &fixture.device,
+            fixture.manifest_sha256,
+            "lease.renew",
+            52,
+            1_500,
+            b"route mismatch",
+        );
+        assert_eq!(
+            authenticate_and_release_device_lease(
+                &fixture.registry,
+                &fixture.ledger,
+                &release_as_renew,
+                b"route mismatch",
+                TENANT_ID,
+                WORKLOAD_ID,
+                &fixture.manifest_sha256,
+                &fixture.lease_token,
+                1_500,
+            ),
+            Err(LeaseControlError::DeviceAuthenticationFailed)
+        );
+
+        let renew_body_bound = signed_request(
+            &fixture.device,
+            fixture.manifest_sha256,
+            "lease.renew",
+            53,
+            1_500,
+            b"original renew body",
+        );
+        assert_eq!(
+            authenticate_and_renew_device_lease(
+                &fixture.registry,
+                &fixture.ledger,
+                &renew_body_bound,
+                b"substituted renew body",
+                TENANT_ID,
+                WORKLOAD_ID,
+                &fixture.manifest_sha256,
+                &fixture.lease_token,
+                1_500,
+            ),
+            Err(LeaseControlError::DeviceAuthenticationFailed)
+        );
+
+        let release_body_bound = signed_request(
+            &fixture.device,
+            fixture.manifest_sha256,
+            "lease.release",
+            54,
+            1_500,
+            b"original release body",
+        );
+        assert_eq!(
+            authenticate_and_release_device_lease(
+                &fixture.registry,
+                &fixture.ledger,
+                &release_body_bound,
+                b"substituted release body",
+                TENANT_ID,
+                WORKLOAD_ID,
+                &fixture.manifest_sha256,
+                &fixture.lease_token,
+                1_500,
+            ),
+            Err(LeaseControlError::DeviceAuthenticationFailed)
+        );
+
+        let after = fixture.ledger.snapshot().expect("read unchanged lease snapshot");
+        assert_eq!(after.active_jobs, before.active_jobs);
+        assert_eq!(after.reserved_cpu_millis, before.reserved_cpu_millis);
+        assert_eq!(after.reserved_memory_mb, before.reserved_memory_mb);
+        assert_eq!(
+            fixture.ledger.reservation_revision(DEVICE_ID, 1_501).unwrap(),
+            1,
+            "wrong-route and body-substitution requests must not renew, release or revise the reservation"
+        );
+        cleanup(fixture);
+    }
+
 }
