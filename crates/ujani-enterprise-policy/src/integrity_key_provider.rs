@@ -194,7 +194,10 @@ pub fn seal_snapshot(
 fn valid_snapshot_header(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
-        && !value.bytes().any(|byte| matches!(byte, b'\n' | b'\r'))
+        // Format identifiers are protocol tokens, not free-form text. Restrict
+        // them to visible ASCII so tabs, NUL, DEL and Unicode lookalikes cannot
+        // create ambiguous envelope representations across parsers.
+        && value.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
 /// Return the non-secret key identifier in a versioned encrypted snapshot.
@@ -846,7 +849,16 @@ mod tests {
         );
 
         let overlong_header = "x".repeat(129);
-        for invalid in ["", "line\nbreak", "line\rbreak", overlong_header.as_str()] {
+        for invalid in [
+            "",
+            "line\nbreak",
+            "line\rbreak",
+            "line\tbreak",
+            "nul\0byte",
+            "del\u{7f}",
+            "snowman-☃",
+            overlong_header.as_str(),
+        ] {
             assert_eq!(
                 seal_snapshot(&provider, purpose, invalid, b"tenant-a", b"payload"),
                 Err(IntegrityKeyProviderError::InvalidKeyId)
