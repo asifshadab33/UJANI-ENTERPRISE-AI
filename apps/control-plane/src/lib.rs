@@ -1,7 +1,5 @@
 #![forbid(unsafe_code)]
 
-pub mod authenticated_principal;
-
 //! Customer-hosted HTTP adapter for the existing Enterprise policy service core.
 //!
 //! The router exposes a read-only operator overview and an optional, bounded
@@ -11,6 +9,8 @@ pub mod authenticated_principal;
 //! injected. That service owns device-signature verification, current trust and
 //! dual-consent checks, replay/order enforcement and the committing database
 //! transaction. This crate never dispatches workloads.
+
+pub mod authenticated_principal;
 
 use std::future::Future;
 use std::pin::Pin;
