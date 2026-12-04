@@ -203,6 +203,9 @@ pub fn encrypted_snapshot_key_id(
     expected_header: &str,
     bytes: &[u8],
 ) -> Result<String, IntegrityKeyProviderError> {
+    if !valid_snapshot_header(expected_header) {
+        return Err(IntegrityKeyProviderError::EncryptionFailed);
+    }
     let header_end = bytes
         .iter()
         .position(|byte| *byte == b'\n')
@@ -838,6 +841,10 @@ mod tests {
             b"synthetic snapshot",
         )
         .unwrap();
+        assert_eq!(
+            encrypted_snapshot_key_id("UJANI-TEST-HEADER-V1", &sealed).unwrap(),
+            "ledger-header-v1"
+        );
 
         let overlong_header = "x".repeat(129);
         for invalid in ["", "line\nbreak", "line\rbreak", overlong_header.as_str()] {
@@ -847,6 +854,10 @@ mod tests {
             );
             assert_eq!(
                 open_snapshot(&provider, purpose, invalid, b"tenant-a", &sealed),
+                Err(IntegrityKeyProviderError::EncryptionFailed)
+            );
+            assert_eq!(
+                encrypted_snapshot_key_id(invalid, &sealed),
                 Err(IntegrityKeyProviderError::EncryptionFailed)
             );
         }
