@@ -237,6 +237,18 @@ mod tests {
 
     const NOW: u64 = 1_000_000;
 
+    struct NeverCalledVerifier;
+
+    impl IdentityAssertionVerifier for NeverCalledVerifier {
+        fn verify(
+            &self,
+            _assertion: &[u8],
+            _now_unix_ms: u64,
+        ) -> Result<VerifiedIdentityClaims, IdentityError> {
+            panic!("oversized assertions must be rejected before invoking the identity adapter");
+        }
+    }
+
     struct FakeVerifier {
         claims: Result<VerifiedIdentityClaims, IdentityError>,
     }
@@ -312,6 +324,19 @@ mod tests {
                 committed: self.committed,
             })))
         }
+    }
+
+    #[test]
+    fn oversized_assertion_is_rejected_before_identity_adapter() {
+        let policy = IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "ujani-enterprise".into(),
+        };
+        let oversized = vec![b'x'; 16 * 1024 + 1];
+        assert_eq!(
+            authenticate_identity(&NeverCalledVerifier, &policy, &oversized, NOW),
+            Err(IdentityError::InvalidAssertion)
+        );
     }
 
     #[test]
