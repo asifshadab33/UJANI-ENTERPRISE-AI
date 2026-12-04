@@ -1,0 +1,53 @@
+name: Temporary transitive lock refresh
+on:
+  push:
+    branches: ["deps/refresh-pin-project-lite-*"]
+permissions:
+  contents: write
+concurrency:
+  group: pin-project-lite-refresh-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: startsWith(github.event.head_commit.message, 'deps: prepare pin-project-lite lock refresh')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.ref }}
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+      - name: Resolve the yanked transitive package in both workspaces
+        run: |
+          set -euo pipefail
+          cargo update --manifest-path Cargo.toml -p pin-project-lite --precise 0.2.19
+          cargo update --manifest-path apps/control-plane/Cargo.toml -p pin-project-lite --precise 0.2.19
+      - name: Verify both locked workspaces and exact package versions
+        run: |
+          set -euo pipefail
+          cargo metadata --locked --manifest-path Cargo.toml --format-version 1 --all-features >/dev/null
+          cargo metadata --locked --manifest-path apps/control-plane/Cargo.toml --format-version 1 --all-features >/dev/null
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          for name in ("Cargo.lock", "apps/control-plane/Cargo.lock"):
+              lock = tomllib.loads(Path(name).read_text())
+              versions = [p["version"] for p in lock["package"] if p["name"] == "pin-project-lite"]
+              if versions != ["0.2.19"]:
+                  raise SystemExit(f"{name}: expected only pin-project-lite 0.2.19, got {versions}")
+          PY
+          changed="$(git diff --name-only | sort)"
+          expected="$(printf '%s\\n' Cargo.lock apps/control-plane/Cargo.lock | sort)"
+          test "$changed" = "$expected"
+      - name: Commit only the Cargo-generated lockfiles
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Cargo.lock apps/control-plane/Cargo.lock
+          if git diff --cached --quiet; then
+            echo "No lockfile change was generated."
+            exit 0
+          fi
+          git commit -m "deps: update pin-project-lite locks [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
