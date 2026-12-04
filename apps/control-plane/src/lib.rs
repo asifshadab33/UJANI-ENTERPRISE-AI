@@ -9,6 +9,15 @@
 //! injected. That service owns device-signature verification, current trust and
 //! dual-consent checks, replay/order enforcement and the committing database
 //! transaction. This crate never dispatches workloads.
+//!
+//! The `authenticated_principal` and `consent_anchor` modules expose provider-neutral
+//! contracts and test fakes only. The router does not instantiate them as production
+//! identity, database-transaction or external-anchor authority.
+
+/// Provider-neutral verified identity and tenant transaction boundary.
+pub mod authenticated_principal;
+/// Contract for an independently administered monotonic consent-audit anchor.
+pub mod consent_anchor;
 
 use std::future::Future;
 use std::pin::Pin;
