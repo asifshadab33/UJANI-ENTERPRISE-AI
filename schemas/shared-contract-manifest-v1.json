@@ -3,11 +3,11 @@
   "hash_algorithm": "git_blob_sha1",
   "artifacts": {
     "catalogs/local-model-catalog-v1.json": "ef3689ee15d3ac52f98f915491f21feb337c13d9",
-    "schemas/model-runtime-inventory-v1.schema.json": "f325d8d6b5f00fab25e1899dcf1d23bc95052760",
-    "schemas/personal-enterprise-task-contract-v1.schema.json": "0814c6f533783fcc95b958e57298f91e602d7ade",
-    "schemas/test-vectors/consent-binding-v1.json": "40c2ee901775e3c51fb5cf247bed56591014a956",
-    "schemas/test-vectors/model-runtime-inventory-v1.json": "04e3158e854e790cee35ae30175b3323afa6abec",
-    "schemas/model-runtime-inventory-v2.schema.json": "c1985f53e3cb3c2766d35339d382f694a584cf31",
-    "schemas/test-vectors/model-runtime-inventory-v2.json": "68fe96e374cc41cf3f97e12c126c7ba1c109668b"
+    "schemas/model-runtime-inventory-v1.schema.json": "8ff1a1db4700214ba687cd806c449bc1ea7dfdb4",
+    "schemas/personal-enterprise-task-contract-v1.schema.json": "566a0d72babd58636a3ef40e55b5c44168776522",
+    "schemas/test-vectors/consent-binding-v1.json": "593348db1bfc1d7d03844aa6e2de826f0852c39b",
+    "schemas/test-vectors/model-runtime-inventory-v1.json": "543d645d0154c9263ff7784ba4e203f54e498c3c",
+    "schemas/model-runtime-inventory-v2.schema.json": "6f1d5a6dd3b70a4b5e78203a20a67b71ed35a489",
+    "schemas/test-vectors/model-runtime-inventory-v2.json": "7d3bc7b6990d0572547e2312a97032f5486539a8"
   }
 }
