@@ -659,6 +659,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn default_router_does_not_register_device_telemetry_ingress() {
+        let service = Arc::new(MockService::success());
+        let response = router(service.clone())
+            .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
+            .await
+            .expect("default router should return a response for an unknown route");
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            service.calls.load(Ordering::SeqCst),
+            0,
+            "a telemetry request must not reach the read-only overview service"
+        );
+    }
+
+    #[tokio::test]
     async fn telemetry_ingress_is_opt_in_and_preserves_the_exact_bounded_body() {
         let telemetry = Arc::new(MockTelemetryService::success());
         let raw_body = br#"{"schema_version":2,"device_id":"device-01"}"#.to_vec();
