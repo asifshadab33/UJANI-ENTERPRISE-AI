@@ -132,8 +132,6 @@ pub fn validate_anchor_receipt(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-    use std::sync::Mutex;
     use super::*;
     use std::collections::HashMap;
     use std::future::{ready, Future};
@@ -176,9 +174,13 @@ mod tests {
                 if actual_previous != expected_previous {
                     return Err(AnchorError::StalePredecessor);
                 }
-                let expected_sequence = actual_previous
-                    .as_ref()
-                    .map_or(1, |p| p.sequence.saturating_add(1));
+                let expected_sequence = match actual_previous.as_ref() {
+                    Some(position) => position
+                        .sequence
+                        .checked_add(1)
+                        .ok_or(AnchorError::ForkOrSequenceConflict)?,
+                    None => 1,
+                };
                 if checkpoint.sequence != expected_sequence {
                     return Err(AnchorError::ForkOrSequenceConflict);
                 }
@@ -307,6 +309,42 @@ mod tests {
                 .position
                 .digest,
             [2; 32]
+        );
+    }
+
+    #[test]
+    fn sequence_exhaustion_is_rejected_without_reusing_terminal_sequence() {
+        let anchor = FakeAnchor::default();
+        let terminal = AnchorReceipt {
+            tenant_id: "tenant-a".into(),
+            position: AnchorPosition {
+                sequence: u64::MAX,
+                digest: [9; 32],
+            },
+            provider_key_id: "fake-test-key".into(),
+            trusted_time_unix_ms: 1,
+            signature: vec![0xA5],
+        };
+        anchor
+            .tenants
+            .lock()
+            .unwrap()
+            .insert("tenant-a".into(), terminal.clone());
+
+        let next = checkpoint(
+            "tenant-a",
+            u64::MAX,
+            Some(terminal.position.digest),
+            [10; 32],
+            "terminal-retry-with-new-key",
+        );
+        assert_eq!(
+            run(anchor.compare_and_append(Some(terminal.position), next)),
+            Err(AnchorError::ForkOrSequenceConflict)
+        );
+        assert_eq!(
+            run(anchor.read_current("tenant-a")).unwrap(),
+            Some(terminal)
         );
     }
 
