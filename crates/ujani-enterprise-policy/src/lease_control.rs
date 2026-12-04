@@ -1081,7 +1081,7 @@ mod tests {
     }
 
     #[test]
-    fn oversized_lease_bodies_are_rejected_before_reservation_mutation {
+    fn oversized_lease_bodies_are_rejected_before_reservation_mutation() {
         let fixture = setup();
         let before = fixture
             .ledger
