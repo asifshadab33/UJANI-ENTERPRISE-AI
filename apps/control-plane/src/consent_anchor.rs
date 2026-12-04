@@ -455,14 +455,9 @@ mod tests {
     async fn append_returns_verified_proof_only_after_cryptographic_verification() {
         let anchor = FakeAnchor::default();
         let request = checkpoint("tenant-a", 1, None, [7; 32], "request-verified");
-        let proof = append_and_verify_anchor(
-            &anchor,
-            &AcceptReceiptVerifier,
-            None,
-            request,
-        )
-        .await
-        .unwrap();
+        let proof = append_and_verify_anchor(&anchor, &AcceptReceiptVerifier, None, request)
+            .await
+            .unwrap();
         assert_eq!(proof.receipt().tenant_id, "tenant-a");
         assert_eq!(proof.receipt().position.sequence, 1);
     }
@@ -472,13 +467,8 @@ mod tests {
         let anchor = FakeAnchor::default();
         let request = checkpoint("tenant-a", 1, None, [7; 32], "request-rejected");
         assert_eq!(
-            append_and_verify_anchor(
-                &anchor,
-                &RejectReceiptVerifier,
-                None,
-                request,
-            )
-            .await,
+            append_and_verify_anchor(&anchor, &RejectReceiptVerifier, None, request,)
+                .await,
             Err(AnchorError::ReceiptVerificationFailed)
         );
         // The external provider may have accepted the append, but no local
