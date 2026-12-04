@@ -349,6 +349,52 @@ mod tests {
     }
 
     #[test]
+    fn receipt_metadata_bounds_and_required_fields_are_enforced() {
+        let request = checkpoint("tenant-a", 1, None, [7; 32], "request-1");
+        let valid = AnchorReceipt {
+            tenant_id: "tenant-a".into(),
+            position: AnchorPosition {
+                sequence: 1,
+                digest: [7; 32],
+            },
+            provider_key_id: "provider-key".into(),
+            trusted_time_unix_ms: 10,
+            signature: vec![1; 64],
+        };
+
+        let mut wrong_sequence = valid.clone();
+        wrong_sequence.position.sequence = 2;
+        let mut wrong_digest = valid.clone();
+        wrong_digest.position.digest = [8; 32];
+        let mut missing_key_id = valid.clone();
+        missing_key_id.provider_key_id.clear();
+        let mut oversized_key_id = valid.clone();
+        oversized_key_id.provider_key_id = "k".repeat(MAX_PROVIDER_KEY_ID_BYTES + 1);
+        let mut missing_time = valid.clone();
+        missing_time.trusted_time_unix_ms = 0;
+        let mut missing_signature = valid.clone();
+        missing_signature.signature.clear();
+        let mut oversized_signature = valid.clone();
+        oversized_signature.signature = vec![1; 4097];
+
+        for invalid in [
+            wrong_sequence,
+            wrong_digest,
+            missing_key_id,
+            oversized_key_id,
+            missing_time,
+            missing_signature,
+            oversized_signature,
+        ] {
+            assert_eq!(
+                validate_anchor_receipt(&request, &invalid),
+                Err(AnchorError::InvalidReceipt)
+            );
+        }
+        assert_eq!(validate_anchor_receipt(&request, &valid), Ok(()));
+    }
+
+    #[test]
     fn receipt_must_bind_exact_tenant_sequence_and_digest() {
         let request = checkpoint("tenant-a", 4, Some([1; 32]), [2; 32], "request-4");
         let wrong = AnchorReceipt {
