@@ -1008,6 +1008,45 @@ mod tests {
         }
     }
 
+    struct FailSecondClock(std::sync::atomic::AtomicUsize);
+    impl IdentityClock for FailSecondClock {
+        fn now_unix_ms(&self) -> Result<u64, IdentityClockError> {
+            if self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                Ok(NOW)
+            } else {
+                Err(IdentityClockError::Unavailable)
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn clock_failure_after_membership_lookup_fails_closed_without_session() {
+        let directory = FakeMembership(Ok(Some(ActiveOperatorMembership {
+            tenant_id: "tenant-from-directory".into(),
+            subject_id: "operator-01".into(),
+            idp_subject: "subject-01".into(),
+            role: OperatorRole::Administrator,
+        })));
+        let signer = test_session_signer();
+        let clock = FailSecondClock(std::sync::atomic::AtomicUsize::new(0));
+        let result = issue_operator_session(
+            &FakeVerifier {
+                claims: Ok(claims()),
+            },
+            &directory,
+            &FixedNonce([9; 16]),
+            &signer,
+            &IdentityPolicy {
+                issuer: "https://idp.example.test".into(),
+                audience: "ujani-enterprise".into(),
+            },
+            b"verified-test-assertion",
+            &clock,
+        )
+        .await;
+        assert_eq!(result, Err(IdentitySessionError::ClockUnavailable));
+    }
+
     #[tokio::test]
     async fn session_issuance_uses_persisted_membership_and_protected_signer() {
         use ujani_enterprise_policy::operator_control_plane::OperatorSessionVerifier;
