@@ -1006,6 +1006,7 @@ mod tests {
                 &FakeMembership(Ok(Some(ActiveOperatorMembership {
                     tenant_id: "tenant-a".into(),
                     subject_id: "subject-01".into(),
+                    idp_subject: "subject-01".into(),
                     role: OperatorRole::Operator,
                 }))),
                 &FixedNonce([0; 16]),
