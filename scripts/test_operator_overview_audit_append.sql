@@ -1,4 +1,4 @@
--- Execute after migrations 0001, 0004 and 0022 against disposable PostgreSQL.
+-- Execute after migrations 0001, 0004, 0021 and 0022 against disposable PostgreSQL.
 -- This exercises the function as ujani_runtime, not as the migration owner.
 BEGIN;
 
@@ -15,6 +15,9 @@ DECLARE
  v_first_sequence bigint;
  v_first_event_id uuid;
  v_first_digest bytea;
+ v_replay_sequence bigint;
+ v_replay_event_id uuid;
+ v_replay_digest bytea;
  v_second_sequence bigint;
  v_second_digest bytea;
  v_second_previous bytea;
@@ -23,19 +26,36 @@ BEGIN
  SELECT sequence_id, event_id, event_digest
  INTO v_first_sequence, v_first_event_id, v_first_digest
  FROM ujani_control.append_operator_overview_audit_event(
+  '00000000-0000-4000-8000-000000000001',
   'operator-audit-test-a', 'operator-local-01', 'administrator',
   'read_succeeded', v_now
  );
 
- IF v_first_sequence <> 1 OR v_first_event_id IS NULL
+ IF v_first_sequence <> 1 OR v_first_event_id <> '00000000-0000-4000-8000-000000000001'
     OR octet_length(v_first_digest) <> 32
     OR v_first_digest = decode(repeat('00', 32), 'hex') THEN
   RAISE EXCEPTION 'operator audit append did not return a database-computed first chain entry';
  END IF;
 
+ -- Repeating the exact event UUID and immutable payload must return the
+ -- original sequence/digest instead of appending a duplicate audit event.
+ SELECT sequence_id, event_id, event_digest
+ INTO v_replay_sequence, v_replay_event_id, v_replay_digest
+ FROM ujani_control.append_operator_overview_audit_event(
+  '00000000-0000-4000-8000-000000000001',
+  'operator-audit-test-a', 'operator-local-01', 'administrator',
+  'read_succeeded', v_now
+ );
+ IF v_replay_sequence IS DISTINCT FROM v_first_sequence
+    OR v_replay_event_id IS DISTINCT FROM v_first_event_id
+    OR v_replay_digest IS DISTINCT FROM v_first_digest THEN
+  RAISE EXCEPTION 'idempotent operator audit retry changed its original chain receipt';
+ END IF;
+
  SELECT sequence_id, event_digest, previous_digest
  INTO v_second_sequence, v_second_digest, v_second_previous
  FROM ujani_control.append_operator_overview_audit_event(
+  '00000000-0000-4000-8000-000000000002',
   'operator-audit-test-a', 'operator-local-01', 'administrator',
   'repository_denied', v_now
  );
@@ -56,6 +76,7 @@ BEGIN
  BEGIN
   PERFORM *
   FROM ujani_control.append_operator_overview_audit_event(
+   '00000000-0000-4000-8000-000000000003',
    'other-tenant', 'operator-local-01', 'administrator',
    'read_succeeded', v_now
   );
@@ -67,6 +88,7 @@ BEGIN
  BEGIN
   PERFORM *
   FROM ujani_control.append_operator_overview_audit_event(
+   '00000000-0000-4000-8000-000000000004',
    'operator-audit-test-a', 'operator-local-01', 'root',
    'read_succeeded', v_now
   );
@@ -78,6 +100,7 @@ BEGIN
  BEGIN
   PERFORM *
   FROM ujani_control.append_operator_overview_audit_event(
+   '00000000-0000-4000-8000-000000000005',
    'operator-audit-test-a', 'operator-local-01', 'administrator',
    'made_up_outcome', v_now
   );
