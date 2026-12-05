@@ -169,7 +169,9 @@ pub fn authenticate_identity<V: IdentityAssertionVerifier>(
         role: claims.role,
         expires_at_unix_ms: claims
             .expires_at_unix_ms
-            .min(now_unix_ms.saturating_add(OPERATOR_SESSION_MAX_TTL_MS)),
+            .min(now_unix_ms.saturating_add(
+                ujani_enterprise_policy::operator_control_plane::OPERATOR_SESSION_MAX_TTL_MS,
+            )),
     })
 }
 
