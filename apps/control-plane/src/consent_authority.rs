@@ -184,6 +184,9 @@ mod tests {
     #[derive(Default)]
     struct Anchor {
         current: Mutex<HashMap<String, AnchorReceipt>>,
+        idempotency: Mutex<
+            HashMap<(String, String), (ConsentAuditCheckpoint, AnchorReceipt)>,
+        >,
     }
     impl ConsentAuditAnchor for Anchor {
         fn compare_and_append<'a>(
@@ -193,6 +196,21 @@ mod tests {
         ) -> Pin<Box<dyn Future<Output = Result<AnchorReceipt, AnchorError>> + Send + 'a>> {
             let result = (|| {
                 checkpoint.validate()?;
+                let idem_key = (
+                    checkpoint.tenant_id.clone(),
+                    checkpoint.idempotency_key.clone(),
+                );
+                let mut idempotency = self
+                    .idempotency
+                    .lock()
+                    .map_err(|_| AnchorError::Unavailable)?;
+                if let Some((prior, receipt)) = idempotency.get(&idem_key) {
+                    return if prior == &checkpoint {
+                        Ok(receipt.clone())
+                    } else {
+                        Err(AnchorError::ConflictingIdempotencyKey)
+                    };
+                }
                 let mut current = self.current.lock().map_err(|_| AnchorError::Unavailable)?;
                 let actual = current
                     .get(&checkpoint.tenant_id)
@@ -222,7 +240,8 @@ mod tests {
                     trusted_time_unix_ms: 100,
                     signature: vec![1; 64],
                 };
-                current.insert(checkpoint.tenant_id, receipt.clone());
+                current.insert(checkpoint.tenant_id.clone(), receipt.clone());
+                idempotency.insert(idem_key, (checkpoint, receipt.clone()));
                 Ok(receipt)
             })();
             Box::pin(std::future::ready(result))
@@ -367,6 +386,53 @@ mod tests {
             ))
         );
         assert!(!*store.anchored.lock().unwrap());
+    }
+
+    #[tokio::test]
+    async fn local_commit_retry_reuses_same_external_anchor_receipt() {
+        let anchor = Anchor::default();
+        let first_store = Store {
+            checkpoint: Mutex::new(Some(pending())),
+            anchored: Mutex::new(false),
+            fail_mark: true,
+        };
+        let admin = principal(OperatorRole::Administrator);
+
+        let first = anchor_pending_consent_checkpoint(
+            &first_store,
+            &anchor,
+            &Verify(true),
+            &admin,
+            1_000_001,
+        )
+        .await;
+        assert_eq!(
+            first,
+            Err(ConsentAnchorWorkflowError::Store(
+                PendingCheckpointStoreError::Unavailable
+            ))
+        );
+        assert!(!*first_store.anchored.lock().unwrap());
+
+        // The anchor has already committed. Retrying the identical checkpoint
+        // and idempotency key must return the original receipt, not append a fork.
+        let retry_store = Store {
+            checkpoint: Mutex::new(Some(pending())),
+            anchored: Mutex::new(false),
+            fail_mark: false,
+        };
+        let retried = anchor_pending_consent_checkpoint(
+            &retry_store,
+            &anchor,
+            &Verify(true),
+            &admin,
+            1_000_002,
+        )
+        .await
+        .unwrap();
+        assert_eq!(retried.receipt().position.sequence, 1);
+        assert_eq!(retried.receipt().position.digest, [8; 32]);
+        assert!(*retry_store.anchored.lock().unwrap());
     }
 
     #[tokio::test]
