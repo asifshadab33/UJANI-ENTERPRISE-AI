@@ -649,6 +649,8 @@ def main() -> None:
         "p_occurred_at_unix_ms > v_now_unix_ms + 30000",
         "REVOKE ALL ON FUNCTION",
         "GRANT EXECUTE ON FUNCTION",
+        "REVOKE ALL ON TABLE ujani_control.audit_events FROM ujani_runtime",
+        "GRANT SELECT, INSERT ON TABLE ujani_control.audit_events TO ujani_runtime",
     ):
         if required not in operator_audit_sql:
             raise SystemExit("operator audit append migration is missing invariant: " + required)
@@ -667,6 +669,7 @@ def main() -> None:
         "stale operator audit timestamp unexpectedly persisted",
         "future operator audit timestamp unexpectedly persisted",
         "UJANI audit events are append-only",
+        "runtime audit table grants are not least-privileged",
     ):
         if required not in operator_audit_test:
             raise SystemExit("operator audit append regression is missing: " + required)
