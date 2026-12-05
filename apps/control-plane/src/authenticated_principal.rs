@@ -152,7 +152,9 @@ pub fn authenticate_identity<V: IdentityAssertionVerifier>(
         subject_id: claims.subject_id,
         tenant_id: claims.tenant_id,
         role: claims.role,
-        expires_at_unix_ms: claims.expires_at_unix_ms,
+        expires_at_unix_ms: claims
+            .expires_at_unix_ms
+            .min(now_unix_ms.saturating_add(OPERATOR_SESSION_MAX_TTL_MS)),
     })
 }
 
