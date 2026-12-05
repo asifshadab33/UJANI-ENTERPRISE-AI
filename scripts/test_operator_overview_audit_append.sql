@@ -23,7 +23,7 @@ DECLARE
  v_second_previous bytea;
  v_count integer;
 BEGIN
- SELECT sequence_id, event_id, event_digest
+ SELECT sequence_id, appended_event_id, event_digest
  INTO v_first_sequence, v_first_event_id, v_first_digest
  FROM ujani_control.append_operator_overview_audit_event(
   '00000000-0000-4000-8000-000000000001',
@@ -39,7 +39,7 @@ BEGIN
 
  -- Repeating the exact event UUID and immutable payload must return the
  -- original sequence/digest instead of appending a duplicate audit event.
- SELECT sequence_id, event_id, event_digest
+ SELECT sequence_id, appended_event_id, event_digest
  INTO v_replay_sequence, v_replay_event_id, v_replay_digest
  FROM ujani_control.append_operator_overview_audit_event(
   '00000000-0000-4000-8000-000000000001',
