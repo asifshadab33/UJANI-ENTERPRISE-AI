@@ -652,7 +652,8 @@ def main() -> None:
         "REVOKE ALL ON TABLE ujani_control.audit_events FROM ujani_runtime",
         "GRANT SELECT, INSERT ON TABLE ujani_control.audit_events TO ujani_runtime",
         "pg_get_serial_sequence",
-        "GRANT USAGE, SELECT ON SEQUENCE",
+        "REVOKE ALL ON SEQUENCE",
+        "GRANT USAGE ON SEQUENCE",
     ):
         if required not in operator_audit_sql:
             raise SystemExit("operator audit append migration is missing invariant: " + required)
