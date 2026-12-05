@@ -21,6 +21,8 @@ let demoMode = false;
 let refreshInFlight = false;
 let taskMatchChoices = [];
 let taskMatchInFlight = false;
+let taskMatchGeneration = 0;
+let taskMatchRequestController = null;
 
 function updateClockWarning(controlPlaneNowUnixMs) {
   const offsetMs = controlPlaneNowUnixMs - Date.now();
@@ -171,6 +173,10 @@ function renderDevices(records) {
   renderDevicePage();
 }
 function renderTaskMatchChoices(inventories) {
+  taskMatchGeneration += 1;
+  if (taskMatchRequestController) taskMatchRequestController.abort();
+  taskMatchRequestController = null;
+  taskMatchInFlight = false;
   const select = byId("task-match-target");
   const button = byId("task-match-run");
   const status = byId("task-match-status");
@@ -275,7 +281,8 @@ async function readBoundedTaskMatchJson(response) {
 }
 async function runModelTaskMatch() {
   if (taskMatchInFlight) return;
-  const index = Number(byId("task-match-target").value);
+  const selectedTarget = byId("task-match-target").value;
+  const index = selectedTarget === "" ? -1 : Number(selectedTarget);
   const choice = Number.isSafeInteger(index) && index >= 0 ? taskMatchChoices[index] : null;
   const capability = byId("task-match-capability").value;
   if (!choice || !MODEL_TASK_CAPABILITIES.includes(capability)) {
@@ -297,11 +304,13 @@ async function runModelTaskMatch() {
   const status = byId("task-match-status");
   const resultRoot = byId("task-match-result");
   taskMatchInFlight = true;
+  const generation = taskMatchGeneration;
   button.disabled = true;
   resultRoot.replaceChildren();
   resultRoot.hidden = true;
   status.textContent = "Checking the selected inventory against server-side policy…";
   const controller = new AbortController();
+  taskMatchRequestController = controller;
   const timeout = window.setTimeout(() => controller.abort(), 5_000);
   try {
     const response = await fetch(MODEL_TASK_MATCH_API_PATH, {
@@ -316,6 +325,7 @@ async function runModelTaskMatch() {
     if (response.status === 429 || response.status === 503) throw new Error("The task-match service is busy or unavailable. No action was taken; retry later.");
     if (!response.ok) throw new Error("The task-match service returned HTTP " + response.status + ".");
     const data = await readBoundedTaskMatchJson(response);
+    if (generation !== taskMatchGeneration) return;
     if (!validModelTaskMatchResponse(data, choice)) throw new Error("The task-match response failed schema, identity, freshness or evidence validation.");
     const heading = document.createElement("strong");
     heading.textContent = data.result.status.toUpperCase() + " · " + data.result.evidence_confidence + " evidence";
@@ -330,6 +340,7 @@ async function runModelTaskMatch() {
     resultRoot.hidden = false;
     status.textContent = "Read-only policy result received. No model was selected, started, installed or dispatched.";
   } catch (error) {
+    if (generation !== taskMatchGeneration) return;
     status.textContent = error instanceof Error && error.name === "AbortError"
       ? "The task-match request exceeded the 5-second time limit. No action was taken."
       : error instanceof Error ? error.message : "Task matching is unavailable. No action was taken.";
