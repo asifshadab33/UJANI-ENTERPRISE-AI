@@ -192,12 +192,20 @@ pub struct ActiveOperatorMembership {
 /// role, return both the tenant-local UJANI subject key and original IdP subject,
 /// apply account/tenant suspension immediately, and fail closed on outage.
 pub trait OperatorMembershipRepository: Send + Sync {
-    fn find_active_membership(
-        &self,
-        issuer: &str,
-        idp_subject: &str,
+    /// Resolve membership asynchronously so customer-hosted PostgreSQL adapters can
+    /// use cancellation-aware database I/O instead of blocking a Tokio worker.
+    fn find_active_membership<'a>(
+        &'a self,
+        issuer: &'a str,
+        idp_subject: &'a str,
         now_unix_ms: u64,
-    ) -> Result<Option<ActiveOperatorMembership>, MembershipRepositoryError>;
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<Option<ActiveOperatorMembership>, MembershipRepositoryError>>
+                + Send
+                + 'a,
+        >,
+    >;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -247,7 +255,7 @@ pub enum IdentitySessionError {
 /// Authenticate the IdP assertion, resolve tenant and role from the authoritative
 /// membership repository, then mint a short-lived session using the injected
 /// protected MAC provider. No caller-supplied tenant or role is accepted.
-pub fn issue_operator_session<V, M, N, P>(
+pub async fn issue_operator_session<V, M, N, P>(
     verifier: &V,
     membership: &M,
     nonce_source: &N,
@@ -315,6 +323,7 @@ where
 
     let resolved = membership
         .find_active_membership(&claims.issuer, &claims.subject_id, now_unix_ms)
+        .await
         .map_err(|error| match error {
             MembershipRepositoryError::AmbiguousMembership => {
                 IdentitySessionError::MembershipMismatch
@@ -818,16 +827,24 @@ mod tests {
 
     struct FakeMembership(Result<Option<ActiveOperatorMembership>, MembershipRepositoryError>);
     impl OperatorMembershipRepository for FakeMembership {
-        fn find_active_membership(
-            &self,
-            issuer: &str,
-            _idp_subject: &str,
+        fn find_active_membership<'a>(
+            &'a self,
+            issuer: &'a str,
+            _idp_subject: &'a str,
             _now_unix_ms: u64,
-        ) -> Result<Option<ActiveOperatorMembership>, MembershipRepositoryError> {
-            if issuer != "https://idp.example.test" {
-                return Ok(None);
-            }
-            self.0.clone()
+        ) -> Pin<
+            Box<
+                dyn Future<Output = Result<Option<ActiveOperatorMembership>, MembershipRepositoryError>>
+                    + Send
+                    + 'a,
+            >,
+        > {
+            Box::pin(async move {
+                if issuer != "https://idp.example.test" {
+                    return Ok(None);
+                }
+                self.0.clone()
+            })
         }
     }
 
@@ -847,8 +864,8 @@ mod tests {
         assert_ne!(first, second);
     }
 
-    #[test]
-    fn session_issuance_uses_persisted_membership_and_protected_signer() {
+    #[tokio::test]
+    async fn session_issuance_uses_persisted_membership_and_protected_signer() {
         use ujani_enterprise_policy::operator_control_plane::OperatorSessionVerifier;
         let policy = IdentityPolicy {
             issuer: "https://idp.example.test".into(),
@@ -873,6 +890,7 @@ mod tests {
             b"verified-test-assertion",
             NOW,
         )
+        .await
         .unwrap();
         let verified = signer.verify_session(&token, NOW).unwrap();
         assert_eq!(
@@ -887,8 +905,8 @@ mod tests {
         assert_eq!(verified.nonce, [9; 16]);
     }
 
-    #[test]
-    fn session_issuance_preserves_long_email_subject_and_caps_session_lifetime() {
+    #[tokio::test]
+    async fn session_issuance_preserves_long_email_subject_and_caps_session_lifetime() {
         use ujani_enterprise_policy::operator_control_plane::OperatorSessionVerifier;
         let policy = IdentityPolicy {
             issuer: "https://idp.example.test".into(),
@@ -920,6 +938,7 @@ mod tests {
             b"verified-test-assertion",
             NOW,
         )
+        .await
         .unwrap();
         let verified = signer.verify_session(&token, NOW).unwrap();
         assert_eq!(verified.subject_id, "operator-long-subject");
@@ -934,8 +953,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn session_issuance_rejects_ambiguous_or_mismatched_directory_membership() {
+    #[tokio::test]
+    async fn session_issuance_rejects_ambiguous_or_mismatched_directory_membership() {
         let policy = IdentityPolicy {
             issuer: "https://idp.example.test".into(),
             audience: "ujani-enterprise".into(),
@@ -954,7 +973,8 @@ mod tests {
                 &policy,
                 b"verified-test-assertion",
                 NOW,
-            ),
+            )
+            .await,
             Err(IdentitySessionError::MembershipMismatch)
         );
         assert_eq!(
@@ -971,13 +991,14 @@ mod tests {
                 &policy,
                 b"verified-test-assertion",
                 NOW,
-            ),
+            )
+            .await,
             Err(IdentitySessionError::MembershipMismatch)
         );
     }
 
-    #[test]
-    fn session_issuance_fails_closed_on_membership_or_nonce_failure() {
+    #[tokio::test]
+    async fn session_issuance_fails_closed_on_membership_or_nonce_failure() {
         let policy = IdentityPolicy {
             issuer: "https://idp.example.test".into(),
             audience: "ujani-enterprise".into(),
@@ -995,7 +1016,8 @@ mod tests {
                 &policy,
                 b"verified-test-assertion",
                 NOW,
-            ),
+            )
+            .await,
             Err(IdentitySessionError::MembershipUnavailable)
         );
         assert_eq!(
@@ -1007,7 +1029,8 @@ mod tests {
                 &policy,
                 b"verified-test-assertion",
                 NOW,
-            ),
+            )
+            .await,
             Err(IdentitySessionError::MembershipNotFound)
         );
         assert_eq!(
@@ -1024,7 +1047,8 @@ mod tests {
                 &policy,
                 b"verified-test-assertion",
                 NOW,
-            ),
+            )
+            .await,
             Err(IdentitySessionError::InvalidNonce)
         );
     }
