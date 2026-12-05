@@ -304,8 +304,10 @@ mod tests {
         OperatorSessionProviderVerifier<OperatorSessionKeyRing>,
         String,
     ) {
+        let mut key = [0u8; 32];
+        getrandom::fill(&mut key).expect("OS CSPRNG should be available in tests");
         let verifier = OperatorSessionProviderVerifier::new(
-            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])])
+            OperatorSessionKeyRing::new("test-session-key", vec![("test-session-key".into(), key)])
                 .unwrap(),
         );
         let claims = OperatorSessionClaims {
