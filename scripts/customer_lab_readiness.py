@@ -52,7 +52,7 @@ def validate_evidence_manifest(manifest: dict, now_unix_ms: int) -> list[str]:
     be performed by the independent reviewer/customer acceptance process.
     """
     errors = []
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+    if not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != 1:
         return ["manifest.schema_version must be 1"]
     environment_id = manifest.get("environment_id")
     if not isinstance(environment_id, str) or not _IDENTIFIER.fullmatch(environment_id):
@@ -100,7 +100,7 @@ def validate_evidence_manifest(manifest: dict, now_unix_ms: int) -> list[str]:
         if not isinstance(verifier, str) or not _IDENTIFIER.fullmatch(verifier):
             errors.append(f"{control_id}.verified_by is invalid")
         method = record.get("verification_method")
-        if method not in _VERIFICATION_METHODS:
+        if not isinstance(method, str) or method not in _VERIFICATION_METHODS:
             errors.append(f"{control_id}.verification_method is unsupported")
 
         if (
@@ -109,7 +109,7 @@ def validate_evidence_manifest(manifest: dict, now_unix_ms: int) -> list[str]:
             and type(observed) is int and 0 < observed <= now_unix_ms
             and type(expires) is int and expires > max(now_unix_ms, observed)
             and isinstance(verifier, str) and _IDENTIFIER.fullmatch(verifier)
-            and method in _VERIFICATION_METHODS
+            and isinstance(method, str) and method in _VERIFICATION_METHODS
         ):
             verified.add(control_id)
 
