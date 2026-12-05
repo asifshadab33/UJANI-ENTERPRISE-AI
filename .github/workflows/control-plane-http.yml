@@ -13,6 +13,7 @@ on:
       - main
       - security/operator-session-cookie-parser-20261201
       - feature/control-plane-http-readonly-20261201
+      - feat/identity-membership-session-bridge-20261205
     paths:
       - apps/control-plane/**
       - crates/ujani-enterprise-policy/**
