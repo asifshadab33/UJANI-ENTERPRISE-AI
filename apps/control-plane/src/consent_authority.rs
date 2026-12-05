@@ -38,7 +38,13 @@ pub trait PendingConsentCheckpointStore: Send + Sync {
     fn load_pending<'a>(
         &'a self,
         principal: &'a VerifiedPrincipal,
-    ) -> Pin<Box<dyn Future<Output = Result<Option<ConsentAuditCheckpoint>, PendingCheckpointStoreError>> + Send + 'a>>;
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<Option<ConsentAuditCheckpoint>, PendingCheckpointStoreError>>
+                + Send
+                + 'a,
+        >,
+    >;
 
     fn mark_anchored<'a>(
         &'a self,
@@ -88,14 +94,10 @@ where
         _ => return Err(ConsentAnchorWorkflowError::InvalidPendingCheckpoint),
     };
 
-    let verified = append_and_verify_anchor(
-        anchor,
-        verifier,
-        expected_previous,
-        checkpoint.clone(),
-    )
-    .await
-    .map_err(ConsentAnchorWorkflowError::Anchor)?;
+    let verified =
+        append_and_verify_anchor(anchor, verifier, expected_previous, checkpoint.clone())
+            .await
+            .map_err(ConsentAnchorWorkflowError::Anchor)?;
 
     store
         .mark_anchored(principal, &checkpoint, &verified)
@@ -108,9 +110,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::consent_anchor::{
-        AnchorReceipt, CHECKPOINT_SCHEMA_VERSION,
-    };
+    use crate::consent_anchor::{AnchorReceipt, CHECKPOINT_SCHEMA_VERSION};
     use std::collections::HashMap;
     use std::sync::Mutex;
 
@@ -124,9 +124,22 @@ mod tests {
         fn load_pending<'a>(
             &'a self,
             principal: &'a VerifiedPrincipal,
-        ) -> Pin<Box<dyn Future<Output = Result<Option<ConsentAuditCheckpoint>, PendingCheckpointStoreError>> + Send + 'a>> {
+        ) -> Pin<
+            Box<
+                dyn Future<
+                        Output = Result<
+                            Option<ConsentAuditCheckpoint>,
+                            PendingCheckpointStoreError,
+                        >,
+                    > + Send
+                    + 'a,
+            >,
+        {
             let result = if principal.tenant_id() == "tenant-a" {
-                self.checkpoint.lock().map(|value| value.clone()).map_err(|_| PendingCheckpointStoreError::Unavailable)
+                self.checkpoint
+                    .lock()
+                    .map(|value| value.clone())
+                    .map_err(|_| PendingCheckpointStoreError::Unavailable)
             } else {
                 Err(PendingCheckpointStoreError::TenantMismatch)
             };
@@ -138,17 +151,30 @@ mod tests {
             principal: &'a VerifiedPrincipal,
             checkpoint: &'a ConsentAuditCheckpoint,
             receipt: &'a VerifiedAnchorReceipt,
-        ) -> Pin<Box<dyn Future<Output = Result<(), PendingCheckpointStoreError>> + Send + 'a>> {
+        ) -> Pin<Box<dyn Future<Output = Result<(), PendingCheckpointStoreError>> + Send + 'a>>
+        {
             let result = (|| {
-                if self.fail_mark { return Err(PendingCheckpointStoreError::Unavailable); }
+                if self.fail_mark {
+                    return Err(PendingCheckpointStoreError::Unavailable);
+                }
                 if principal.tenant_id() != checkpoint.tenant_id
                     || receipt.receipt().tenant_id != checkpoint.tenant_id
                     || receipt.receipt().position.sequence != checkpoint.sequence
                     || receipt.receipt().position.digest != checkpoint.chain_head_digest
-                { return Err(PendingCheckpointStoreError::TenantMismatch); }
-                let current = self.checkpoint.lock().map_err(|_| PendingCheckpointStoreError::Unavailable)?;
-                if current.as_ref() != Some(checkpoint) { return Err(PendingCheckpointStoreError::IntegrityFailure); }
-                *self.anchored.lock().map_err(|_| PendingCheckpointStoreError::Unavailable)? = true;
+                {
+                    return Err(PendingCheckpointStoreError::TenantMismatch);
+                }
+                let current = self
+                    .checkpoint
+                    .lock()
+                    .map_err(|_| PendingCheckpointStoreError::Unavailable)?;
+                if current.as_ref() != Some(checkpoint) {
+                    return Err(PendingCheckpointStoreError::IntegrityFailure);
+                }
+                *self
+                    .anchored
+                    .lock()
+                    .map_err(|_| PendingCheckpointStoreError::Unavailable)? = true;
                 Ok(())
             })();
             Box::pin(std::future::ready(result))
@@ -168,18 +194,30 @@ mod tests {
             let result = (|| {
                 checkpoint.validate()?;
                 let mut current = self.current.lock().map_err(|_| AnchorError::Unavailable)?;
-                let actual = current.get(&checkpoint.tenant_id).map(|r| r.position.clone());
-                if actual != expected_previous { return Err(AnchorError::StalePredecessor); }
+                let actual = current
+                    .get(&checkpoint.tenant_id)
+                    .map(|r| r.position.clone());
+                if actual != expected_previous {
+                    return Err(AnchorError::StalePredecessor);
+                }
                 let expected_sequence = match actual.as_ref() {
-                    Some(position) => position.sequence.checked_add(1).ok_or(AnchorError::ForkOrSequenceConflict)?,
+                    Some(position) => position
+                        .sequence
+                        .checked_add(1)
+                        .ok_or(AnchorError::ForkOrSequenceConflict)?,
                     None => 1,
                 };
                 if checkpoint.sequence != expected_sequence
                     || checkpoint.previous_digest != actual.as_ref().map(|p| p.digest)
-                { return Err(AnchorError::ForkOrSequenceConflict); }
+                {
+                    return Err(AnchorError::ForkOrSequenceConflict);
+                }
                 let receipt = AnchorReceipt {
                     tenant_id: checkpoint.tenant_id.clone(),
-                    position: AnchorPosition { sequence: checkpoint.sequence, digest: checkpoint.chain_head_digest },
+                    position: AnchorPosition {
+                        sequence: checkpoint.sequence,
+                        digest: checkpoint.chain_head_digest,
+                    },
                     provider_key_id: "customer-anchor-key".into(),
                     trusted_time_unix_ms: 100,
                     signature: vec![1; 64],
@@ -192,8 +230,13 @@ mod tests {
         fn read_current<'a>(
             &'a self,
             tenant_id: &'a str,
-        ) -> Pin<Box<dyn Future<Output = Result<Option<AnchorReceipt>, AnchorError>> + Send + 'a>> {
-            let result = self.current.lock().map(|v| v.get(tenant_id).cloned()).map_err(|_| AnchorError::Unavailable);
+        ) -> Pin<Box<dyn Future<Output = Result<Option<AnchorReceipt>, AnchorError>> + Send + 'a>>
+        {
+            let result = self
+                .current
+                .lock()
+                .map(|v| v.get(tenant_id).cloned())
+                .map_err(|_| AnchorError::Unavailable);
             Box::pin(std::future::ready(result))
         }
     }
@@ -201,7 +244,11 @@ mod tests {
     struct Verify(bool);
     impl AnchorReceiptVerifier for Verify {
         fn verify(&self, _receipt: &AnchorReceipt) -> Result<(), AnchorError> {
-            if self.0 { Ok(()) } else { Err(AnchorError::ReceiptVerificationFailed) }
+            if self.0 {
+                Ok(())
+            } else {
+                Err(AnchorError::ReceiptVerificationFailed)
+            }
         }
     }
 
@@ -211,7 +258,10 @@ mod tests {
             &self,
             assertion: &[u8],
             _now_unix_ms: u64,
-        ) -> Result<crate::authenticated_principal::VerifiedIdentityClaims, crate::authenticated_principal::IdentityError> {
+        ) -> Result<
+            crate::authenticated_principal::VerifiedIdentityClaims,
+            crate::authenticated_principal::IdentityError,
+        > {
             if assertion != b"verified-test-assertion" {
                 return Err(crate::authenticated_principal::IdentityError::InvalidAssertion);
             }
@@ -231,13 +281,17 @@ mod tests {
     }
 
     fn principal(role: OperatorRole) -> VerifiedPrincipal {
-        use crate::authenticated_principal::{IdentityPolicy, authenticate_identity};
+        use crate::authenticated_principal::{authenticate_identity, IdentityPolicy};
         authenticate_identity(
             &TestIdentityVerifier(role),
-            &IdentityPolicy { issuer: "https://idp.example.test".into(), audience: "ujani-enterprise".into() },
+            &IdentityPolicy {
+                issuer: "https://idp.example.test".into(),
+                audience: "ujani-enterprise".into(),
+            },
             b"verified-test-assertion",
             1_000_000,
-        ).unwrap()
+        )
+        .unwrap()
     }
 
     fn pending() -> ConsentAuditCheckpoint {
@@ -253,30 +307,97 @@ mod tests {
 
     #[tokio::test]
     async fn local_authority_changes_only_after_verified_external_receipt() {
-        let store = Store { checkpoint: Mutex::new(Some(pending())), anchored: Mutex::new(false), fail_mark: false };
-        let result = anchor_pending_consent_checkpoint(&store, &Anchor::default(), &Verify(true), &principal(OperatorRole::Administrator), 1_000_001).await;
+        let store = Store {
+            checkpoint: Mutex::new(Some(pending())),
+            anchored: Mutex::new(false),
+            fail_mark: false,
+        };
+        let result = anchor_pending_consent_checkpoint(
+            &store,
+            &Anchor::default(),
+            &Verify(true),
+            &principal(OperatorRole::Administrator),
+            1_000_001,
+        )
+        .await;
         assert!(result.is_ok());
         assert!(*store.anchored.lock().unwrap());
     }
 
     #[tokio::test]
     async fn invalid_receipt_or_local_commit_failure_never_marks_authority() {
-        let store = Store { checkpoint: Mutex::new(Some(pending())), anchored: Mutex::new(false), fail_mark: false };
-        let result = anchor_pending_consent_checkpoint(&store, &Anchor::default(), &Verify(false), &principal(OperatorRole::Administrator), 1_000_001).await;
-        assert_eq!(result, Err(ConsentAnchorWorkflowError::Anchor(AnchorError::ReceiptVerificationFailed)));
+        let store = Store {
+            checkpoint: Mutex::new(Some(pending())),
+            anchored: Mutex::new(false),
+            fail_mark: false,
+        };
+        let result = anchor_pending_consent_checkpoint(
+            &store,
+            &Anchor::default(),
+            &Verify(false),
+            &principal(OperatorRole::Administrator),
+            1_000_001,
+        )
+        .await;
+        assert_eq!(
+            result,
+            Err(ConsentAnchorWorkflowError::Anchor(
+                AnchorError::ReceiptVerificationFailed
+            ))
+        );
         assert!(!*store.anchored.lock().unwrap());
 
-        let store = Store { checkpoint: Mutex::new(Some(pending())), anchored: Mutex::new(false), fail_mark: true };
-        let result = anchor_pending_consent_checkpoint(&store, &Anchor::default(), &Verify(true), &principal(OperatorRole::Administrator), 1_000_001).await;
-        assert_eq!(result, Err(ConsentAnchorWorkflowError::Store(PendingCheckpointStoreError::Unavailable)));
+        let store = Store {
+            checkpoint: Mutex::new(Some(pending())),
+            anchored: Mutex::new(false),
+            fail_mark: true,
+        };
+        let result = anchor_pending_consent_checkpoint(
+            &store,
+            &Anchor::default(),
+            &Verify(true),
+            &principal(OperatorRole::Administrator),
+            1_000_001,
+        )
+        .await;
+        assert_eq!(
+            result,
+            Err(ConsentAnchorWorkflowError::Store(
+                PendingCheckpointStoreError::Unavailable
+            ))
+        );
         assert!(!*store.anchored.lock().unwrap());
     }
 
     #[tokio::test]
     async fn viewer_and_expired_admin_cannot_anchor() {
-        let store = Store { checkpoint: Mutex::new(Some(pending())), anchored: Mutex::new(false), fail_mark: false };
-        assert_eq!(anchor_pending_consent_checkpoint(&store, &Anchor::default(), &Verify(true), &principal(OperatorRole::Viewer), 1_000_001).await, Err(ConsentAnchorWorkflowError::Forbidden));
+        let store = Store {
+            checkpoint: Mutex::new(Some(pending())),
+            anchored: Mutex::new(false),
+            fail_mark: false,
+        };
+        assert_eq!(
+            anchor_pending_consent_checkpoint(
+                &store,
+                &Anchor::default(),
+                &Verify(true),
+                &principal(OperatorRole::Viewer),
+                1_000_001
+            )
+            .await,
+            Err(ConsentAnchorWorkflowError::Forbidden)
+        );
         let admin = principal(OperatorRole::Administrator);
-        assert_eq!(anchor_pending_consent_checkpoint(&store, &Anchor::default(), &Verify(true), &admin, admin.expires_at_unix_ms()).await, Err(ConsentAnchorWorkflowError::Forbidden));
+        assert_eq!(
+            anchor_pending_consent_checkpoint(
+                &store,
+                &Anchor::default(),
+                &Verify(true),
+                &admin,
+                admin.expires_at_unix_ms()
+            )
+            .await,
+            Err(ConsentAnchorWorkflowError::Forbidden)
+        );
     }
 }
