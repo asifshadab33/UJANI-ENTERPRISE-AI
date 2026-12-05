@@ -31,6 +31,8 @@ AUTHENTICATED_TELEMETRY_V3_CONCURRENCY_PATH = ROOT / "scripts" / "test_authentic
 TENANT_TEST_SQL_PATH = ROOT / "scripts" / "test_customer_hosted_migration.sql"
 OPERATOR_IDENTITY_LOOKUP_SQL_PATH = ROOT / "migrations" / "0021_operator_subject_identity_lookup.sql"
 OPERATOR_IDENTITY_LOOKUP_TEST_PATH = ROOT / "scripts" / "test_operator_subject_identity_lookup.sql"
+OPERATOR_AUDIT_APPEND_SQL_PATH = ROOT / "migrations" / "0022_operator_overview_audit_append.sql"
+OPERATOR_AUDIT_APPEND_TEST_PATH = ROOT / "scripts" / "test_operator_overview_audit_append.sql"
 
 
 def main() -> None:
@@ -633,7 +635,55 @@ def main() -> None:
     ):
         raise SystemExit("operator identity lookup regression must run after runtime-role boundary migration")
 
-    print("Customer-hosted, task-contract, Self-Evolution approval replay, monotonic telemetry, atomic lease admission, model inventory v2, authenticated telemetry v3 and operator identity lookup checks passed.")
+    operator_audit_sql = OPERATOR_AUDIT_APPEND_SQL_PATH.read_text(encoding="utf-8")
+    for required in (
+        "CREATE OR REPLACE FUNCTION ujani_control.append_operator_overview_audit_event",
+        "SECURITY INVOKER",
+        "current_setting('ujani.tenant_id', true)",
+        "p_tenant_id IS DISTINCT FROM v_context_tenant",
+        "'operator.overview.read'",
+        "'read_succeeded', 'repository_denied', 'invalid_overview'",
+        "ON CONFLICT (event_id) DO NOTHING",
+        "p_event_id IS NULL",
+        "p_occurred_at_unix_ms < v_now_unix_ms - 30000",
+        "p_occurred_at_unix_ms > v_now_unix_ms + 30000",
+        "REVOKE ALL ON FUNCTION",
+        "GRANT EXECUTE ON FUNCTION",
+        "REVOKE ALL ON TABLE ujani_control.audit_events FROM ujani_runtime",
+        "GRANT SELECT, INSERT ON TABLE ujani_control.audit_events TO ujani_runtime",
+        "pg_get_serial_sequence",
+        "REVOKE ALL ON SEQUENCE",
+        "GRANT USAGE ON SEQUENCE",
+    ):
+        if required not in operator_audit_sql:
+            raise SystemExit("operator audit append migration is missing invariant: " + required)
+    if "SECURITY DEFINER" in operator_audit_sql:
+        raise SystemExit("operator audit append must preserve caller RLS and privileges")
+    operator_audit_test = OPERATOR_AUDIT_APPEND_TEST_PATH.read_text(encoding="utf-8")
+    for required in (
+        "SET LOCAL ROLE ujani_runtime",
+        "operator audit append did not return a database-computed first chain entry",
+        "idempotent operator audit retry changed its original chain receipt",
+        "conflicting event UUID payload unexpectedly succeeded",
+        "v_second_previous IS DISTINCT FROM v_first_digest",
+        "cross-tenant operator audit append unexpectedly succeeded",
+        "invalid operator role unexpectedly persisted",
+        "unknown operator audit outcome unexpectedly persisted",
+        "stale operator audit timestamp unexpectedly persisted",
+        "future operator audit timestamp unexpectedly persisted",
+        "UJANI audit events are append-only",
+        "runtime audit table/sequence grants are not least-privileged",
+    ):
+        if required not in operator_audit_test:
+            raise SystemExit("operator audit append regression is missing: " + required)
+    if not (
+        ci_workflow.index("migrations/0021_operator_subject_identity_lookup.sql")
+        < ci_workflow.index("migrations/0022_operator_overview_audit_append.sql")
+        < ci_workflow.index("scripts/test_operator_overview_audit_append.sql")
+    ):
+        raise SystemExit("operator audit append regression must run after identity lookup migration 0021")
+
+    print("Customer-hosted, task-contract, Self-Evolution approval replay, monotonic telemetry, atomic lease admission, model inventory v2, authenticated telemetry v3, operator identity lookup and operator audit append checks passed.")
 
 
 if __name__ == "__main__":
