@@ -71,3 +71,6 @@ This is orchestration logic and contract-level evidence only. It is **not** a pr
 
 
 The local checkpoint store's committing transaction must re-check session expiry and durable revocation against the database clock at the time of commit. It must not rely solely on the coordinator's pre-anchor time check, because an external anchor call may take long enough for the operator session to expire or be revoked.
+
+
+The coordinator accepts a verified operator-session token and a session-verifier port. A production composition root must inject `RevocableOperatorSessionVerifier`, not the signature-only verifier used by isolated tests. The tenant-scoped store must re-check the session nonce's durable revocation and expiry at the commit boundary using the database clock.
