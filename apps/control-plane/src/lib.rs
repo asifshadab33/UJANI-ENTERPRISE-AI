@@ -20,6 +20,8 @@ pub mod authenticated_principal;
 pub mod consent_anchor;
 /// Pending-to-anchored consent authority coordinator.
 pub mod consent_authority;
+/// Pending-to-anchored consent authority coordinator.
+pub mod consent_authority;
 
 use std::future::Future;
 use std::pin::Pin;
