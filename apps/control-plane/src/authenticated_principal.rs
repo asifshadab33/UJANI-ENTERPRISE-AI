@@ -730,4 +730,99 @@ mod tests {
         .await;
         assert_eq!(expired, Err(TenantTransactionError::Forbidden));
     }
+
+    struct FakeMembership(Result<Option<ActiveOperatorMembership>, MembershipRepositoryError>);
+    impl OperatorMembershipRepository for FakeMembership {
+        fn find_active_membership(
+            &self,
+            issuer: &str,
+            idp_subject: &str,
+            _now_unix_ms: u64,
+        ) -> Result<Option<ActiveOperatorMembership>, MembershipRepositoryError> {
+            if issuer != "https://idp.example.test" || idp_subject != "subject-01" {
+                return Ok(None);
+            }
+            self.0.clone()
+        }
+    }
+
+    struct FixedNonce([u8; 16]);
+    impl SessionNonceSource for FixedNonce {
+        fn next_nonce(&self) -> Result<[u8; 16], SessionNonceError> {
+            Ok(self.0)
+        }
+    }
+
+    #[test]
+    fn session_issuance_uses_persisted_membership_and_protected_signer() {
+        use ujani_enterprise_policy::operator_control_plane::{
+            OperatorSessionKeyRing, OperatorSessionProviderVerifier, OperatorSessionVerifier,
+        };
+        let policy = IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "ujani-enterprise".into(),
+        };
+        let idp = FakeVerifier { claims: Ok(claims()) };
+        let directory = FakeMembership(Ok(Some(ActiveOperatorMembership {
+            tenant_id: "tenant-from-directory".into(),
+            subject_id: "subject-01".into(),
+            role: OperatorRole::Administrator,
+        })));
+        let signer = OperatorSessionProviderVerifier::new(
+            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])]).unwrap()
+        );
+        let token = issue_operator_session(
+            &idp, &directory, &FixedNonce([9; 16]), &signer, &policy,
+            b"verified-test-assertion", NOW
+        ).unwrap();
+        let verified = signer.verify_session(&token, NOW).unwrap();
+        assert_eq!(verified.tenant_id, "tenant-from-directory",
+            "tenant must come from the authoritative directory, not the IdP claim");
+        assert_eq!(verified.subject_id, "subject-01");
+        assert_eq!(verified.role, ujani_enterprise_policy::operator_control_plane::OperatorRole::Administrator);
+        assert_eq!(verified.nonce, [9; 16]);
+    }
+
+    #[test]
+    fn session_issuance_fails_closed_on_membership_or_nonce_failure() {
+        use ujani_enterprise_policy::operator_control_plane::{
+            OperatorSessionKeyRing, OperatorSessionProviderVerifier,
+        };
+        let policy = IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "ujani-enterprise".into(),
+        };
+        let idp = FakeVerifier { claims: Ok(claims()) };
+        let signer = OperatorSessionProviderVerifier::new(
+            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])]).unwrap()
+        );
+        assert_eq!(
+            issue_operator_session(
+                &idp,
+                &FakeMembership(Err(MembershipRepositoryError::Unavailable)),
+                &FixedNonce([9; 16]), &signer, &policy, b"verified-test-assertion", NOW
+            ),
+            Err(IdentitySessionError::MembershipUnavailable)
+        );
+        assert_eq!(
+            issue_operator_session(
+                &idp,
+                &FakeMembership(Ok(None)),
+                &FixedNonce([9; 16]), &signer, &policy, b"verified-test-assertion", NOW
+            ),
+            Err(IdentitySessionError::MembershipNotFound)
+        );
+        assert_eq!(
+            issue_operator_session(
+                &idp,
+                &FakeMembership(Ok(Some(ActiveOperatorMembership {
+                    tenant_id: "tenant-a".into(), subject_id: "subject-01".into(),
+                    role: OperatorRole::Operator,
+                }))),
+                &FixedNonce([0; 16]), &signer, &policy, b"verified-test-assertion", NOW
+            ),
+            Err(IdentitySessionError::InvalidNonce)
+        );
+    }
+
 }
