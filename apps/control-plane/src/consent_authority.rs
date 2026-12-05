@@ -328,8 +328,7 @@ mod tests {
         let token = signer
             .mint_after_identity_verification(&claims, 1_000_000)
             .unwrap();
-        let verifier =
-            RevocableOperatorSessionVerifier::new(signer, MemoryRevocations::default());
+        let verifier = RevocableOperatorSessionVerifier::new(signer, MemoryRevocations::default());
         (verifier, token)
     }
 
