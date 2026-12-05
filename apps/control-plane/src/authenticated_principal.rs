@@ -232,7 +232,6 @@ impl SessionNonceSource for OsSessionNonceSource {
         Ok(nonce)
     }
 }
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IdentitySessionError {
     Identity(IdentityError),
