@@ -75,17 +75,6 @@ Only the authenticated customer-hosted service may hold `ujani_service` credenti
 Remote dispatch remains disabled until all trust, isolation, lease, audit, consent and independent-review gates are complete.
 
 
-## Authenticated telemetry v3 (migration 0016)
-
-Migration `0016_authenticated_device_telemetry_v3.sql` adds the host-facing, tenant-scoped PostgreSQL admission primitive `ujani_control.accept_authenticated_device_telemetry_v3`. The telemetry body is schema version 2 and includes `reservation_revision` in the exact bytes authenticated by the enrolled device signature. The policy parser rejects v1 payloads and validates that generation, sequence, reservation revision and timestamp values fit the database/I-JSON bounds.
-
-The host must call `authenticate_device_telemetry_request` with the raw origin-form `/api/v1/devices/{device_id}/telemetry` path, signed request and exact raw body. It then maps only the returned authenticated principal and parsed sample into the SQL function, sets transaction-local tenant context from the authenticated tenant, and uses the authenticated request ID plus exact-body digest. The SQL function rechecks active key ID/generation, enrolled trust, administrator approval, active owner binding, enabled owner and current owner-consent grant under the audit-lock/device-row lock order. It rejects replay, stale/future or regressed samples and reservation watermarks outside the server revision, then writes replay, sample, device watermark and a digest-only audit receipt atomically.
-
-The runtime role receives only EXECUTE on the new function in addition to the narrow table/column privileges established by migration 0015. The function is `SECURITY INVOKER`, requires no replay-row DELETE privilege, does not verify signatures itself, and never dispatches work. The host must not trust caller-supplied tenant/device/key identity or infer the signed reservation watermark from a database read.
-
-This is a database admission milestone only. A deployable Axum/Tokio listener, OIDC/RBAC identity adapter, SQLx repository/transaction wrapper, production protected-key adapters and external monotonic-anchor integration remain unfinished. Do not enable worker dispatch.
-
-
 ## Pending consent checkpoint coordinator
 
 The customer-hosted adapter now contains a coordinator that accepts a verified operator-session token (production must inject the revocable session verifier) and enforces the ordering between local pending consent evidence and the independently administered monotonic anchor:
@@ -97,3 +86,13 @@ The customer-hosted adapter now contains a coordinator that accepts a verified o
 5. Only then may the local store mark that exact pending checkpoint anchored in a tenant-scoped committing transaction that rechecks session nonce revocation and expiry against the database clock, compares the exact pending checkpoint tuple, and persists the verified receipt atomically.
 
 If the anchor is unavailable, the receipt is invalid, or the local commit is ambiguous/fails, local consent authority remains pending. A retry must use the same checkpoint and idempotency key. This coordinator deliberately does not implement the external provider, its signing trust store, PostgreSQL pending-checkpoint repository or snapshot-restore drill; those remain customer-hosted integration and operational evidence gates.
+
+## Authenticated telemetry v3 (migration 0016)
+
+Migration `0016_authenticated_device_telemetry_v3.sql` adds the host-facing, tenant-scoped PostgreSQL admission primitive `ujani_control.accept_authenticated_device_telemetry_v3`. The telemetry body is schema version 2 and includes `reservation_revision` in the exact bytes authenticated by the enrolled device signature. The policy parser rejects v1 payloads and validates that generation, sequence, reservation revision and timestamp values fit the database/I-JSON bounds.
+
+The host must call `authenticate_device_telemetry_request` with the raw origin-form `/api/v1/devices/{device_id}/telemetry` path, signed request and exact raw body. It then maps only the returned authenticated principal and parsed sample into the SQL function, sets transaction-local tenant context from the authenticated tenant, and uses the authenticated request ID plus exact-body digest. The SQL function rechecks active key ID/generation, enrolled trust, administrator approval, active owner binding, enabled owner and current owner-consent grant under the audit-lock/device-row lock order. It rejects replay, stale/future or regressed samples and reservation watermarks outside the server revision, then writes replay, sample, device watermark and a digest-only audit receipt atomically.
+
+The runtime role receives only EXECUTE on the new function in addition to the narrow table/column privileges established by migration 0015. The function is `SECURITY INVOKER`, requires no replay-row DELETE privilege, does not verify signatures itself, and never dispatches work. The host must not trust caller-supplied tenant/device/key identity or infer the signed reservation watermark from a database read.
+
+This is a database admission milestone only. A deployable Axum/Tokio listener, OIDC/RBAC identity adapter, SQLx repository/transaction wrapper, production protected-key adapters and external monotonic-anchor integration remain unfinished. Do not enable worker dispatch.
