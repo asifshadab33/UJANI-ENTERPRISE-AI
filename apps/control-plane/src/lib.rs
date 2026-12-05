@@ -219,6 +219,9 @@ pub fn router_with_device_telemetry(
 
 fn build_router(state: AppState, enable_telemetry: bool) -> Router {
     let mut app = Router::new().route(OPERATOR_OVERVIEW_PATH, get(operator_overview));
+    if state.model_task_match.is_some() {
+        app = app.route(OPERATOR_MODEL_TASK_MATCH_PATH, post(operator_model_task_match));
+    }
     if enable_telemetry {
         app = app.route(DEVICE_TELEMETRY_ROUTE_PATTERN, post(device_telemetry));
     }
@@ -240,15 +243,25 @@ pub fn router_with_model_task_match(
         telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
         model_task_match_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS)),
     };
-    let app = Router::new()
-        .route(OPERATOR_OVERVIEW_PATH, get(operator_overview))
-        .route(
-            OPERATOR_MODEL_TASK_MATCH_PATH,
-            post(operator_model_task_match),
-        );
-    app.fallback(not_found)
-        .layer(middleware::from_fn(security_headers))
-        .with_state(state)
+    build_router(state, false)
+}
+
+/// Enable both signed device telemetry ingress and advisory model matching only
+/// when the host injects both trusted, tenant-scoped services.
+pub fn router_with_device_telemetry_and_model_task_match(
+    service: Arc<dyn OperatorOverviewService>,
+    telemetry: Arc<dyn DeviceTelemetryIngestService>,
+    model_task_match: Arc<dyn OperatorModelTaskMatchService>,
+) -> Router {
+    let state = AppState {
+        service,
+        telemetry: Some(telemetry),
+        model_task_match: Some(model_task_match),
+        overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
+        telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
+        model_task_match_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS)),
+    };
+    build_router(state, true)
 }
 async fn operator_overview(
     State(state): State<AppState>,
@@ -1346,6 +1359,33 @@ mod tests {
         assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
         assert_eq!(matcher.calls.load(Ordering::SeqCst), 0);
     }
+    #[tokio::test]
+    async fn combined_router_exposes_both_ingest_and_read_only_model_match_ports() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+        let matcher = mock_task_match_service();
+        let app = router_with_device_telemetry_and_model_task_match(
+            Arc::new(MockService::success()),
+            telemetry.clone(),
+            matcher.clone(),
+        );
+        let mut match_request = task_match_request(
+            br#"{"device_id":"device-01","model_ref":"qwen2.5:7b","requirements":{"required_capabilities":["chat"]}}"#,
+        );
+        match_request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let match_response = app.clone().oneshot(match_request).await.unwrap();
+        assert_eq!(match_response.status(), StatusCode::OK);
+        assert_eq!(matcher.calls.load(Ordering::SeqCst), 1);
+
+        let telemetry_response = app
+            .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
+            .await
+            .unwrap();
+        assert_eq!(telemetry_response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 1);
+    }
+
     #[tokio::test]
     async fn overview_admission_holds_its_slot_until_blocking_service_work_finishes() {
         let (entered_tx, entered_rx) = std::sync::mpsc::channel();
