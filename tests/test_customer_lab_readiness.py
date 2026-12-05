@@ -36,7 +36,7 @@ class CustomerLabReadinessTests(unittest.TestCase):
         self.assertEqual(set(missing_lab_evidence(set())), REQUIRED_EVIDENCE)
 
     def test_all_required_customer_lab_evidence_is_required(self):
-        self.assertTrue(lab_ready(set(REQUIRED_EVIDENCE)))
+        self.assertFalse(lab_ready(set(REQUIRED_EVIDENCE)), "a set of labels is not operational evidence")
 
     def test_missing_customer_signoff_blocks_readiness(self):
         evidence = set(REQUIRED_EVIDENCE) - {"customer_lab_signoff"}
@@ -46,7 +46,8 @@ class CustomerLabReadinessTests(unittest.TestCase):
     def test_complete_fresh_manifest_passes_structural_validation(self):
         manifest = self.manifest()
         self.assertEqual(validate_evidence_manifest(manifest, self.NOW), [])
-        self.assertTrue(operational_evidence_ready(manifest, self.NOW))
+        self.assertFalse(operational_evidence_ready(manifest, self.NOW), "no verifier means fail closed")
+        self.assertTrue(operational_evidence_ready(manifest, self.NOW, lambda _record: True))
 
     def test_stale_or_unverified_evidence_blocks_readiness(self):
         manifest = self.manifest()
@@ -55,7 +56,7 @@ class CustomerLabReadinessTests(unittest.TestCase):
         errors = validate_evidence_manifest(manifest, self.NOW)
         self.assertTrue(any("expired or invalid" in error for error in errors))
         self.assertTrue(any("is not verified" in error for error in errors))
-        self.assertFalse(operational_evidence_ready(manifest, self.NOW))
+        self.assertFalse(operational_evidence_ready(manifest, self.NOW, lambda _record: True))
 
     def test_duplicate_controls_and_malformed_digests_are_rejected(self):
         manifest = self.manifest()
