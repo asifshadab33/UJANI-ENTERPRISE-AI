@@ -161,7 +161,15 @@ BEGIN
   RAISE EXCEPTION 'operator audit sequence is missing';
  END IF;
  EXECUTE pg_catalog.format(
-  'GRANT USAGE, SELECT ON SEQUENCE %s TO ujani_runtime',
+  'REVOKE ALL ON SEQUENCE %s FROM PUBLIC',
+  v_sequence
+ );
+ EXECUTE pg_catalog.format(
+  'REVOKE ALL ON SEQUENCE %s FROM ujani_runtime',
+  v_sequence
+ );
+ EXECUTE pg_catalog.format(
+  'GRANT USAGE ON SEQUENCE %s TO ujani_runtime',
   v_sequence
  );
 END
