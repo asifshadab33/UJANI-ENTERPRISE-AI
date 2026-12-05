@@ -18,6 +18,7 @@ DO $roles$
 DECLARE
  v_runtime_can_login boolean;
  v_service_can_login boolean;
+ v_admin_option boolean;
 BEGIN
  SELECT rolcanlogin INTO v_runtime_can_login
  FROM pg_catalog.pg_roles WHERE rolname = 'ujani_runtime';
@@ -32,6 +33,13 @@ BEGIN
  END IF;
  IF NOT pg_catalog.pg_has_role('ujani_service', 'ujani_runtime', 'MEMBER') THEN
   RAISE EXCEPTION 'trusted service cannot assume runtime role';
+ END IF;
+ SELECT admin_option INTO v_admin_option
+ FROM pg_catalog.pg_auth_members
+ WHERE roleid = 'ujani_runtime'::regrole
+   AND member = 'ujani_service'::regrole;
+ IF v_admin_option IS DISTINCT FROM false THEN
+  RAISE EXCEPTION 'ujani_service must not hold ADMIN OPTION for ujani_runtime';
  END IF;
  IF EXISTS (
   SELECT 1 FROM pg_catalog.pg_auth_members
@@ -107,7 +115,17 @@ DO $untrusted$
 DECLARE
  v_execute_denied boolean := false;
  v_read_denied boolean := false;
+ v_role_denied boolean := false;
 BEGIN
+ BEGIN
+  EXECUTE 'SET ROLE ujani_runtime';
+ EXCEPTION WHEN insufficient_privilege THEN
+  v_role_denied := true;
+ END;
+ IF NOT v_role_denied THEN
+  RAISE EXCEPTION 'untrusted principal unexpectedly assumed ujani_runtime';
+ END IF;
+
  PERFORM pg_catalog.set_config('ujani.tenant_id', 'tenant-b', true);
 
  BEGIN
