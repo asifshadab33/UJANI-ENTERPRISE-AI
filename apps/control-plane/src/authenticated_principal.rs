@@ -183,6 +183,7 @@ pub trait OperatorMembershipRepository: Send + Sync {
 pub enum MembershipRepositoryError {
     Unavailable,
     IntegrityFailure,
+    AmbiguousMembership,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,7 +263,10 @@ where
 
     let resolved = membership
         .find_active_membership(&claims.issuer, &claims.subject_id, now_unix_ms)
-        .map_err(|_| IdentitySessionError::MembershipUnavailable)?
+        .map_err(|error| match error {
+            MembershipRepositoryError::AmbiguousMembership => IdentitySessionError::MembershipMismatch,
+            MembershipRepositoryError::Unavailable | MembershipRepositoryError::IntegrityFailure => IdentitySessionError::MembershipUnavailable,
+        })?
         .ok_or(IdentitySessionError::MembershipNotFound)?;
     if resolved.subject_id != claims.subject_id {
         return Err(IdentitySessionError::MembershipMismatch);
