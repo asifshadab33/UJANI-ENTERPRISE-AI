@@ -84,3 +84,20 @@ The host must call `authenticate_device_telemetry_request` with the raw origin-f
 The runtime role receives only EXECUTE on the new function in addition to the narrow table/column privileges established by migration 0015. The function is `SECURITY INVOKER`, requires no replay-row DELETE privilege, does not verify signatures itself, and never dispatches work. The host must not trust caller-supplied tenant/device/key identity or infer the signed reservation watermark from a database read.
 
 This is a database admission milestone only. A deployable Axum/Tokio listener, OIDC/RBAC identity adapter, SQLx repository/transaction wrapper, production protected-key adapters and external monotonic-anchor integration remain unfinished. Do not enable worker dispatch.
+
+
+## Operational evidence gate
+
+`scripts/customer_lab_readiness.py` is a fail-closed acceptance checklist, not a health check and not proof by itself. A customer deployment is not lab-ready until the evidence package contains all required artifacts, including:
+
+- OIDC/JWKS signature, key-rotation, revocation and authoritative tenant-membership ambiguity tests
+- HTTPS, cookie, CSRF, origin and security-header tests
+- Connection-pool tenant-context cleanup and cross-tenant negative tests
+- Protected operator-key custody, rotation and recovery evidence
+- Append-only audit-chain integrity and audit-storage failure evidence
+- Independent external-anchor idempotency, fork rejection and snapshot-rollback recovery evidence
+- Consent withdrawal and lease-revocation tests
+- Backup/restore, monitoring/alerting, incident and operational rollback drills
+- Resource admission, owner opt-out, customer-controlled deployment and customer sign-off
+
+Passing source-level unit tests or PostgreSQL migration tests does not substitute for production provider evidence, a customer-hosted deployment, backup/restore execution or a customer lab sign-off. Until all evidence is supplied and independently reviewed, retain pre-alpha status and keep remote execution and Collective Defence disabled.
