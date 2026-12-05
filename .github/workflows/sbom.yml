@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "sbom/**"]
   pull_request:
-    branches: [main]
+    branches: [main, feat/identity-membership-session-bridge-20261205]
   schedule:
     - cron: "41 3 * * 1"
   workflow_dispatch:
