@@ -18,19 +18,6 @@ use ujani_enterprise_policy::operator_session_revocation::{
     OperatorSessionRevocationStore, RevocableOperatorSessionVerifier,
 };
 
-/// Marker for verifiers that perform durable nonce-revocation checks on every request.
-/// The standard implementation is RevocableOperatorSessionVerifier; hosts may
-/// implement this only for an equivalent fail-closed revocation-aware verifier.
-pub trait RevocationCheckedOperatorSessionVerifier: OperatorSessionVerifier {}
-
-impl<V, R> RevocationCheckedOperatorSessionVerifier
-    for RevocableOperatorSessionVerifier<V, R>
-where
-    V: OperatorSessionVerifier,
-    R: OperatorSessionRevocationStore,
-{
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PendingCheckpointStoreError {
     Unavailable,
@@ -79,19 +66,20 @@ pub trait PendingConsentCheckpointStore: Send + Sync {
 /// operator session. Production must inject a RevocableOperatorSessionVerifier,
 /// not a signature-only verifier. The external receipt is cryptographically
 /// verified before the local store may mark the checkpoint anchored.
-pub async fn anchor_pending_consent_checkpoint<S, A, V, SV>(
+pub async fn anchor_pending_consent_checkpoint<S, A, AV, IV, R>(
     store: &S,
     anchor: &A,
-    receipt_verifier: &V,
-    session_verifier: &SV,
+    receipt_verifier: &AV,
+    session_verifier: &RevocableOperatorSessionVerifier<IV, R>,
     session_token: &str,
     now_unix_ms: u64,
 ) -> Result<VerifiedAnchorReceipt, ConsentAnchorWorkflowError>
 where
     S: PendingConsentCheckpointStore,
     A: ConsentAuditAnchor,
-    V: AnchorReceiptVerifier,
-    SV: RevocationCheckedOperatorSessionVerifier,
+    AV: AnchorReceiptVerifier,
+    IV: OperatorSessionVerifier,
+    R: OperatorSessionRevocationStore,
 {
     if session_token.is_empty() || session_token.len() > 8 * 1024 {
         return Err(ConsentAnchorWorkflowError::Forbidden);
@@ -597,8 +585,6 @@ mod tests {
         }
     }
 
-    impl RevocationCheckedOperatorSessionVerifier for RejectSession {}
-
     #[tokio::test]
     async fn invalid_or_revoked_session_is_rejected_before_external_anchor_append() {
         let store = Store {
@@ -609,11 +595,13 @@ mod tests {
             revoked: false,
         };
         let anchor = Anchor::default();
+        let reject_verifier =
+            RevocableOperatorSessionVerifier::new(RejectSession, MemoryRevocations::default());
         let result = anchor_pending_consent_checkpoint(
             &store,
             &anchor,
             &Verify(true),
-            &RejectSession,
+            &reject_verifier,
             "untrusted-or-revoked-session",
             1_000_001,
         )
