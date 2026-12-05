@@ -645,6 +645,8 @@ def main() -> None:
         "'read_succeeded', 'repository_denied', 'invalid_overview'",
         "ON CONFLICT (event_id) DO NOTHING",
         "p_event_id IS NULL",
+        "p_occurred_at_unix_ms < v_now_unix_ms - 30000",
+        "p_occurred_at_unix_ms > v_now_unix_ms + 30000",
         "REVOKE ALL ON FUNCTION",
         "GRANT EXECUTE ON FUNCTION",
     ):
@@ -662,6 +664,8 @@ def main() -> None:
         "cross-tenant operator audit append unexpectedly succeeded",
         "invalid operator role unexpectedly persisted",
         "unknown operator audit outcome unexpectedly persisted",
+        "stale operator audit timestamp unexpectedly persisted",
+        "future operator audit timestamp unexpectedly persisted",
         "UJANI audit events are append-only",
     ):
         if required not in operator_audit_test:
