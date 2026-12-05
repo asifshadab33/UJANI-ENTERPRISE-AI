@@ -88,7 +88,7 @@ This is a database admission milestone only. A deployable Axum/Tokio listener, O
 
 ## Pending consent checkpoint coordinator
 
-The customer-hosted adapter now contains a coordinator that enforces the ordering between local pending consent evidence and the independently administered monotonic anchor:
+The customer-hosted adapter now contains a coordinator that accepts a verified operator-session token (production must inject the revocable session verifier) and enforces the ordering between local pending consent evidence and the independently administered monotonic anchor:
 
 1. An administrator with a current verified principal loads the tenant's pending checkpoint from the durable local store.
 2. The coordinator validates tenant binding and predecessor sequence/digest.
