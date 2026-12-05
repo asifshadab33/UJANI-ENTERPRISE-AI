@@ -7,7 +7,9 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use crate::authenticated_principal::{OperatorRole, VerifiedPrincipal};
+use ujani_enterprise_policy::operator_control_plane::{
+    OperatorRole as SessionRole, OperatorSessionClaims, OperatorSessionVerifier,
+};
 use crate::consent_anchor::{
     append_and_verify_anchor, AnchorError, AnchorPosition, AnchorReceiptVerifier,
     ConsentAuditAnchor, ConsentAuditCheckpoint, VerifiedAnchorReceipt,
@@ -33,11 +35,11 @@ pub enum ConsentAnchorWorkflowError {
 /// Durable local store contract. Loading must read the authoritative pending
 /// checkpoint under the principal's tenant transaction. Marking must compare
 /// the exact pending sequence/digest/idempotency tuple and persist the verified
-/// receipt in one transaction. It must not grant consent before that commit. At commit time it must re-check the principal's expiry and durable revocation state against the database clock, not reuse the caller's earlier timestamp; an expired/revoked session must fail closed.
+/// receipt in one transaction. It must not grant consent before that commit. At commit time it must re-check this session's nonce revocation and expiry against the database clock, not reuse the caller's earlier timestamp; an expired/revoked session must fail closed.
 pub trait PendingConsentCheckpointStore: Send + Sync {
     fn load_pending<'a>(
         &'a self,
-        principal: &'a VerifiedPrincipal,
+        principal: &'a OperatorSessionClaims,
     ) -> Pin<
         Box<
             dyn Future<Output = Result<Option<ConsentAuditCheckpoint>, PendingCheckpointStoreError>>
@@ -48,7 +50,7 @@ pub trait PendingConsentCheckpointStore: Send + Sync {
 
     fn mark_anchored<'a>(
         &'a self,
-        principal: &'a VerifiedPrincipal,
+        principal: &'a OperatorSessionClaims,
         checkpoint: &'a ConsentAuditCheckpoint,
         receipt: &'a VerifiedAnchorReceipt,
     ) -> Pin<Box<dyn Future<Output = Result<(), PendingCheckpointStoreError>> + Send + 'a>>;
@@ -62,26 +64,33 @@ pub async fn anchor_pending_consent_checkpoint<S, A, V>(
     store: &S,
     anchor: &A,
     verifier: &V,
-    principal: &VerifiedPrincipal,
+    principal: &OperatorSessionClaims,
     now_unix_ms: u64,
 ) -> Result<VerifiedAnchorReceipt, ConsentAnchorWorkflowError>
 where
     S: PendingConsentCheckpointStore,
     A: ConsentAuditAnchor,
     V: AnchorReceiptVerifier,
+    SV: OperatorSessionVerifier,
 {
-    if principal.role() != OperatorRole::Administrator
-        || now_unix_ms >= principal.expires_at_unix_ms()
+    if session_token.is_empty() || session_token.len() > 8 * 1024 {
+        return Err(ConsentAnchorWorkflowError::Forbidden);
+    }
+    let principal = session_verifier
+        .verify_session(session_token, now_unix_ms)
+        .map_err(|_| ConsentAnchorWorkflowError::Forbidden)?;
+    if principal.role != SessionRole::Administrator
+        || now_unix_ms >= principal.expires_at_unix_ms
     {
         return Err(ConsentAnchorWorkflowError::Forbidden);
     }
 
     let checkpoint = store
-        .load_pending(principal)
+        .load_pending(&principal)
         .await
         .map_err(ConsentAnchorWorkflowError::Store)?
         .ok_or(ConsentAnchorWorkflowError::NoPendingCheckpoint)?;
-    if checkpoint.tenant_id != principal.tenant_id() {
+    if checkpoint.tenant_id != principal.tenant_id {
         return Err(ConsentAnchorWorkflowError::InvalidPendingCheckpoint);
     }
 
@@ -100,7 +109,7 @@ where
             .map_err(ConsentAnchorWorkflowError::Anchor)?;
 
     store
-        .mark_anchored(principal, &checkpoint, &verified)
+        .mark_anchored(&principal, &checkpoint, &verified)
         .await
         .map_err(ConsentAnchorWorkflowError::Store)?;
 
@@ -113,6 +122,9 @@ mod tests {
     use crate::consent_anchor::{AnchorReceipt, CHECKPOINT_SCHEMA_VERSION};
     use std::collections::HashMap;
     use std::sync::Mutex;
+    use ujani_enterprise_policy::operator_control_plane::{
+        OperatorSessionKeyRing, OperatorSessionProviderVerifier,
+    };
 
     struct Store {
         checkpoint: Mutex<Option<ConsentAuditCheckpoint>>,
@@ -135,7 +147,7 @@ mod tests {
                     + 'a,
             >,
         > {
-            let result = if principal.tenant_id() == "tenant-a" {
+            let result = if principal.tenant_id == "tenant-a" {
                 self.checkpoint
                     .lock()
                     .map(|value| value.clone())
@@ -157,7 +169,7 @@ mod tests {
                 if self.fail_mark {
                     return Err(PendingCheckpointStoreError::Unavailable);
                 }
-                if principal.tenant_id() != checkpoint.tenant_id
+                if principal.tenant_id != checkpoint.tenant_id
                     || receipt.receipt().tenant_id != checkpoint.tenant_id
                     || receipt.receipt().position.sequence != checkpoint.sequence
                     || receipt.receipt().position.digest != checkpoint.chain_head_digest
@@ -269,46 +281,31 @@ mod tests {
         }
     }
 
-    struct TestIdentityVerifier(OperatorRole);
-    impl crate::authenticated_principal::IdentityAssertionVerifier for TestIdentityVerifier {
-        fn verify(
-            &self,
-            assertion: &[u8],
-            _now_unix_ms: u64,
-        ) -> Result<
-            crate::authenticated_principal::VerifiedIdentityClaims,
-            crate::authenticated_principal::IdentityError,
-        > {
-            if assertion != b"verified-test-assertion" {
-                return Err(crate::authenticated_principal::IdentityError::InvalidAssertion);
-            }
-            Ok(crate::authenticated_principal::VerifiedIdentityClaims {
-                issuer: "https://idp.example.test".into(),
-                audience: "ujani-enterprise".into(),
-                subject_id: "subject-a".into(),
-                tenant_id: "tenant-a".into(),
-                role: self.0,
-                issued_at_unix_ms: 999_900,
-                expires_at_unix_ms: 1_100_000,
-                tenant_membership_verified: true,
-                account_active: true,
-                required_authentication_satisfied: true,
-            })
-        }
-    }
-
-    fn principal(role: OperatorRole) -> VerifiedPrincipal {
-        use crate::authenticated_principal::{authenticate_identity, IdentityPolicy};
-        authenticate_identity(
-            &TestIdentityVerifier(role),
-            &IdentityPolicy {
-                issuer: "https://idp.example.test".into(),
-                audience: "ujani-enterprise".into(),
-            },
-            b"verified-test-assertion",
-            1_000_000,
-        )
-        .unwrap()
+    fn session(
+        role: SessionRole,
+    ) -> (
+        OperatorSessionProviderVerifier<OperatorSessionKeyRing>,
+        String,
+    ) {
+        let signer = OperatorSessionProviderVerifier::new(
+            OperatorSessionKeyRing::new(
+                "session-key-1",
+                vec![("session-key-1".into(), [7; 32])],
+            )
+            .unwrap(),
+        );
+        let claims = OperatorSessionClaims {
+            subject_id: "subject-a".into(),
+            tenant_id: "tenant-a".into(),
+            role,
+            issued_at_unix_ms: 1_000_000,
+            expires_at_unix_ms: 1_100_000,
+            nonce: [9; 16],
+        };
+        let token = signer
+            .mint_after_identity_verification(&claims, 1_000_000)
+            .unwrap();
+        (signer, token)
     }
 
     fn pending() -> ConsentAuditCheckpoint {
@@ -329,11 +326,13 @@ mod tests {
             anchored: Mutex::new(false),
             fail_mark: false,
         };
+        let (session_verifier, session_token) = session(SessionRole::Administrator);
         let result = anchor_pending_consent_checkpoint(
             &store,
             &Anchor::default(),
             &Verify(true),
-            &principal(OperatorRole::Administrator),
+            &session_verifier,
+            &session_token,
             1_000_001,
         )
         .await;
@@ -394,13 +393,14 @@ mod tests {
             anchored: Mutex::new(false),
             fail_mark: true,
         };
-        let admin = principal(OperatorRole::Administrator);
+        let (admin_verifier, admin_token) = session(SessionRole::Administrator);
 
         let first = anchor_pending_consent_checkpoint(
             &first_store,
             &anchor,
             &Verify(true),
-            &admin,
+            &admin_verifier,
+            &admin_token,
             1_000_001,
         )
         .await;
@@ -423,7 +423,8 @@ mod tests {
             &retry_store,
             &anchor,
             &Verify(true),
-            &admin,
+            &admin_verifier,
+            &admin_token,
             1_000_002,
         )
         .await
@@ -445,7 +446,8 @@ mod tests {
                 &store,
                 &Anchor::default(),
                 &Verify(true),
-                &principal(OperatorRole::Viewer),
+                &session(SessionRole::Viewer).0,
+                &session(SessionRole::Viewer).1,
                 1_000_001
             )
             .await,
@@ -457,8 +459,9 @@ mod tests {
                 &store,
                 &Anchor::default(),
                 &Verify(true),
-                &admin,
-                admin.expires_at_unix_ms()
+                &admin_verifier,
+                &admin_token,
+                1_100_000
             )
             .await,
             Err(ConsentAnchorWorkflowError::Forbidden)
