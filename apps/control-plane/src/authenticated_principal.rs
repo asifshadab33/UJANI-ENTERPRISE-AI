@@ -611,7 +611,7 @@ mod tests {
                 &FakeVerifier { claims: Ok(c) },
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentityError::IssuerOrAudienceMismatch)
         );
@@ -622,7 +622,7 @@ mod tests {
                 &FakeVerifier { claims: Ok(c) },
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentityError::MembershipNotVerified)
         );
@@ -633,7 +633,7 @@ mod tests {
                 &FakeVerifier { claims: Ok(c) },
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentityError::AccountInactive)
         );
@@ -644,7 +644,7 @@ mod tests {
                 &FakeVerifier { claims: Ok(c) },
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentityError::AuthenticationPolicyNotSatisfied)
         );
@@ -663,7 +663,7 @@ mod tests {
                 &FakeVerifier { claims: Ok(c) },
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentityError::ExpiredOrExcessiveLifetime)
         );
@@ -674,7 +674,7 @@ mod tests {
                 &FakeVerifier { claims: Ok(c) },
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentityError::ExpiredOrExcessiveLifetime)
         );
@@ -804,7 +804,7 @@ mod tests {
         })));
         let signer = OperatorSessionProviderVerifier::new(
             OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])])
-                .unwrap()
+                .unwrap(),
         );
         let token = issue_operator_session(
             &idp,
@@ -843,7 +843,7 @@ mod tests {
         };
         let signer = OperatorSessionProviderVerifier::new(
             OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])])
-                .unwrap()
+                .unwrap(),
         );
         assert_eq!(
             issue_operator_session(
@@ -853,7 +853,7 @@ mod tests {
                 &signer,
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentitySessionError::MembershipUnavailable)
         );
@@ -865,7 +865,7 @@ mod tests {
                 &signer,
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentitySessionError::MembershipNotFound)
         );
@@ -881,7 +881,7 @@ mod tests {
                 &signer,
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentitySessionError::InvalidNonce)
         );
