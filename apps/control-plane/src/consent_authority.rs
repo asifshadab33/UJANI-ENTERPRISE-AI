@@ -33,7 +33,7 @@ pub enum ConsentAnchorWorkflowError {
 /// Durable local store contract. Loading must read the authoritative pending
 /// checkpoint under the principal's tenant transaction. Marking must compare
 /// the exact pending sequence/digest/idempotency tuple and persist the verified
-/// receipt in one transaction. It must not grant consent before that commit.
+/// receipt in one transaction. It must not grant consent before that commit. At commit time it must re-check the principal's expiry and durable revocation state against the database clock, not reuse the caller's earlier timestamp; an expired/revoked session must fail closed.
 pub trait PendingConsentCheckpointStore: Send + Sync {
     fn load_pending<'a>(
         &'a self,
