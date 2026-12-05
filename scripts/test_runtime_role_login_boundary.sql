@@ -1,8 +1,8 @@
--- Run after migrations 0001-0020 on a disposable PostgreSQL 16 database.
--- Proves the runtime role cannot be used as a direct login and an untrusted
--- database principal cannot invoke tenant routines even after setting the
--- caller-writable custom GUC. The authenticated service remains responsible
--- for deriving tenant context from verified identity.
+-- Run after migrations 0001-0020 and again after migration 0022 on disposable
+-- PostgreSQL 16/17 databases. The second run follows a seeded legacy ADMIN OPTION
+-- and proves the forward migration removes delegation without breaking SET ROLE.
+-- Also verifies that an untrusted principal cannot invoke tenant routines after
+-- setting the caller-writable custom GUC. Tenant identity remains service-derived.
 
 DO $setup$
 BEGIN
