@@ -167,11 +167,9 @@ pub fn authenticate_identity<V: IdentityAssertionVerifier>(
         subject_id: claims.subject_id,
         tenant_id: claims.tenant_id,
         role: claims.role,
-        expires_at_unix_ms: claims
-            .expires_at_unix_ms
-            .min(now_unix_ms.saturating_add(
-                ujani_enterprise_policy::operator_control_plane::OPERATOR_SESSION_MAX_TTL_MS,
-            )),
+        expires_at_unix_ms: claims.expires_at_unix_ms.min(now_unix_ms.saturating_add(
+            ujani_enterprise_policy::operator_control_plane::OPERATOR_SESSION_MAX_TTL_MS,
+        )),
     })
 }
 
@@ -234,7 +232,6 @@ impl SessionNonceSource for OsSessionNonceSource {
         Ok(nonce)
     }
 }
-
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IdentitySessionError {
@@ -470,11 +467,8 @@ mod tests {
         let mut key = [0u8; 32];
         getrandom::fill(&mut key).expect("OS CSPRNG should be available in tests");
         OperatorSessionProviderVerifier::new(
-            OperatorSessionKeyRing::new(
-                "test-session-key",
-                vec![("test-session-key".into(), key)],
-            )
-            .expect("random test key should be valid"),
+            OperatorSessionKeyRing::new("test-session-key", vec![("test-session-key".into(), key)])
+                .expect("random test key should be valid"),
         )
     }
 
