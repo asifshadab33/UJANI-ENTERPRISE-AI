@@ -61,3 +61,10 @@ Verify the externally anchored sequence and digest at service startup, after res
 ## Explicit non-claims
 
 This ADR adds no anchor provider, key, network service, database migration or runtime gate. It does not close #356. It does not solve #353. The current PostgreSQL hash chain remains tamper-evident only within its stated trust assumptions, not rollback-proof. Collective Defence consent, telemetry collection/transmission and lease/dispatch paths must remain disabled until the authenticated service boundary and external anchor are implemented and verified end to end.
+
+
+## Implementation status — 5 December 2026
+
+A customer-hosted coordinator now exists in `apps/control-plane/src/consent_authority.rs`. It accepts only a current administrator principal, loads a tenant-bound pending checkpoint, validates the predecessor, calls the external compare-and-append port, verifies the exact receipt cryptographically, and only then asks the durable local store to commit the anchored state. Invalid receipts, external outages, sequence conflicts, local commit failures and expired/non-admin principals fail closed. The coordinator is covered by fake-provider tests for success, invalid receipt, local commit failure and authorization.
+
+This is orchestration logic and contract-level evidence only. It is **not** a production external anchor provider, PostgreSQL checkpoint repository, provider-key rotation implementation, or backup/restore anti-rollback drill. Do not mark issue #356 complete or enable consent-dependent lease/Collective Defence authority until those adapters and independent operational evidence are delivered.
