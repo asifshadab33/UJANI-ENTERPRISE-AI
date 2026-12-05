@@ -70,26 +70,62 @@ mod tests {
     }
 
     impl IntegrityKeyProvider for TestKeys {
-        fn provision_key(&self, _purpose: IntegrityKeyPurpose, _key_id: &str) -> Result<(), IntegrityKeyProviderError> { Ok(()) }
-        fn activate_key(&self, _purpose: IntegrityKeyPurpose, key_id: &str) -> Result<(), IntegrityKeyProviderError> {
+        fn provision_key(
+            &self,
+            _purpose: IntegrityKeyPurpose,
+            _key_id: &str,
+        ) -> Result<(), IntegrityKeyProviderError> {
+            Ok(())
+        }
+        fn activate_key(
+            &self,
+            _purpose: IntegrityKeyPurpose,
+            key_id: &str,
+        ) -> Result<(), IntegrityKeyProviderError> {
             *self.active.lock().unwrap() = key_id.to_owned();
             Ok(())
         }
-        fn sign_active(&self, purpose: IntegrityKeyPurpose, payload: &[u8]) -> Result<(String, [u8; 32]), IntegrityKeyProviderError> {
+        fn sign_active(
+            &self,
+            purpose: IntegrityKeyPurpose,
+            payload: &[u8],
+        ) -> Result<(String, [u8; 32]), IntegrityKeyProviderError> {
             assert_eq!(purpose, IntegrityKeyPurpose::OperatorSession);
             let id = self.active.lock().unwrap().clone();
             let mut tag = [0u8; 32];
-            for (i, byte) in payload.iter().enumerate() { tag[i % 32] ^= *byte; }
+            for (i, byte) in payload.iter().enumerate() {
+                tag[i % 32] ^= *byte;
+            }
             Ok((id, tag))
         }
-        fn verify(&self, purpose: IntegrityKeyPurpose, key_id: &str, payload: &[u8], tag: &[u8; 32]) -> Result<(), IntegrityKeyProviderError> {
+        fn verify(
+            &self,
+            purpose: IntegrityKeyPurpose,
+            key_id: &str,
+            payload: &[u8],
+            tag: &[u8; 32],
+        ) -> Result<(), IntegrityKeyProviderError> {
             assert_eq!(purpose, IntegrityKeyPurpose::OperatorSession);
-            if *self.active.lock().unwrap() != key_id { return Err(IntegrityKeyProviderError::UnknownKey); }
+            if *self.active.lock().unwrap() != key_id {
+                return Err(IntegrityKeyProviderError::UnknownKey);
+            }
             let mut expected = [0u8; 32];
-            for (i, byte) in payload.iter().enumerate() { expected[i % 32] ^= *byte; }
-            if &expected == tag { Ok(()) } else { Err(IntegrityKeyProviderError::VerificationFailed) }
+            for (i, byte) in payload.iter().enumerate() {
+                expected[i % 32] ^= *byte;
+            }
+            if &expected == tag {
+                Ok(())
+            } else {
+                Err(IntegrityKeyProviderError::VerificationFailed)
+            }
         }
-        fn retire_key(&self, _purpose: IntegrityKeyPurpose, _key_id: &str) -> Result<(), IntegrityKeyProviderError> { Ok(()) }
+        fn retire_key(
+            &self,
+            _purpose: IntegrityKeyPurpose,
+            _key_id: &str,
+        ) -> Result<(), IntegrityKeyProviderError> {
+            Ok(())
+        }
     }
 
     #[test]
@@ -99,9 +135,20 @@ mod tests {
         }));
         let (key_id, signature) = provider.sign_active(b"session-payload").unwrap();
         assert_eq!(key_id, "operator-key-v1");
-        provider.verify(&key_id, b"session-payload", &signature).unwrap();
-        assert_eq!(provider.verify(&key_id, b"changed", &signature), Err(OperatorAuthError::InvalidSignature));
-        assert_eq!(provider.verify(&key_id, b"session-payload", &[1, 2]), Err(OperatorAuthError::InvalidSignature));
-        assert_eq!(provider.verify("retired-key", b"session-payload", &signature), Err(OperatorAuthError::UnknownKeyId));
+        provider
+            .verify(&key_id, b"session-payload", &signature)
+            .unwrap();
+        assert_eq!(
+            provider.verify(&key_id, b"changed", &signature),
+            Err(OperatorAuthError::InvalidSignature)
+        );
+        assert_eq!(
+            provider.verify(&key_id, b"session-payload", &[1, 2]),
+            Err(OperatorAuthError::InvalidSignature)
+        );
+        assert_eq!(
+            provider.verify("retired-key", b"session-payload", &signature),
+            Err(OperatorAuthError::UnknownKeyId)
+        );
     }
 }
