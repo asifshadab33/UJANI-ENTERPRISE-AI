@@ -397,5 +397,5 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < scripts/test_runtime_role_no_admin_option.sql
+          "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < scripts/test_runtime_role_login_boundary.sql
 
