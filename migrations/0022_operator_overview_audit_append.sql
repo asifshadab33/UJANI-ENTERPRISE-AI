@@ -14,7 +14,7 @@ CREATE OR REPLACE FUNCTION ujani_control.append_operator_overview_audit_event(
 )
 RETURNS TABLE (
  sequence_id bigint,
- event_id uuid,
+ appended_event_id uuid,
  event_digest bytea
 )
 LANGUAGE plpgsql
