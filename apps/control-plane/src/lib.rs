@@ -1258,8 +1258,10 @@ mod tests {
         let state = AppState {
             service: service.clone(),
             telemetry: None,
+            model_task_match: None,
             telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
             overview_slots: Arc::new(Semaphore::new(0)),
+            model_task_match_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS)),
         };
         let mut request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
         let _ = request
