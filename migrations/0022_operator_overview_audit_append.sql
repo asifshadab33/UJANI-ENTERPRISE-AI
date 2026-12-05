@@ -144,5 +144,12 @@ $function$;
 REVOKE ALL ON FUNCTION ujani_control.append_operator_overview_audit_event(uuid,text,text,text,text,bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ujani_control.append_operator_overview_audit_event(uuid,text,text,text,text,bigint) TO ujani_runtime;
 
+-- The SECURITY INVOKER function needs only tenant-scoped reads for exact
+-- idempotent retry and inserts for append. Do not inherit the broad grants
+-- used by earlier disposable integration-test setup.
+REVOKE ALL ON TABLE ujani_control.audit_events FROM PUBLIC;
+REVOKE ALL ON TABLE ujani_control.audit_events FROM ujani_runtime;
+GRANT SELECT, INSERT ON TABLE ujani_control.audit_events TO ujani_runtime;
+
 COMMENT ON FUNCTION ujani_control.append_operator_overview_audit_event(uuid,text,text,text,text,bigint) IS
  'Idempotently appends one bounded operator overview audit event under caller tenant RLS and the database-computed append-only tenant hash chain.';
