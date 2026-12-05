@@ -21,6 +21,7 @@ pub enum PendingCheckpointStoreError {
     IntegrityFailure,
     TenantMismatch,
     CommitNotConfirmed,
+    SessionExpiredOrRevoked,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,6 +136,8 @@ mod tests {
         checkpoint: Mutex<Option<ConsentAuditCheckpoint>>,
         anchored: Mutex<bool>,
         fail_mark: bool,
+        database_now_unix_ms: u64,
+        revoked: bool,
     }
 
     impl PendingConsentCheckpointStore for Store {
@@ -171,6 +174,9 @@ mod tests {
         ) -> Pin<Box<dyn Future<Output = Result<(), PendingCheckpointStoreError>> + Send + 'a>>
         {
             let result = (|| {
+                if self.revoked || session.expires_at_unix_ms <= self.database_now_unix_ms {
+                    return Err(PendingCheckpointStoreError::SessionExpiredOrRevoked);
+                }
                 if self.fail_mark {
                     return Err(PendingCheckpointStoreError::Unavailable);
                 }
@@ -333,6 +339,8 @@ mod tests {
             checkpoint: Mutex::new(Some(pending())),
             anchored: Mutex::new(false),
             fail_mark: false,
+            database_now_unix_ms: 1_000_001,
+            revoked: false,
         };
         let (session_verifier, token) = session(OperatorRole::Administrator);
         let result = anchor_pending_consent_checkpoint(
@@ -377,6 +385,8 @@ mod tests {
             checkpoint: Mutex::new(Some(pending())),
             anchored: Mutex::new(false),
             fail_mark: true,
+            database_now_unix_ms: 1_000_001,
+            revoked: false,
         };
         let (session_verifier, token) = session(OperatorRole::Administrator);
         let result = anchor_pending_consent_checkpoint(
@@ -443,6 +453,58 @@ mod tests {
         assert_eq!(retried.receipt().position.sequence, 1);
         assert_eq!(retried.receipt().position.digest, [8; 32]);
         assert!(*retry_store.anchored.lock().unwrap());
+    }
+
+    #[tokio::test]
+    async fn commit_time_expiry_or_revocation_keeps_local_authority_pending() {
+        let (session_verifier, token) = session(OperatorRole::Administrator);
+        let expired_store = Store {
+            checkpoint: Mutex::new(Some(pending())),
+            anchored: Mutex::new(false),
+            fail_mark: false,
+            database_now_unix_ms: 1_100_000,
+            revoked: false,
+        };
+        let expired_result = anchor_pending_consent_checkpoint(
+            &expired_store,
+            &Anchor::default(),
+            &Verify(true),
+            &session_verifier,
+            &token,
+            1_000_001,
+        )
+        .await;
+        assert_eq!(
+            expired_result,
+            Err(ConsentAnchorWorkflowError::Store(
+                PendingCheckpointStoreError::SessionExpiredOrRevoked
+            ))
+        );
+        assert!(!*expired_store.anchored.lock().unwrap());
+
+        let revoked_store = Store {
+            checkpoint: Mutex::new(Some(pending())),
+            anchored: Mutex::new(false),
+            fail_mark: false,
+            database_now_unix_ms: 1_000_001,
+            revoked: true,
+        };
+        let revoked_result = anchor_pending_consent_checkpoint(
+            &revoked_store,
+            &Anchor::default(),
+            &Verify(true),
+            &session_verifier,
+            &token,
+            1_000_001,
+        )
+        .await;
+        assert_eq!(
+            revoked_result,
+            Err(ConsentAnchorWorkflowError::Store(
+                PendingCheckpointStoreError::SessionExpiredOrRevoked
+            ))
+        );
+        assert!(!*revoked_store.anchored.lock().unwrap());
     }
 
     struct RejectSession;
