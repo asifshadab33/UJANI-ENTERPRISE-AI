@@ -4,10 +4,8 @@
 //! Production implementations must use a separately administered monotonic
 //! compare-and-append service and a tenant-scoped PostgreSQL transaction store.
 
-use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Mutex;
 
 use crate::consent_anchor::{
     append_and_verify_anchor, AnchorError, AnchorPosition, AnchorReceiptVerifier,
@@ -128,6 +126,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
     use crate::consent_anchor::{AnchorReceipt, CHECKPOINT_SCHEMA_VERSION};
     use ujani_enterprise_policy::operator_control_plane::{
         OperatorSessionKeyRing, OperatorSessionProviderVerifier,
