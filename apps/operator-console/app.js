@@ -200,7 +200,7 @@ function renderTaskMatchChoices(inventories) {
       select.append(option);
     }
   }
-  button.disabled = taskMatchChoices.length === 0 || taskMatchInFlight;
+  button.disabled = taskMatchChoices.length === 0 || select.value === "" || taskMatchInFlight;
   status.textContent = taskMatchChoices.length
     ? "Choices come only from the current authenticated installed-model inventory. The server still rechecks trust, consent, freshness and compatibility."
     : "No fresh installed-model records are available. Refresh an authenticated overview; catalogue-only or demo models cannot be checked.";
@@ -240,7 +240,8 @@ function validModelTaskMatchResponse(data, choice, now = trustedDisplayNow()) {
 }
 async function readBoundedTaskMatchJson(response) {
   const contentType = response.headers.get("content-type") || "";
-  if (!/^application\\/(?:[a-z0-9.+-]*\\+)?json(?:\\s*;|$)/i.test(contentType)) {
+  const mediaType = contentType.toLowerCase().split(";")[0].trim();
+  if (mediaType !== "application/json" && !mediaType.endsWith("+json")) {
     throw new Error("The task-match service did not return JSON.");
   }
   const declaredLength = Number(response.headers.get("content-length"));
@@ -1150,6 +1151,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("focus", refreshAfterResume);
 byId("task-match-run").addEventListener("click", runModelTaskMatch);
 byId("task-match-target").addEventListener("change", () => {
+  byId("task-match-run").disabled = byId("task-match-target").value === "" || taskMatchInFlight;
   byId("task-match-result").replaceChildren();
   byId("task-match-result").hidden = true;
 });
