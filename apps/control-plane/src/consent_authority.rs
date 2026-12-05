@@ -452,8 +452,13 @@ mod tests {
             &self,
             _token: &str,
             _now_unix_ms: u64,
-        ) -> Result<OperatorSessionClaims, ujani_enterprise_policy::operator_control_plane::OperatorAuthError> {
-            Err(ujani_enterprise_policy::operator_control_plane::OperatorAuthError::InvalidSignature)
+        ) -> Result<
+            OperatorSessionClaims,
+            ujani_enterprise_policy::operator_control_plane::OperatorAuthError,
+        > {
+            Err(
+                ujani_enterprise_policy::operator_control_plane::OperatorAuthError::InvalidSignature,
+            )
         }
     }
 
