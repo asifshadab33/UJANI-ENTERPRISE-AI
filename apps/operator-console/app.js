@@ -1,6 +1,9 @@
 import { readBoundedJson as readBoundedCatalogueJson } from "./boundedJson.js";
 
 const API_PATH = "/api/v1/operator/overview";
+const MODEL_TASK_MATCH_API_PATH = "/api/v1/operator/model-task-match";
+const MAX_MODEL_TASK_MATCH_RESPONSE_BYTES = 8 * 1024;
+const MODEL_TASK_CAPABILITIES = ["chat", "reasoning", "coding", "vision", "embeddings", "tool_use", "streaming", "audio_input", "audio_output"];
 const MAX_MODEL_CATALOGUE_BYTES = 256 * 1024;
 const DEVICE_PAGE_SIZE = 50;
 const byId = (id) => document.getElementById(id);
@@ -16,6 +19,10 @@ let serverTimeAnchorUnixMs = null;
 let serverTimeAnchorMonotonicMs = null;
 let demoMode = false;
 let refreshInFlight = false;
+let taskMatchChoices = [];
+let taskMatchInFlight = false;
+let taskMatchGeneration = 0;
+let taskMatchRequestController = null;
 
 function updateClockWarning(controlPlaneNowUnixMs) {
   const offsetMs = controlPlaneNowUnixMs - Date.now();
@@ -165,6 +172,185 @@ function renderDevices(records) {
   populateDeviceStateFilter("device-availability-filter", deviceRecords, "availability", "All availability states");
   renderDevicePage();
 }
+function renderTaskMatchChoices(inventories) {
+  taskMatchGeneration += 1;
+  if (taskMatchRequestController) taskMatchRequestController.abort();
+  taskMatchRequestController = null;
+  taskMatchInFlight = false;
+  const select = byId("task-match-target");
+  const button = byId("task-match-run");
+  const status = byId("task-match-status");
+  taskMatchChoices = [];
+  select.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Select an installed device and model";
+  select.append(placeholder);
+  for (const entry of Array.isArray(inventories) ? inventories : []) {
+    const inventory = entry && entry.inventory;
+    if (!entry || !boundedString(entry.device_id, 128) || !inventory
+        || !snapshotIsFresh(inventory.generated_at_unix_ms)
+        || !Array.isArray(inventory.models)) continue;
+    for (const model of inventory.models) {
+      if (!model || model.availability !== "installed" || !boundedString(model.model_ref, 160)
+          || !boundedString(model.display_name, 160)) continue;
+      const index = taskMatchChoices.length;
+      taskMatchChoices.push({
+        deviceId: entry.device_id,
+        modelRef: model.model_ref,
+        inventoryGeneratedAt: inventory.generated_at_unix_ms
+      });
+      const option = document.createElement("option");
+      option.value = String(index);
+      option.textContent = entry.device_id + " · " + model.display_name + " · " + model.model_ref;
+      select.append(option);
+    }
+  }
+  button.disabled = taskMatchChoices.length === 0 || select.value === "" || taskMatchInFlight;
+  status.textContent = taskMatchChoices.length
+    ? "Choices come only from the current authenticated installed-model inventory. The server still rechecks trust, consent, freshness and compatibility."
+    : "No fresh installed-model records are available. Refresh an authenticated overview; catalogue-only or demo models cannot be checked.";
+  byId("task-match-result").replaceChildren();
+  byId("task-match-result").hidden = true;
+}
+function validModelTaskMatchResponse(data, choice, now = trustedDisplayNow()) {
+  if (!data || typeof data !== "object" || Array.isArray(data)
+      || Object.keys(data).sort().join(",") !== "device_id,inventory_generated_at_unix_ms,matched_at_unix_ms,result,schema_version"
+      || data.schema_version !== 1 || data.device_id !== choice.deviceId
+      || data.inventory_generated_at_unix_ms !== choice.inventoryGeneratedAt
+      || !Number.isSafeInteger(data.inventory_generated_at_unix_ms)
+      || !Number.isSafeInteger(data.matched_at_unix_ms) || data.matched_at_unix_ms <= 0
+      || !Number.isFinite(now) || data.matched_at_unix_ms > now + MAX_OVERVIEW_CLOCK_SKEW_MS
+      || !snapshotIsFresh(data.inventory_generated_at_unix_ms, now)
+      || data.matched_at_unix_ms < data.inventory_generated_at_unix_ms) return false;
+  const result = data.result;
+  if (!result || typeof result !== "object" || Array.isArray(result)
+      || Object.keys(result).sort().join(",") !== "evidence_confidence,model_ref,reasons,status"
+      || result.model_ref !== choice.modelRef
+      || !["compatible", "incompatible", "unknown"].includes(result.status)
+      || !["verified", "reported", "estimated", "unknown"].includes(result.evidence_confidence)
+      || !Array.isArray(result.reasons) || result.reasons.length > 16
+      || !result.reasons.every((reason) => typeof reason === "string"
+        && ["model_not_installed", "runtime_unavailable", "runtime_availability_unknown",
+          "runtime_evidence_not_fresh", "evidence_confidence_not_verified", "model_evidence_not_fresh",
+          "runtime_network_scope_unknown", "capability_not_declared", "capability_evidence_unknown",
+          "context_length_unknown", "context_length_too_short", "hardware_memory_unknown",
+          "memory_estimate_unknown", "memory_estimate_exceeds_available",
+          "memory_estimate_within_available", "hardware_memory_below_requirement"].includes(reason))
+      || new Set(result.reasons).size !== result.reasons.length) return false;
+  if (result.status === "compatible") {
+    return result.evidence_confidence === "verified" && result.reasons.length === 0;
+  }
+  if (result.status === "incompatible") return result.reasons.length > 0;
+  return true;
+}
+async function readBoundedTaskMatchJson(response) {
+  const contentType = response.headers.get("content-type") || "";
+  const mediaType = contentType.toLowerCase().split(";")[0].trim();
+  if (mediaType !== "application/json" && !mediaType.endsWith("+json")) {
+    throw new Error("The task-match service did not return JSON.");
+  }
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_MODEL_TASK_MATCH_RESPONSE_BYTES) {
+    throw new Error("The task-match response exceeded the 8 KiB limit.");
+  }
+  if (!response.body || typeof response.body.getReader !== "function") {
+    throw new Error("This browser cannot safely read the bounded task-match response.");
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_MODEL_TASK_MATCH_RESPONSE_BYTES) {
+        await reader.cancel();
+        throw new Error("The task-match response exceeded the 8 KiB limit.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+}
+async function runModelTaskMatch() {
+  if (taskMatchInFlight) return;
+  const selectedTarget = byId("task-match-target").value;
+  const index = selectedTarget === "" ? -1 : Number(selectedTarget);
+  const choice = Number.isSafeInteger(index) && index >= 0 ? taskMatchChoices[index] : null;
+  const capability = byId("task-match-capability").value;
+  if (!choice || !MODEL_TASK_CAPABILITIES.includes(capability)) {
+    byId("task-match-status").textContent = "Select a current installed model and a supported task capability.";
+    return;
+  }
+  const requirements = { required_capabilities: [capability] };
+  for (const [id, field] of [["task-match-context", "minimum_context_length_tokens"], ["task-match-memory", "minimum_memory_mb"]]) {
+    const raw = byId(id).value.trim();
+    if (!raw) continue;
+    const value = Number(raw);
+    if (!Number.isSafeInteger(value) || value < 1) {
+      byId("task-match-status").textContent = "Optional minimums must be positive whole numbers within the supported range.";
+      return;
+    }
+    requirements[field] = value;
+  }
+  const button = byId("task-match-run");
+  const status = byId("task-match-status");
+  const resultRoot = byId("task-match-result");
+  taskMatchInFlight = true;
+  const generation = taskMatchGeneration;
+  button.disabled = true;
+  resultRoot.replaceChildren();
+  resultRoot.hidden = true;
+  status.textContent = "Checking the selected inventory against server-side policy…";
+  const controller = new AbortController();
+  taskMatchRequestController = controller;
+  const timeout = window.setTimeout(() => controller.abort(), 5_000);
+  try {
+    const response = await fetch(MODEL_TASK_MATCH_API_PATH, {
+      method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
+      signal: controller.signal,
+      headers: { "Accept": "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ device_id: choice.deviceId, model_ref: choice.modelRef, requirements })
+    });
+    if (response.status === 401 || response.status === 403) throw new Error("An authorised, current operator session and device policy approval are required.");
+    if (response.status === 404) throw new Error("The model-task-match route is not enabled by this customer-hosted control plane.");
+    if (response.status === 413) throw new Error("The task-match request exceeded the service limit.");
+    if (response.status === 429 || response.status === 503) throw new Error("The task-match service is busy or unavailable. No action was taken; retry later.");
+    if (!response.ok) throw new Error("The task-match service returned HTTP " + response.status + ".");
+    const data = await readBoundedTaskMatchJson(response);
+    if (generation !== taskMatchGeneration) return;
+    if (!validModelTaskMatchResponse(data, choice)) throw new Error("The task-match response failed schema, identity, freshness or evidence validation.");
+    const heading = document.createElement("strong");
+    heading.textContent = data.result.status.toUpperCase() + " · " + data.result.evidence_confidence + " evidence";
+    const detail = document.createElement("p");
+    detail.textContent = data.result.reasons.length
+      ? "Reasons: " + data.result.reasons.map((reason) => reason.replaceAll("_", " ")).join("; ")
+      : "The server reports verified evidence for the requested capability. This is not a performance guarantee or execution approval.";
+    const meta = document.createElement("small");
+    meta.textContent = "Inventory observed " + formatAge(data.inventory_generated_at_unix_ms)
+      + " · evaluated " + formatAge(data.matched_at_unix_ms);
+    resultRoot.append(heading, detail, meta);
+    resultRoot.hidden = false;
+    status.textContent = "Read-only policy result received. No model was selected, started, installed or dispatched.";
+  } catch (error) {
+    if (generation !== taskMatchGeneration) return;
+    status.textContent = error instanceof Error && error.name === "AbortError"
+      ? "The task-match request exceeded the 5-second time limit. No action was taken."
+      : error instanceof Error ? error.message : "Task matching is unavailable. No action was taken.";
+  } finally {
+    window.clearTimeout(timeout);
+    taskMatchInFlight = false;
+    button.disabled = taskMatchChoices.length === 0;
+  }
+}
+
 function renderDemoModelInventory() {
   const body = byId("model-inventory");
   body.replaceChildren();
@@ -269,6 +455,7 @@ function showDemoData() {
       }
     ]
   });
+  renderTaskMatchChoices([]);
   renderDemoModelInventory();
   renderList("workloads", [
     { title: "DEMO · Internal document summary", state: "queued", class: "internal", reason: "Waiting for a suitable approved worker" }
@@ -863,6 +1050,7 @@ function renderOverview(data) {
   renderDevices(data.devices);
   renderSecurityProviderInventory(data.security_provider_inventory || null);
   renderModelInventory(data.model_inventory || [], data);
+  renderTaskMatchChoices(data.model_inventory || []);
   renderList("workloads", data.workloads, "No active workloads.", ["state", "class", "reason"]);
   renderList("approvals", data.approvals, "No pending approvals.", ["requester", "scope", "expires_at"]);
   byId("updated").textContent = "Snapshot: " + new Date(data.generated_at_unix_ms).toLocaleString();
@@ -881,6 +1069,7 @@ function clearOverview() {
   }
   byId("updated").textContent = "No current live snapshot";
   renderDevices([]);
+  renderTaskMatchChoices([]);
   renderSecurityProviderInventory(null);
   byId("model-count").textContent = "No current inventory";
   const modelBody = byId("model-inventory");
@@ -971,6 +1160,16 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refreshAfterResume();
 });
 window.addEventListener("focus", refreshAfterResume);
+byId("task-match-run").addEventListener("click", runModelTaskMatch);
+byId("task-match-target").addEventListener("change", () => {
+  taskMatchGeneration += 1;
+  if (taskMatchRequestController) taskMatchRequestController.abort();
+  taskMatchRequestController = null;
+  taskMatchInFlight = false;
+  byId("task-match-run").disabled = byId("task-match-target").value === "" || taskMatchInFlight;
+  byId("task-match-result").replaceChildren();
+  byId("task-match-result").hidden = true;
+});
 demoButton.addEventListener("click", showDemoData);
 refreshButton.addEventListener("click", refreshOverview);
 setConnection("Control plane not connected", "unknown");
