@@ -220,7 +220,10 @@ pub fn router_with_device_telemetry(
 fn build_router(state: AppState, enable_telemetry: bool) -> Router {
     let mut app = Router::new().route(OPERATOR_OVERVIEW_PATH, get(operator_overview));
     if state.model_task_match.is_some() {
-        app = app.route(OPERATOR_MODEL_TASK_MATCH_PATH, post(operator_model_task_match));
+        app = app.route(
+            OPERATOR_MODEL_TASK_MATCH_PATH,
+            post(operator_model_task_match),
+        );
     }
     if enable_telemetry {
         app = app.route(DEVICE_TELEMETRY_ROUTE_PATTERN, post(device_telemetry));
@@ -1352,10 +1355,11 @@ mod tests {
             CONTENT_LENGTH,
             HeaderValue::from_str(&(MAX_MODEL_TASK_MATCH_BODY_BYTES + 1).to_string()).unwrap(),
         );
-        let response = router_with_model_task_match(Arc::new(MockService::success()), matcher.clone())
-            .oneshot(request)
-            .await
-            .unwrap();
+        let response =
+            router_with_model_task_match(Arc::new(MockService::success()), matcher.clone())
+                .oneshot(request)
+                .await
+                .unwrap();
         assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
         assert_eq!(matcher.calls.load(Ordering::SeqCst), 0);
     }
