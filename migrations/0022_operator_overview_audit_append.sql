@@ -150,6 +150,22 @@ GRANT EXECUTE ON FUNCTION ujani_control.append_operator_overview_audit_event(uui
 REVOKE ALL ON TABLE ujani_control.audit_events FROM PUBLIC;
 REVOKE ALL ON TABLE ujani_control.audit_events FROM ujani_runtime;
 GRANT SELECT, INSERT ON TABLE ujani_control.audit_events TO ujani_runtime;
+DO $grant_audit_sequence$
+DECLARE
+ v_sequence regclass := pg_catalog.pg_get_serial_sequence(
+  'ujani_control.audit_events',
+  'sequence_id'
+ )::regclass;
+BEGIN
+ IF v_sequence IS NULL THEN
+  RAISE EXCEPTION 'operator audit sequence is missing';
+ END IF;
+ EXECUTE pg_catalog.format(
+  'GRANT USAGE, SELECT ON SEQUENCE %s TO ujani_runtime',
+  v_sequence
+ );
+END
+$grant_audit_sequence$;
 
 COMMENT ON FUNCTION ujani_control.append_operator_overview_audit_event(uuid,text,text,text,text,bigint) IS
  'Idempotently appends one bounded operator overview audit event under caller tenant RLS and the database-computed append-only tenant hash chain.';
