@@ -1,0 +1,113 @@
+-- Execute after migrations 0001, 0004 and 0022 against disposable PostgreSQL.
+-- This exercises the function as ujani_runtime, not as the migration owner.
+BEGIN;
+
+INSERT INTO ujani_control.tenants (tenant_id, display_name)
+VALUES ('operator-audit-test-a', 'Operator Audit Test A')
+ON CONFLICT (tenant_id) DO NOTHING;
+
+SELECT pg_catalog.set_config('ujani.tenant_id', 'operator-audit-test-a', true);
+SET LOCAL ROLE ujani_runtime;
+
+DO $test$
+DECLARE
+ v_now bigint := floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint;
+ v_first_sequence bigint;
+ v_first_event_id uuid;
+ v_first_digest bytea;
+ v_second_sequence bigint;
+ v_second_digest bytea;
+ v_count integer;
+BEGIN
+ SELECT sequence_id, event_id, event_digest
+ INTO v_first_sequence, v_first_event_id, v_first_digest
+ FROM ujani_control.append_operator_overview_audit_event(
+  'operator-audit-test-a', 'operator-local-01', 'administrator',
+  'read_succeeded', v_now
+ );
+
+ IF v_first_sequence <> 1 OR v_first_event_id IS NULL
+    OR octet_length(v_first_digest) <> 32
+    OR v_first_digest = decode(repeat('00', 32), 'hex') THEN
+  RAISE EXCEPTION 'operator audit append did not return a database-computed first chain entry';
+ END IF;
+
+ SELECT sequence_id, event_digest
+ INTO v_second_sequence, v_second_digest
+ FROM ujani_control.append_operator_overview_audit_event(
+  'operator-audit-test-a', 'operator-local-01', 'administrator',
+  'repository_denied', v_now
+ );
+
+ IF v_second_sequence <> 2 OR octet_length(v_second_digest) <> 32 THEN
+  RAISE EXCEPTION 'operator audit append did not advance the tenant chain';
+ END IF;
+
+ SELECT count(*) INTO v_count
+ FROM ujani_control.audit_events
+ WHERE tenant_id = 'operator-audit-test-a'
+   AND event_type = 'operator.overview.read';
+ IF v_count <> 2 THEN
+  RAISE EXCEPTION 'operator audit writer did not persist exactly two events';
+ END IF;
+
+ BEGIN
+  PERFORM *
+  FROM ujani_control.append_operator_overview_audit_event(
+   'other-tenant', 'operator-local-01', 'administrator',
+   'read_succeeded', v_now
+  );
+  RAISE EXCEPTION 'cross-tenant operator audit append unexpectedly succeeded';
+ EXCEPTION WHEN insufficient_privilege THEN
+  NULL;
+ END;
+
+ BEGIN
+  PERFORM *
+  FROM ujani_control.append_operator_overview_audit_event(
+   'operator-audit-test-a', 'operator-local-01', 'root',
+   'read_succeeded', v_now
+  );
+  RAISE EXCEPTION 'invalid operator role unexpectedly persisted';
+ EXCEPTION WHEN invalid_parameter_value THEN
+  NULL;
+ END;
+
+ BEGIN
+  PERFORM *
+  FROM ujani_control.append_operator_overview_audit_event(
+   'operator-audit-test-a', 'operator-local-01', 'administrator',
+   'made_up_outcome', v_now
+  );
+  RAISE EXCEPTION 'unknown operator audit outcome unexpectedly persisted';
+ EXCEPTION WHEN invalid_parameter_value THEN
+  NULL;
+ END;
+
+ BEGIN
+  UPDATE ujani_control.audit_events
+  SET outcome = 'tampered'
+  WHERE tenant_id = 'operator-audit-test-a'
+    AND sequence_id = 1;
+  RAISE EXCEPTION 'append-only operator audit event was updated';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM NOT LIKE '%append-only%' THEN
+   RAISE;
+  END IF;
+ END;
+
+ BEGIN
+  DELETE FROM ujani_control.audit_events
+  WHERE tenant_id = 'operator-audit-test-a'
+    AND sequence_id = 1;
+  RAISE EXCEPTION 'append-only operator audit event was deleted';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM NOT LIKE '%append-only%' THEN
+   RAISE;
+  END IF;
+ END;
+END
+$test$;
+
+RESET ROLE;
+ROLLBACK;
