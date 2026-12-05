@@ -36,15 +36,15 @@ The mock service in router tests verifies transport bounds and denial-before-dis
 
 The host composition root must provide and independently validate:
 
-1. An OIDC/SAML or equivalent customer-selected identity adapter with issuer, audience, key-rotation, expiry and claim validation.
+1. An OIDC/SAML or equivalent customer-selected identity adapter with issuer, audience, key-rotation, expiry and claim validation. The host can now bind the verified immutable IdP issuer+subject to an authoritative membership-repository lookup before minting a session; the directory, not the browser or IdP tenant/role claims, supplies the tenant and role.
 2. A durable operator-session revocation store used by `RevocableOperatorSessionVerifier`.
 3. A tenant-scoped PostgreSQL repository using a least-privileged runtime role and transaction-local tenant context derived only from verified server-side identity.
 4. A durable append-only audit sink and independent anti-rollback protection for critical records.
-5. Customer-managed key provisioning and platform credential-manager integration.
+5. Customer-managed key provisioning and platform credential-manager integration. `ProtectedSessionMacProvider` now adapts the existing purpose-separated `IntegrityKeyProvider` to operator-session signing without exporting key bytes.
 6. HTTPS/TLS termination, secure cookie issuance and a configured Origin allowlist (the router rejects non-same-origin `Sec-Fetch-Site` values when present), request timeouts, concurrency/rate limits and operational health/readiness handling.
 7. Backup/restore, key rotation/revocation, incident response and customer-lab validation.
 
-None of these host components is created by this crate. There is no `main.rs`, listener, production database adapter, OIDC implementation, remote worker execution or OS workload isolation. Do not expose the router publicly or describe Enterprise as a deployed fleet manager.
+The identity-to-session and protected-key bridges are implemented, but the actual OIDC/JWKS verifier, durable membership repository, production key provider configuration and listener composition remain host integrations. There is no `main.rs`, production database adapter, live OIDC implementation, remote worker execution or OS workload isolation. Do not expose the router publicly or describe Enterprise as a deployed fleet manager.
 
 ## Local validation
 
