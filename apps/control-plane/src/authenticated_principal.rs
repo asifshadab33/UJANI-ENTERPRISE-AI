@@ -228,44 +228,66 @@ where
     P: ujani_enterprise_policy::operator_control_plane::OperatorSessionMacProvider,
 {
     if assertion.is_empty() || assertion.len() > 16 * 1024 {
-        return Err(IdentitySessionError::Identity(IdentityError::InvalidAssertion));
+        return Err(IdentitySessionError::Identity(
+            IdentityError::InvalidAssertion,
+        ));
     }
     if policy.issuer.is_empty()
         || policy.audience.is_empty()
         || policy.issuer.len() > 2_048
         || policy.audience.len() > 2_048
     {
-        return Err(IdentitySessionError::Identity(IdentityError::IssuerOrAudienceMismatch));
+        return Err(IdentitySessionError::Identity(
+            IdentityError::IssuerOrAudienceMismatch,
+        ));
     }
 
     let claims = verifier
         .verify(assertion, now_unix_ms)
         .map_err(IdentitySessionError::Identity)?;
     if claims.issuer != policy.issuer || claims.audience != policy.audience {
-        return Err(IdentitySessionError::Identity(IdentityError::IssuerOrAudienceMismatch));
+        return Err(IdentitySessionError::Identity(
+            IdentityError::IssuerOrAudienceMismatch,
+        ));
     }
     if !bounded_identifier(&claims.subject_id) {
-        return Err(IdentitySessionError::Identity(IdentityError::InvalidIdentityClaims));
+        return Err(IdentitySessionError::Identity(
+            IdentityError::InvalidIdentityClaims,
+        ));
     }
     if !claims.account_active {
-        return Err(IdentitySessionError::Identity(IdentityError::AccountInactive));
+        return Err(IdentitySessionError::Identity(
+            IdentityError::AccountInactive,
+        ));
     }
     if !claims.required_authentication_satisfied {
-        return Err(IdentitySessionError::Identity(IdentityError::AuthenticationPolicyNotSatisfied));
+        return Err(IdentitySessionError::Identity(
+            IdentityError::AuthenticationPolicyNotSatisfied,
+        ));
     }
     if claims.issued_at_unix_ms > now_unix_ms.saturating_add(MAX_CLOCK_SKEW_MS)
         || claims.expires_at_unix_ms <= now_unix_ms
         || claims.expires_at_unix_ms <= claims.issued_at_unix_ms
-        || claims.expires_at_unix_ms.saturating_sub(claims.issued_at_unix_ms) > MAX_IDENTITY_TTL_MS
+        || claims
+            .expires_at_unix_ms
+            .saturating_sub(claims.issued_at_unix_ms)
+            > MAX_IDENTITY_TTL_MS
     {
-        return Err(IdentitySessionError::Identity(IdentityError::ExpiredOrExcessiveLifetime));
+        return Err(IdentitySessionError::Identity(
+            IdentityError::ExpiredOrExcessiveLifetime,
+        ));
     }
 
     let resolved = membership
         .find_active_membership(&claims.issuer, &claims.subject_id, now_unix_ms)
         .map_err(|error| match error {
-            MembershipRepositoryError::AmbiguousMembership => IdentitySessionError::MembershipMismatch,
-            MembershipRepositoryError::Unavailable | MembershipRepositoryError::IntegrityFailure => IdentitySessionError::MembershipUnavailable,
+            MembershipRepositoryError::AmbiguousMembership => {
+                IdentitySessionError::MembershipMismatch
+            }
+            MembershipRepositoryError::Unavailable
+            | MembershipRepositoryError::IntegrityFailure => {
+                IdentitySessionError::MembershipUnavailable
+            }
         })?
         .ok_or(IdentitySessionError::MembershipNotFound)?;
     if resolved.subject_id != claims.subject_id {
@@ -282,9 +304,15 @@ where
         return Err(IdentitySessionError::InvalidNonce);
     }
     let role = match resolved.role {
-        OperatorRole::Viewer => ujani_enterprise_policy::operator_control_plane::OperatorRole::Viewer,
-        OperatorRole::Operator => ujani_enterprise_policy::operator_control_plane::OperatorRole::Operator,
-        OperatorRole::Administrator => ujani_enterprise_policy::operator_control_plane::OperatorRole::Administrator,
+        OperatorRole::Viewer => {
+            ujani_enterprise_policy::operator_control_plane::OperatorRole::Viewer
+        }
+        OperatorRole::Operator => {
+            ujani_enterprise_policy::operator_control_plane::OperatorRole::Operator
+        }
+        OperatorRole::Administrator => {
+            ujani_enterprise_policy::operator_control_plane::OperatorRole::Administrator
+        }
     };
     let session_claims = ujani_enterprise_policy::operator_control_plane::OperatorSessionClaims {
         subject_id: resolved.subject_id,
@@ -766,24 +794,38 @@ mod tests {
             issuer: "https://idp.example.test".into(),
             audience: "ujani-enterprise".into(),
         };
-        let idp = FakeVerifier { claims: Ok(claims()) };
+        let idp = FakeVerifier {
+            claims: Ok(claims()),
+        };
         let directory = FakeMembership(Ok(Some(ActiveOperatorMembership {
             tenant_id: "tenant-from-directory".into(),
             subject_id: "subject-01".into(),
             role: OperatorRole::Administrator,
         })));
         let signer = OperatorSessionProviderVerifier::new(
-            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])]).unwrap()
+            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])])
+                .unwrap()
         );
         let token = issue_operator_session(
-            &idp, &directory, &FixedNonce([9; 16]), &signer, &policy,
-            b"verified-test-assertion", NOW
-        ).unwrap();
+            &idp,
+            &directory,
+            &FixedNonce([9; 16]),
+            &signer,
+            &policy,
+            b"verified-test-assertion",
+            NOW,
+        )
+        .unwrap();
         let verified = signer.verify_session(&token, NOW).unwrap();
-        assert_eq!(verified.tenant_id, "tenant-from-directory",
-            "tenant must come from the authoritative directory, not the IdP claim");
+        assert_eq!(
+            verified.tenant_id, "tenant-from-directory",
+            "tenant must come from the authoritative directory, not the IdP claim"
+        );
         assert_eq!(verified.subject_id, "subject-01");
-        assert_eq!(verified.role, ujani_enterprise_policy::operator_control_plane::OperatorRole::Administrator);
+        assert_eq!(
+            verified.role,
+            ujani_enterprise_policy::operator_control_plane::OperatorRole::Administrator
+        );
         assert_eq!(verified.nonce, [9; 16]);
     }
 
@@ -796,15 +838,22 @@ mod tests {
             issuer: "https://idp.example.test".into(),
             audience: "ujani-enterprise".into(),
         };
-        let idp = FakeVerifier { claims: Ok(claims()) };
+        let idp = FakeVerifier {
+            claims: Ok(claims()),
+        };
         let signer = OperatorSessionProviderVerifier::new(
-            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])]).unwrap()
+            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])])
+                .unwrap()
         );
         assert_eq!(
             issue_operator_session(
                 &idp,
                 &FakeMembership(Err(MembershipRepositoryError::Unavailable)),
-                &FixedNonce([9; 16]), &signer, &policy, b"verified-test-assertion", NOW
+                &FixedNonce([9; 16]),
+                &signer,
+                &policy,
+                b"verified-test-assertion",
+                NOW
             ),
             Err(IdentitySessionError::MembershipUnavailable)
         );
@@ -812,7 +861,11 @@ mod tests {
             issue_operator_session(
                 &idp,
                 &FakeMembership(Ok(None)),
-                &FixedNonce([9; 16]), &signer, &policy, b"verified-test-assertion", NOW
+                &FixedNonce([9; 16]),
+                &signer,
+                &policy,
+                b"verified-test-assertion",
+                NOW
             ),
             Err(IdentitySessionError::MembershipNotFound)
         );
@@ -820,10 +873,15 @@ mod tests {
             issue_operator_session(
                 &idp,
                 &FakeMembership(Ok(Some(ActiveOperatorMembership {
-                    tenant_id: "tenant-a".into(), subject_id: "subject-01".into(),
+                    tenant_id: "tenant-a".into(),
+                    subject_id: "subject-01".into(),
                     role: OperatorRole::Operator,
                 }))),
-                &FixedNonce([0; 16]), &signer, &policy, b"verified-test-assertion", NOW
+                &FixedNonce([0; 16]),
+                &signer,
+                &policy,
+                b"verified-test-assertion",
+                NOW
             ),
             Err(IdentitySessionError::InvalidNonce)
         );
