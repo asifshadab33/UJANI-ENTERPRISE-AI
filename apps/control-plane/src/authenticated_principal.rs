@@ -343,11 +343,9 @@ where
         tenant_id: resolved.tenant_id,
         role,
         issued_at_unix_ms: now_unix_ms,
-        expires_at_unix_ms: claims
-            .expires_at_unix_ms
-            .min(now_unix_ms.saturating_add(
-                ujani_enterprise_policy::operator_control_plane::OPERATOR_SESSION_MAX_TTL_MS,
-            )),
+        expires_at_unix_ms: claims.expires_at_unix_ms.min(now_unix_ms.saturating_add(
+            ujani_enterprise_policy::operator_control_plane::OPERATOR_SESSION_MAX_TTL_MS,
+        )),
         nonce,
     };
     session_signer
@@ -883,14 +881,13 @@ mod tests {
             role: OperatorRole::Administrator,
         })));
         let signer = OperatorSessionProviderVerifier::new(
-            OperatorSessionKeyRing::new(
-                "session-key-1",
-                vec![("session-key-1".into(), [7; 32])],
-            )
-            .unwrap(),
+            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])])
+                .unwrap(),
         );
         let token = issue_operator_session(
-            &FakeVerifier { claims: Ok(identity) },
+            &FakeVerifier {
+                claims: Ok(identity),
+            },
             &directory,
             &FixedNonce([9; 16]),
             &signer,
