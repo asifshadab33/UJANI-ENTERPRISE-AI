@@ -134,7 +134,7 @@ mod tests {
                     > + Send
                     + 'a,
             >,
-        {
+        > {
             let result = if principal.tenant_id() == "tenant-a" {
                 self.checkpoint
                     .lock()
