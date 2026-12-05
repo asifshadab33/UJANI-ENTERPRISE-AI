@@ -16,8 +16,6 @@
 
 /// Provider-neutral verified identity and tenant transaction boundary.
 pub mod authenticated_principal;
-/// Pending-to-anchored consent authority coordinator.
-pub mod consent_authority;
 /// Contract for an independently administered monotonic consent-audit anchor.
 pub mod consent_anchor;
 
@@ -48,6 +46,9 @@ use ujani_enterprise_policy::operator_http_contract::{
 use ujani_enterprise_policy::operator_session_revocation::{
     OperatorSessionRevocationStore, RevocableOperatorSessionVerifier,
 };
+
+/// Pending-to-anchored consent authority coordinator.
+pub mod consent_authority;
 
 pub const OPERATOR_OVERVIEW_PATH: &str = "/api/v1/operator/overview";
 pub const DEVICE_TELEMETRY_ROUTE_PATTERN: &str = "/api/v1/devices/{device_id}/telemetry";
