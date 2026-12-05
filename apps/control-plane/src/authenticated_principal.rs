@@ -9,7 +9,8 @@
 use std::future::Future;
 use std::pin::Pin;
 
-pub const MAX_IDENTITY_FIELD_BYTES: usize = 256;
+pub const MAX_IDENTITY_FIELD_BYTES: usize = 128;
+pub const MAX_IDP_SUBJECT_BYTES: usize = 512;
 pub const MAX_IDENTITY_TTL_MS: u64 = 15 * 60 * 1000;
 pub const MAX_CLOCK_SKEW_MS: u64 = 30_000;
 
@@ -100,7 +101,9 @@ fn bounded_identifier(value: &str) -> bool {
 }
 
 fn bounded_idp_subject(value: &str) -> bool {
-    !value.is_empty() && value.len() <= 512 && !value.chars().any(char::is_control)
+    !value.is_empty()
+        && value.len() <= MAX_IDP_SUBJECT_BYTES
+        && !value.chars().any(char::is_control)
 }
 
 /// Create a principal only from a successful server-side verifier result.
