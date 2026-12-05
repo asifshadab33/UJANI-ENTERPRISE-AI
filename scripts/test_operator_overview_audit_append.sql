@@ -64,13 +64,18 @@ BEGIN
   NULL;
  END;
 
- SELECT sequence_id, event_digest, previous_digest
- INTO v_second_sequence, v_second_digest, v_second_previous
- FROM ujani_control.append_operator_overview_audit_event(
+ PERFORM ujani_control.append_operator_overview_audit_event(
   '00000000-0000-4000-8000-000000000002',
   'operator-audit-test-a', 'operator-local-01', 'administrator',
   'repository_denied', v_now
  );
+
+ -- Verify the database-computed predecessor digest on the persisted row.
+ SELECT sequence_id, event_digest, previous_digest
+ INTO v_second_sequence, v_second_digest, v_second_previous
+ FROM ujani_control.audit_events
+ WHERE tenant_id = 'operator-audit-test-a'
+   AND event_id = '00000000-0000-4000-8000-000000000002';
 
  IF v_second_sequence <> 2 OR octet_length(v_second_digest) <> 32
     OR v_second_previous IS DISTINCT FROM v_first_digest THEN
