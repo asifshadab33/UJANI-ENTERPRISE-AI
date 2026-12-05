@@ -1162,6 +1162,10 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("focus", refreshAfterResume);
 byId("task-match-run").addEventListener("click", runModelTaskMatch);
 byId("task-match-target").addEventListener("change", () => {
+  taskMatchGeneration += 1;
+  if (taskMatchRequestController) taskMatchRequestController.abort();
+  taskMatchRequestController = null;
+  taskMatchInFlight = false;
   byId("task-match-run").disabled = byId("task-match-target").value === "" || taskMatchInFlight;
   byId("task-match-result").replaceChildren();
   byId("task-match-result").hidden = true;
