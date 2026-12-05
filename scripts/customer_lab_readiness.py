@@ -129,4 +129,7 @@ def operational_evidence_ready(manifest: dict, now_unix_ms: int, artifact_verifi
         return False
     if validate_evidence_manifest(manifest, now_unix_ms):
         return False
-    return all(artifact_verifier(record) is True for record in manifest["evidence"])
+    try:
+        return all(artifact_verifier(record) is True for record in manifest["evidence"])
+    except Exception:
+        return False
