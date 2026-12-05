@@ -624,6 +624,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn durable_nonce_revocation_is_checked_before_external_anchor_append() {
+        let store = Store {
+            checkpoint: Mutex::new(Some(pending())),
+            anchored: Mutex::new(false),
+            fail_mark: false,
+            database_now_unix_ms: 1_000_003,
+            revoked: false,
+        };
+        let (session_verifier, token) = session(OperatorRole::Administrator);
+        session_verifier.revoke_token(&token, 1_000_002).unwrap();
+        let anchor = Anchor::default();
+        let result = anchor_pending_consent_checkpoint(
+            &store,
+            &anchor,
+            &Verify(true),
+            &session_verifier,
+            &token,
+            1_000_003,
+        )
+        .await;
+        assert_eq!(result, Err(ConsentAnchorWorkflowError::Forbidden));
+        assert!(anchor.read_current("tenant-a").await.unwrap().is_none());
+        assert!(!*store.anchored.lock().unwrap());
+    }
+
+    #[tokio::test]
     async fn viewer_and_expired_admin_cannot_anchor() {
         let store = Store {
             checkpoint: Mutex::new(Some(pending())),
