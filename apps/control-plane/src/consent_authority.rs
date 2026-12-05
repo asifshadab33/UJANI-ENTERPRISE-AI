@@ -4,15 +4,17 @@
 //! Production implementations must use a separately administered monotonic
 //! compare-and-append service and a tenant-scoped PostgreSQL transaction store.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Mutex;
 
-use ujani_enterprise_policy::operator_control_plane::{
-    OperatorRole as SessionRole, OperatorSessionClaims, OperatorSessionVerifier,
-};
 use crate::consent_anchor::{
     append_and_verify_anchor, AnchorError, AnchorPosition, AnchorReceiptVerifier,
     ConsentAuditAnchor, ConsentAuditCheckpoint, VerifiedAnchorReceipt,
+};
+use ujani_enterprise_policy::operator_control_plane::{
+    OperatorRole, OperatorSessionClaims, OperatorSessionVerifier,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,13 +35,15 @@ pub enum ConsentAnchorWorkflowError {
 }
 
 /// Durable local store contract. Loading must read the authoritative pending
-/// checkpoint under the principal's tenant transaction. Marking must compare
-/// the exact pending sequence/digest/idempotency tuple and persist the verified
-/// receipt in one transaction. It must not grant consent before that commit. At commit time it must re-check this session's nonce revocation and expiry against the database clock, not reuse the caller's earlier timestamp; an expired/revoked session must fail closed.
+/// checkpoint under the session's tenant transaction. Marking must compare the
+/// exact pending sequence/digest/idempotency tuple and persist the verified
+/// receipt in one transaction. It must not grant consent before that commit.
+/// At commit time it must re-check this session's nonce revocation and expiry
+/// against the database clock, not reuse the caller's earlier timestamp.
 pub trait PendingConsentCheckpointStore: Send + Sync {
     fn load_pending<'a>(
         &'a self,
-        principal: &'a OperatorSessionClaims,
+        session: &'a OperatorSessionClaims,
     ) -> Pin<
         Box<
             dyn Future<Output = Result<Option<ConsentAuditCheckpoint>, PendingCheckpointStoreError>>
@@ -50,21 +54,22 @@ pub trait PendingConsentCheckpointStore: Send + Sync {
 
     fn mark_anchored<'a>(
         &'a self,
-        principal: &'a OperatorSessionClaims,
+        session: &'a OperatorSessionClaims,
         checkpoint: &'a ConsentAuditCheckpoint,
         receipt: &'a VerifiedAnchorReceipt,
     ) -> Pin<Box<dyn Future<Output = Result<(), PendingCheckpointStoreError>> + Send + 'a>>;
 }
 
-/// Complete the two-authority checkpoint handshake. Only an administrator can
-/// initiate it. The external receipt is cryptographically verified before the
-/// local store may mark the checkpoint anchored. Any outage or ambiguous commit
-/// leaves local consent authority pending; retry uses the same idempotency key.
-pub async fn anchor_pending_consent_checkpoint<S, A, V>(
+/// Complete the two-authority checkpoint handshake using an already authenticated
+/// operator session. Production must inject a RevocableOperatorSessionVerifier,
+/// not a signature-only verifier. The external receipt is cryptographically
+/// verified before the local store may mark the checkpoint anchored.
+pub async fn anchor_pending_consent_checkpoint<S, A, V, SV>(
     store: &S,
     anchor: &A,
-    verifier: &V,
-    principal: &OperatorSessionClaims,
+    receipt_verifier: &V,
+    session_verifier: &SV,
+    session_token: &str,
     now_unix_ms: u64,
 ) -> Result<VerifiedAnchorReceipt, ConsentAnchorWorkflowError>
 where
@@ -76,21 +81,21 @@ where
     if session_token.is_empty() || session_token.len() > 8 * 1024 {
         return Err(ConsentAnchorWorkflowError::Forbidden);
     }
-    let principal = session_verifier
+    let session = session_verifier
         .verify_session(session_token, now_unix_ms)
         .map_err(|_| ConsentAnchorWorkflowError::Forbidden)?;
-    if principal.role != SessionRole::Administrator
-        || now_unix_ms >= principal.expires_at_unix_ms
+    if session.role != OperatorRole::Administrator
+        || now_unix_ms >= session.expires_at_unix_ms
     {
         return Err(ConsentAnchorWorkflowError::Forbidden);
     }
 
     let checkpoint = store
-        .load_pending(&principal)
+        .load_pending(&session)
         .await
         .map_err(ConsentAnchorWorkflowError::Store)?
         .ok_or(ConsentAnchorWorkflowError::NoPendingCheckpoint)?;
-    if checkpoint.tenant_id != principal.tenant_id {
+    if checkpoint.tenant_id != session.tenant_id {
         return Err(ConsentAnchorWorkflowError::InvalidPendingCheckpoint);
     }
 
@@ -103,13 +108,17 @@ where
         _ => return Err(ConsentAnchorWorkflowError::InvalidPendingCheckpoint),
     };
 
-    let verified =
-        append_and_verify_anchor(anchor, verifier, expected_previous, checkpoint.clone())
-            .await
-            .map_err(ConsentAnchorWorkflowError::Anchor)?;
+    let verified = append_and_verify_anchor(
+        anchor,
+        receipt_verifier,
+        expected_previous,
+        checkpoint.clone(),
+    )
+    .await
+    .map_err(ConsentAnchorWorkflowError::Anchor)?;
 
     store
-        .mark_anchored(&principal, &checkpoint, &verified)
+        .mark_anchored(&session, &checkpoint, &verified)
         .await
         .map_err(ConsentAnchorWorkflowError::Store)?;
 
@@ -120,8 +129,6 @@ where
 mod tests {
     use super::*;
     use crate::consent_anchor::{AnchorReceipt, CHECKPOINT_SCHEMA_VERSION};
-    use std::collections::HashMap;
-    use std::sync::Mutex;
     use ujani_enterprise_policy::operator_control_plane::{
         OperatorSessionKeyRing, OperatorSessionProviderVerifier,
     };
@@ -135,7 +142,7 @@ mod tests {
     impl PendingConsentCheckpointStore for Store {
         fn load_pending<'a>(
             &'a self,
-            principal: &'a VerifiedPrincipal,
+            session: &'a OperatorSessionClaims,
         ) -> Pin<
             Box<
                 dyn Future<
@@ -147,7 +154,7 @@ mod tests {
                     + 'a,
             >,
         > {
-            let result = if principal.tenant_id == "tenant-a" {
+            let result = if session.tenant_id == "tenant-a" {
                 self.checkpoint
                     .lock()
                     .map(|value| value.clone())
@@ -160,7 +167,7 @@ mod tests {
 
         fn mark_anchored<'a>(
             &'a self,
-            principal: &'a VerifiedPrincipal,
+            session: &'a OperatorSessionClaims,
             checkpoint: &'a ConsentAuditCheckpoint,
             receipt: &'a VerifiedAnchorReceipt,
         ) -> Pin<Box<dyn Future<Output = Result<(), PendingCheckpointStoreError>> + Send + 'a>>
@@ -169,7 +176,8 @@ mod tests {
                 if self.fail_mark {
                     return Err(PendingCheckpointStoreError::Unavailable);
                 }
-                if principal.tenant_id != checkpoint.tenant_id
+                if session.tenant_id != checkpoint.tenant_id
+                    || session.nonce != [9; 16]
                     || receipt.receipt().tenant_id != checkpoint.tenant_id
                     || receipt.receipt().position.sequence != checkpoint.sequence
                     || receipt.receipt().position.digest != checkpoint.chain_head_digest
@@ -198,6 +206,7 @@ mod tests {
         current: Mutex<HashMap<String, AnchorReceipt>>,
         idempotency: Mutex<HashMap<(String, String), (ConsentAuditCheckpoint, AnchorReceipt)>>,
     }
+
     impl ConsentAuditAnchor for Anchor {
         fn compare_and_append<'a>(
             &'a self,
@@ -221,10 +230,11 @@ mod tests {
                         Err(AnchorError::ConflictingIdempotencyKey)
                     };
                 }
+
                 let mut current = self.current.lock().map_err(|_| AnchorError::Unavailable)?;
                 let actual = current
                     .get(&checkpoint.tenant_id)
-                    .map(|r| r.position.clone());
+                    .map(|receipt| receipt.position.clone());
                 if actual != expected_previous {
                     return Err(AnchorError::StalePredecessor);
                 }
@@ -236,10 +246,11 @@ mod tests {
                     None => 1,
                 };
                 if checkpoint.sequence != expected_sequence
-                    || checkpoint.previous_digest != actual.as_ref().map(|p| p.digest)
+                    || checkpoint.previous_digest != actual.as_ref().map(|position| position.digest)
                 {
                     return Err(AnchorError::ForkOrSequenceConflict);
                 }
+
                 let receipt = AnchorReceipt {
                     tenant_id: checkpoint.tenant_id.clone(),
                     position: AnchorPosition {
@@ -256,6 +267,7 @@ mod tests {
             })();
             Box::pin(std::future::ready(result))
         }
+
         fn read_current<'a>(
             &'a self,
             tenant_id: &'a str,
@@ -264,13 +276,14 @@ mod tests {
             let result = self
                 .current
                 .lock()
-                .map(|v| v.get(tenant_id).cloned())
+                .map(|values| values.get(tenant_id).cloned())
                 .map_err(|_| AnchorError::Unavailable);
             Box::pin(std::future::ready(result))
         }
     }
 
     struct Verify(bool);
+
     impl AnchorReceiptVerifier for Verify {
         fn verify(&self, _receipt: &AnchorReceipt) -> Result<(), AnchorError> {
             if self.0 {
@@ -282,12 +295,12 @@ mod tests {
     }
 
     fn session(
-        role: SessionRole,
+        role: OperatorRole,
     ) -> (
         OperatorSessionProviderVerifier<OperatorSessionKeyRing>,
         String,
     ) {
-        let signer = OperatorSessionProviderVerifier::new(
+        let verifier = OperatorSessionProviderVerifier::new(
             OperatorSessionKeyRing::new(
                 "session-key-1",
                 vec![("session-key-1".into(), [7; 32])],
@@ -302,10 +315,10 @@ mod tests {
             expires_at_unix_ms: 1_100_000,
             nonce: [9; 16],
         };
-        let token = signer
+        let token = verifier
             .mint_after_identity_verification(&claims, 1_000_000)
             .unwrap();
-        (signer, token)
+        (verifier, token)
     }
 
     fn pending() -> ConsentAuditCheckpoint {
@@ -326,13 +339,13 @@ mod tests {
             anchored: Mutex::new(false),
             fail_mark: false,
         };
-        let (session_verifier, session_token) = session(SessionRole::Administrator);
+        let (session_verifier, token) = session(OperatorRole::Administrator);
         let result = anchor_pending_consent_checkpoint(
             &store,
             &Anchor::default(),
             &Verify(true),
             &session_verifier,
-            &session_token,
+            &token,
             1_000_001,
         )
         .await;
@@ -347,11 +360,13 @@ mod tests {
             anchored: Mutex::new(false),
             fail_mark: false,
         };
+        let (session_verifier, token) = session(OperatorRole::Administrator);
         let result = anchor_pending_consent_checkpoint(
             &store,
             &Anchor::default(),
             &Verify(false),
-            &principal(OperatorRole::Administrator),
+            &session_verifier,
+            &token,
             1_000_001,
         )
         .await;
@@ -368,11 +383,13 @@ mod tests {
             anchored: Mutex::new(false),
             fail_mark: true,
         };
+        let (session_verifier, token) = session(OperatorRole::Administrator);
         let result = anchor_pending_consent_checkpoint(
             &store,
             &Anchor::default(),
             &Verify(true),
-            &principal(OperatorRole::Administrator),
+            &session_verifier,
+            &token,
             1_000_001,
         )
         .await;
@@ -393,14 +410,13 @@ mod tests {
             anchored: Mutex::new(false),
             fail_mark: true,
         };
-        let (admin_verifier, admin_token) = session(SessionRole::Administrator);
-
+        let (session_verifier, token) = session(OperatorRole::Administrator);
         let first = anchor_pending_consent_checkpoint(
             &first_store,
             &anchor,
             &Verify(true),
-            &admin_verifier,
-            &admin_token,
+            &session_verifier,
+            &token,
             1_000_001,
         )
         .await;
@@ -423,8 +439,8 @@ mod tests {
             &retry_store,
             &anchor,
             &Verify(true),
-            &admin_verifier,
-            &admin_token,
+            &session_verifier,
+            &token,
             1_000_002,
         )
         .await
@@ -441,19 +457,21 @@ mod tests {
             anchored: Mutex::new(false),
             fail_mark: false,
         };
+        let (viewer_verifier, viewer_token) = session(OperatorRole::Viewer);
         assert_eq!(
             anchor_pending_consent_checkpoint(
                 &store,
                 &Anchor::default(),
                 &Verify(true),
-                &session(SessionRole::Viewer).0,
-                &session(SessionRole::Viewer).1,
+                &viewer_verifier,
+                &viewer_token,
                 1_000_001
             )
             .await,
             Err(ConsentAnchorWorkflowError::Forbidden)
         );
-        let admin = principal(OperatorRole::Administrator);
+
+        let (admin_verifier, admin_token) = session(OperatorRole::Administrator);
         assert_eq!(
             anchor_pending_consent_checkpoint(
                 &store,
