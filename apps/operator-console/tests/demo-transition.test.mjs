@@ -662,6 +662,7 @@ test("task-match response validation binds identity, freshness and evidence cons
   assert.equal(check(response), true, "verified evidence with no reasons may be compatible");
   assert.equal(check({ ...response, device_id: "other-device" }), false, "device identity must match the selected inventory");
   assert.equal(check({ ...response, inventory_generated_at_unix_ms: 999 }), false, "inventory timestamp must match the selected snapshot");
+  assert.equal(check({ ...response, matched_at_unix_ms: 1 }), false, "the evaluated result itself must be fresh");
   assert.equal(check({ ...response, extra: true }), false, "unknown top-level fields must be rejected");
   assert.equal(check({ ...response, result: { ...response.result, evidence_confidence: "reported" } }), false,
     "reported evidence must never be represented as compatible");
