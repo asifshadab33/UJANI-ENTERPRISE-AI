@@ -84,3 +84,16 @@ The host must call `authenticate_device_telemetry_request` with the raw origin-f
 The runtime role receives only EXECUTE on the new function in addition to the narrow table/column privileges established by migration 0015. The function is `SECURITY INVOKER`, requires no replay-row DELETE privilege, does not verify signatures itself, and never dispatches work. The host must not trust caller-supplied tenant/device/key identity or infer the signed reservation watermark from a database read.
 
 This is a database admission milestone only. A deployable Axum/Tokio listener, OIDC/RBAC identity adapter, SQLx repository/transaction wrapper, production protected-key adapters and external monotonic-anchor integration remain unfinished. Do not enable worker dispatch.
+
+
+## Pending consent checkpoint coordinator
+
+The customer-hosted adapter now contains a coordinator that enforces the ordering between local pending consent evidence and the independently administered monotonic anchor:
+
+1. An administrator with a current verified principal loads the tenant's pending checkpoint from the durable local store.
+2. The coordinator validates tenant binding and predecessor sequence/digest.
+3. The external anchor performs atomic compare-and-append using the checkpoint idempotency key.
+4. The receipt must exactly bind tenant, sequence and chain digest and pass the configured cryptographic receipt verifier.
+5. Only then may the local store mark that exact pending checkpoint anchored in a separate tenant-scoped committing transaction.
+
+If the anchor is unavailable, the receipt is invalid, or the local commit is ambiguous/fails, local consent authority remains pending. A retry must use the same checkpoint and idempotency key. This coordinator deliberately does not implement the external provider, its signing trust store, PostgreSQL pending-checkpoint repository or snapshot-restore drill; those remain customer-hosted integration and operational evidence gates.
