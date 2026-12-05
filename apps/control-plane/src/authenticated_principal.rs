@@ -156,7 +156,6 @@ pub fn authenticate_identity<V: IdentityAssertionVerifier>(
     })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// Authoritative membership returned by the customer-controlled tenant directory.
 /// The tenant and role come from this store, never from browser claims or an
 /// untrusted tenant/role claim inside an identity token.
@@ -330,6 +329,7 @@ where
 /// User-principal operations only. Marking a checkpoint anchored is deliberately
 /// excluded: that transition must be performed by a separate internal service
 /// after cryptographic verification of the external provider receipt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TenantOperation {
     ReadOperatorOverview,
     ReadConsentCheckpoint,
