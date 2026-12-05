@@ -29,6 +29,8 @@ AUTHENTICATED_TELEMETRY_V3_SQL_PATH = ROOT / "migrations" / "0016_authenticated_
 AUTHENTICATED_TELEMETRY_V3_TEST_PATH = ROOT / "scripts" / "test_authenticated_device_telemetry_v3.sql"
 AUTHENTICATED_TELEMETRY_V3_CONCURRENCY_PATH = ROOT / "scripts" / "test_authenticated_device_telemetry_v3_concurrency.sh"
 TENANT_TEST_SQL_PATH = ROOT / "scripts" / "test_customer_hosted_migration.sql"
+OPERATOR_IDENTITY_LOOKUP_SQL_PATH = ROOT / "migrations" / "0021_operator_subject_identity_lookup.sql"
+OPERATOR_IDENTITY_LOOKUP_TEST_PATH = ROOT / "scripts" / "test_operator_subject_identity_lookup.sql"
 
 
 def main() -> None:
@@ -606,7 +608,32 @@ def main() -> None:
     ):
         raise SystemExit("authenticated telemetry v3 tests must run after lease lifecycle migration 0015")
 
-    print("Customer-hosted, task-contract, Self-Evolution approval replay, monotonic telemetry, atomic lease admission, model inventory v2 and authenticated telemetry v3 transaction checks passed.")
+    identity_lookup_sql = OPERATOR_IDENTITY_LOOKUP_SQL_PATH.read_text(encoding="utf-8")
+    for required in (
+        "operator_subjects_active_identity_lookup_idx",
+        "ON ujani_control.operator_subjects (idp_issuer, idp_subject)",
+        "INCLUDE (tenant_id, subject_id, role)",
+        "WHERE enabled",
+        "must return exactly one active membership or fail closed on ambiguity",
+    ):
+        if required not in identity_lookup_sql:
+            raise SystemExit("operator identity lookup migration is missing invariant: " + required)
+    identity_lookup_test = OPERATOR_IDENTITY_LOOKUP_TEST_PATH.read_text(encoding="utf-8")
+    for required in (
+        "expected two active tenant memberships",
+        "disabled membership was not excluded",
+        "shared-subject-01",
+    ):
+        if required not in identity_lookup_test:
+            raise SystemExit("operator identity lookup regression is missing: " + required)
+    if not (
+        ci_workflow.index("migrations/0020_runtime_role_login_boundary.sql")
+        < ci_workflow.index("migrations/0021_operator_subject_identity_lookup.sql")
+        < ci_workflow.index("scripts/test_operator_subject_identity_lookup.sql")
+    ):
+        raise SystemExit("operator identity lookup regression must run after runtime-role boundary migration")
+
+    print("Customer-hosted, task-contract, Self-Evolution approval replay, monotonic telemetry, atomic lease admission, model inventory v2, authenticated telemetry v3 and operator identity lookup checks passed.")
 
 
 if __name__ == "__main__":

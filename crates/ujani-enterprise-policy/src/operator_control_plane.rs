@@ -29,6 +29,7 @@ use zeroize::Zeroize;
 type HmacSha256 = Hmac<Sha256>;
 const SESSION_DOMAIN: &[u8] = b"UJANI-ENTERPRISE-OPERATOR-SESSION-V1\0";
 pub const OPERATOR_SESSION_MAX_TTL_MS: u64 = 15 * 60 * 1000;
+pub const OPERATOR_SESSION_MAX_IDENTIFIER_BYTES: usize = 256;
 const SESSION_KEYRING_DOMAIN: &[u8] = b"UJANI-ENTERPRISE-OPERATOR-SESSION-KEYRING-V1\0";
 const CLOCK_SKEW_TOLERANCE_MS: u64 = 30_000;
 const MAX_OVERVIEW_AGE_MS: u64 = 60_000;
@@ -175,8 +176,8 @@ pub enum OperatorAuthError {
 }
 
 fn validate_claims(claims: &OperatorSessionClaims, now: u64) -> Result<(), OperatorAuthError> {
-    if !valid_identifier(&claims.subject_id, 128)
-        || !valid_identifier(&claims.tenant_id, 128)
+    if !valid_session_identifier(&claims.subject_id)
+        || !valid_session_identifier(&claims.tenant_id)
         || claims.nonce.iter().all(|byte| *byte == 0)
     {
         return Err(OperatorAuthError::InvalidClaims);
@@ -197,6 +198,14 @@ fn validate_claims(claims: &OperatorSessionClaims, now: u64) -> Result<(), Opera
     }
     Ok(())
 }
+fn valid_session_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= OPERATOR_SESSION_MAX_IDENTIFIER_BYTES
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._:-@".contains(&byte))
+}
+
 pub(crate) fn valid_identifier(value: &str, max: usize) -> bool {
     !value.is_empty()
         && value.len() <= max
@@ -2454,6 +2463,26 @@ mod tests {
         let index = tampered.find('.').unwrap() + 3;
         tampered.replace_range(index..index + 1, "f");
         assert!(auth.authenticate(&tampered, 15_000).is_err());
+    }
+
+    #[test]
+    fn operator_session_accepts_email_and_long_verified_identifiers() {
+        let auth = auth();
+        let mut long_claims = claims("tenant-a");
+        long_claims.subject_id = format!("{}@example.com", "a".repeat(150));
+        long_claims.tenant_id = format!("tenant-{}", "x".repeat(180));
+
+        let token = auth
+            .mint_after_identity_verification(&long_claims, 10_000)
+            .unwrap();
+        assert_eq!(auth.authenticate(&token, 10_001).unwrap(), long_claims);
+
+        let mut too_long = claims("tenant-a");
+        too_long.subject_id = "x".repeat(OPERATOR_SESSION_MAX_IDENTIFIER_BYTES + 1);
+        assert_eq!(
+            auth.mint_after_identity_verification(&too_long, 10_000),
+            Err(OperatorAuthError::InvalidClaims)
+        );
     }
 
     #[test]

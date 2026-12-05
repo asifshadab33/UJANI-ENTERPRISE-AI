@@ -9,7 +9,8 @@
 use std::future::Future;
 use std::pin::Pin;
 
-pub const MAX_IDENTITY_FIELD_BYTES: usize = 256;
+pub const MAX_IDENTITY_FIELD_BYTES: usize = 128;
+pub const MAX_IDP_SUBJECT_BYTES: usize = 512;
 pub const MAX_IDENTITY_TTL_MS: u64 = 15 * 60 * 1000;
 pub const MAX_CLOCK_SKEW_MS: u64 = 30_000;
 
@@ -99,6 +100,20 @@ fn bounded_identifier(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'@' | b':'))
 }
 
+fn bounded_idp_subject(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_IDP_SUBJECT_BYTES
+        && !value.chars().any(char::is_control)
+}
+
+fn bounded_database_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_IDENTITY_FIELD_BYTES
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b':'))
+}
+
 /// Create a principal only from a successful server-side verifier result.
 pub fn authenticate_identity<V: IdentityAssertionVerifier>(
     verifier: &V,
@@ -152,14 +167,210 @@ pub fn authenticate_identity<V: IdentityAssertionVerifier>(
         subject_id: claims.subject_id,
         tenant_id: claims.tenant_id,
         role: claims.role,
-        expires_at_unix_ms: claims.expires_at_unix_ms,
+        expires_at_unix_ms: claims.expires_at_unix_ms.min(now_unix_ms.saturating_add(
+            ujani_enterprise_policy::operator_control_plane::OPERATOR_SESSION_MAX_TTL_MS,
+        )),
     })
 }
 
+/// Authoritative membership returned by the customer-controlled tenant directory.
+/// The tenant and role come from this store, never from browser claims or an
+/// untrusted tenant/role claim inside an identity token.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActiveOperatorMembership {
+    /// UJANI's tenant identifier, resolved from the authoritative directory.
+    pub tenant_id: String,
+    /// Tenant-local UJANI subject key used by policy and audit records.
+    pub subject_id: String,
+    /// Exact immutable subject value from the verified IdP assertion.
+    pub idp_subject: String,
+    pub role: OperatorRole,
+}
+
+/// Durable membership lookup. Implementations must bind the immutable IdP
+/// issuer+subject pair to exactly one active tenant membership and current
+/// role, return both the tenant-local UJANI subject key and original IdP subject,
+/// apply account/tenant suspension immediately, and fail closed on outage.
+pub trait OperatorMembershipRepository: Send + Sync {
+    fn find_active_membership(
+        &self,
+        issuer: &str,
+        idp_subject: &str,
+        now_unix_ms: u64,
+    ) -> Result<Option<ActiveOperatorMembership>, MembershipRepositoryError>;
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MembershipRepositoryError {
+    Unavailable,
+    IntegrityFailure,
+    AmbiguousMembership,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionNonceError {
+    Unavailable,
+}
+
+/// Cryptographically secure, OS-backed nonce source supplied by the customer
+/// host. Production implementations must use the operating system CSPRNG.
+pub trait SessionNonceSource: Send + Sync {
+    fn next_nonce(&self) -> Result<[u8; 16], SessionNonceError>;
+}
+
+/// Production-ready nonce source backed by the operating system CSPRNG.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OsSessionNonceSource;
+
+impl SessionNonceSource for OsSessionNonceSource {
+    fn next_nonce(&self) -> Result<[u8; 16], SessionNonceError> {
+        let mut nonce = [0u8; 16];
+        getrandom::fill(&mut nonce).map_err(|_| SessionNonceError::Unavailable)?;
+        if nonce.iter().all(|byte| *byte == 0) {
+            return Err(SessionNonceError::Unavailable);
+        }
+        Ok(nonce)
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IdentitySessionError {
+    Identity(IdentityError),
+    MembershipUnavailable,
+    MembershipNotFound,
+    MembershipMismatch,
+    InvalidMembership,
+    NonceUnavailable,
+    InvalidNonce,
+    SessionSigningUnavailable,
+}
+
+/// Authenticate the IdP assertion, resolve tenant and role from the authoritative
+/// membership repository, then mint a short-lived session using the injected
+/// protected MAC provider. No caller-supplied tenant or role is accepted.
+pub fn issue_operator_session<V, M, N, P>(
+    verifier: &V,
+    membership: &M,
+    nonce_source: &N,
+    session_signer: &ujani_enterprise_policy::operator_control_plane::OperatorSessionProviderVerifier<P>,
+    policy: &IdentityPolicy,
+    assertion: &[u8],
+    now_unix_ms: u64,
+) -> Result<String, IdentitySessionError>
+where
+    V: IdentityAssertionVerifier,
+    M: OperatorMembershipRepository,
+    N: SessionNonceSource,
+    P: ujani_enterprise_policy::operator_control_plane::OperatorSessionMacProvider,
+{
+    if assertion.is_empty() || assertion.len() > 16 * 1024 {
+        return Err(IdentitySessionError::Identity(
+            IdentityError::InvalidAssertion,
+        ));
+    }
+    if policy.issuer.is_empty()
+        || policy.audience.is_empty()
+        || policy.issuer.len() > 2_048
+        || policy.audience.len() > 2_048
+    {
+        return Err(IdentitySessionError::Identity(
+            IdentityError::IssuerOrAudienceMismatch,
+        ));
+    }
+
+    let claims = verifier
+        .verify(assertion, now_unix_ms)
+        .map_err(IdentitySessionError::Identity)?;
+    if claims.issuer != policy.issuer || claims.audience != policy.audience {
+        return Err(IdentitySessionError::Identity(
+            IdentityError::IssuerOrAudienceMismatch,
+        ));
+    }
+    if !bounded_idp_subject(&claims.subject_id) {
+        return Err(IdentitySessionError::Identity(
+            IdentityError::InvalidIdentityClaims,
+        ));
+    }
+    if !claims.account_active {
+        return Err(IdentitySessionError::Identity(
+            IdentityError::AccountInactive,
+        ));
+    }
+    if !claims.required_authentication_satisfied {
+        return Err(IdentitySessionError::Identity(
+            IdentityError::AuthenticationPolicyNotSatisfied,
+        ));
+    }
+    if claims.issued_at_unix_ms > now_unix_ms.saturating_add(MAX_CLOCK_SKEW_MS)
+        || claims.expires_at_unix_ms <= now_unix_ms
+        || claims.expires_at_unix_ms <= claims.issued_at_unix_ms
+        || claims
+            .expires_at_unix_ms
+            .saturating_sub(claims.issued_at_unix_ms)
+            > MAX_IDENTITY_TTL_MS
+    {
+        return Err(IdentitySessionError::Identity(
+            IdentityError::ExpiredOrExcessiveLifetime,
+        ));
+    }
+
+    let resolved = membership
+        .find_active_membership(&claims.issuer, &claims.subject_id, now_unix_ms)
+        .map_err(|error| match error {
+            MembershipRepositoryError::AmbiguousMembership => {
+                IdentitySessionError::MembershipMismatch
+            }
+            MembershipRepositoryError::Unavailable
+            | MembershipRepositoryError::IntegrityFailure => {
+                IdentitySessionError::MembershipUnavailable
+            }
+        })?
+        .ok_or(IdentitySessionError::MembershipNotFound)?;
+    if resolved.idp_subject != claims.subject_id {
+        return Err(IdentitySessionError::MembershipMismatch);
+    }
+    if !bounded_database_identifier(&resolved.tenant_id)
+        || !bounded_database_identifier(&resolved.subject_id)
+        || !bounded_idp_subject(&resolved.idp_subject)
+    {
+        return Err(IdentitySessionError::InvalidMembership);
+    }
+
+    let nonce = nonce_source
+        .next_nonce()
+        .map_err(|_| IdentitySessionError::NonceUnavailable)?;
+    if nonce.iter().all(|byte| *byte == 0) {
+        return Err(IdentitySessionError::InvalidNonce);
+    }
+    let role = match resolved.role {
+        OperatorRole::Viewer => {
+            ujani_enterprise_policy::operator_control_plane::OperatorRole::Viewer
+        }
+        OperatorRole::Operator => {
+            ujani_enterprise_policy::operator_control_plane::OperatorRole::Operator
+        }
+        OperatorRole::Administrator => {
+            ujani_enterprise_policy::operator_control_plane::OperatorRole::Administrator
+        }
+    };
+    let session_claims = ujani_enterprise_policy::operator_control_plane::OperatorSessionClaims {
+        subject_id: resolved.subject_id,
+        tenant_id: resolved.tenant_id,
+        role,
+        issued_at_unix_ms: now_unix_ms,
+        expires_at_unix_ms: claims.expires_at_unix_ms.min(now_unix_ms.saturating_add(
+            ujani_enterprise_policy::operator_control_plane::OPERATOR_SESSION_MAX_TTL_MS,
+        )),
+        nonce,
+    };
+    session_signer
+        .mint_after_identity_verification(&session_claims, now_unix_ms)
+        .map_err(|_| IdentitySessionError::SessionSigningUnavailable)
+}
+
 /// User-principal operations only. Marking a checkpoint anchored is deliberately
 /// excluded: that transition must be performed by a separate internal service
 /// after cryptographic verification of the external provider receipt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TenantOperation {
     ReadOperatorOverview,
     ReadConsentCheckpoint,
@@ -247,6 +458,18 @@ mod tests {
     use super::*;
     use std::future::{ready, Future};
     use std::pin::Pin;
+    use ujani_enterprise_policy::operator_control_plane::{
+        OperatorSessionKeyRing, OperatorSessionProviderVerifier,
+    };
+
+    fn test_session_signer() -> OperatorSessionProviderVerifier<OperatorSessionKeyRing> {
+        let mut key = [0u8; 32];
+        getrandom::fill(&mut key).expect("OS CSPRNG should be available in tests");
+        OperatorSessionProviderVerifier::new(
+            OperatorSessionKeyRing::new("test-session-key", vec![("test-session-key".into(), key)])
+                .expect("random test key should be valid"),
+        )
+    }
 
     const NOW: u64 = 1_000_000;
 
@@ -441,7 +664,7 @@ mod tests {
                 &FakeVerifier { claims: Ok(c) },
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentityError::IssuerOrAudienceMismatch)
         );
@@ -452,7 +675,7 @@ mod tests {
                 &FakeVerifier { claims: Ok(c) },
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentityError::MembershipNotVerified)
         );
@@ -463,7 +686,7 @@ mod tests {
                 &FakeVerifier { claims: Ok(c) },
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentityError::AccountInactive)
         );
@@ -474,7 +697,7 @@ mod tests {
                 &FakeVerifier { claims: Ok(c) },
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentityError::AuthenticationPolicyNotSatisfied)
         );
@@ -493,7 +716,7 @@ mod tests {
                 &FakeVerifier { claims: Ok(c) },
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentityError::ExpiredOrExcessiveLifetime)
         );
@@ -504,7 +727,7 @@ mod tests {
                 &FakeVerifier { claims: Ok(c) },
                 &policy,
                 b"verified-test-assertion",
-                NOW
+                NOW,
             ),
             Err(IdentityError::ExpiredOrExcessiveLifetime)
         );
@@ -591,5 +814,218 @@ mod tests {
         )
         .await;
         assert_eq!(expired, Err(TenantTransactionError::Forbidden));
+    }
+
+    struct FakeMembership(Result<Option<ActiveOperatorMembership>, MembershipRepositoryError>);
+    impl OperatorMembershipRepository for FakeMembership {
+        fn find_active_membership(
+            &self,
+            issuer: &str,
+            _idp_subject: &str,
+            _now_unix_ms: u64,
+        ) -> Result<Option<ActiveOperatorMembership>, MembershipRepositoryError> {
+            if issuer != "https://idp.example.test" {
+                return Ok(None);
+            }
+            self.0.clone()
+        }
+    }
+
+    struct FixedNonce([u8; 16]);
+    impl SessionNonceSource for FixedNonce {
+        fn next_nonce(&self) -> Result<[u8; 16], SessionNonceError> {
+            Ok(self.0)
+        }
+    }
+
+    #[test]
+    fn os_nonce_source_uses_nonzero_operating_system_randomness() {
+        let first = OsSessionNonceSource.next_nonce().unwrap();
+        let second = OsSessionNonceSource.next_nonce().unwrap();
+        assert!(first.iter().any(|byte| *byte != 0));
+        assert!(second.iter().any(|byte| *byte != 0));
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn session_issuance_uses_persisted_membership_and_protected_signer() {
+        use ujani_enterprise_policy::operator_control_plane::OperatorSessionVerifier;
+        let policy = IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "ujani-enterprise".into(),
+        };
+        let idp = FakeVerifier {
+            claims: Ok(claims()),
+        };
+        let directory = FakeMembership(Ok(Some(ActiveOperatorMembership {
+            tenant_id: "tenant-from-directory".into(),
+            subject_id: "operator-01".into(),
+            idp_subject: "subject-01".into(),
+            role: OperatorRole::Administrator,
+        })));
+        let signer = test_session_signer();
+        let token = issue_operator_session(
+            &idp,
+            &directory,
+            &FixedNonce([9; 16]),
+            &signer,
+            &policy,
+            b"verified-test-assertion",
+            NOW,
+        )
+        .unwrap();
+        let verified = signer.verify_session(&token, NOW).unwrap();
+        assert_eq!(
+            verified.tenant_id, "tenant-from-directory",
+            "tenant must come from the authoritative directory, not the IdP claim"
+        );
+        assert_eq!(verified.subject_id, "operator-01");
+        assert_eq!(
+            verified.role,
+            ujani_enterprise_policy::operator_control_plane::OperatorRole::Administrator
+        );
+        assert_eq!(verified.nonce, [9; 16]);
+    }
+
+    #[test]
+    fn session_issuance_preserves_long_email_subject_and_caps_session_lifetime() {
+        use ujani_enterprise_policy::operator_control_plane::OperatorSessionVerifier;
+        let policy = IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "ujani-enterprise".into(),
+        };
+        let mut identity = claims();
+        identity.subject_id = format!("{}@example.com", "a".repeat(150));
+        identity.tenant_id = "untrusted-idp-tenant-hint".into();
+        identity.role = OperatorRole::Viewer;
+        identity.issued_at_unix_ms = NOW + MAX_CLOCK_SKEW_MS;
+        identity.expires_at_unix_ms = identity.issued_at_unix_ms + MAX_IDENTITY_TTL_MS;
+        let subject = identity.subject_id.clone();
+        let directory_tenant = format!("tenant-{}", "x".repeat(100));
+        let directory = FakeMembership(Ok(Some(ActiveOperatorMembership {
+            tenant_id: directory_tenant.clone(),
+            subject_id: "operator-long-subject".into(),
+            idp_subject: subject.clone(),
+            role: OperatorRole::Administrator,
+        })));
+        let signer = test_session_signer();
+        let token = issue_operator_session(
+            &FakeVerifier {
+                claims: Ok(identity),
+            },
+            &directory,
+            &FixedNonce([9; 16]),
+            &signer,
+            &policy,
+            b"verified-test-assertion",
+            NOW,
+        )
+        .unwrap();
+        let verified = signer.verify_session(&token, NOW).unwrap();
+        assert_eq!(verified.subject_id, "operator-long-subject");
+        assert_eq!(verified.tenant_id, directory_tenant);
+        assert_eq!(
+            verified.expires_at_unix_ms,
+            NOW + ujani_enterprise_policy::operator_control_plane::OPERATOR_SESSION_MAX_TTL_MS
+        );
+        assert_eq!(
+            verified.role,
+            ujani_enterprise_policy::operator_control_plane::OperatorRole::Administrator
+        );
+    }
+
+    #[test]
+    fn session_issuance_rejects_ambiguous_or_mismatched_directory_membership() {
+        let policy = IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "ujani-enterprise".into(),
+        };
+        let idp = FakeVerifier {
+            claims: Ok(claims()),
+        };
+        let signer = test_session_signer();
+
+        assert_eq!(
+            issue_operator_session(
+                &idp,
+                &FakeMembership(Err(MembershipRepositoryError::AmbiguousMembership)),
+                &FixedNonce([9; 16]),
+                &signer,
+                &policy,
+                b"verified-test-assertion",
+                NOW,
+            ),
+            Err(IdentitySessionError::MembershipMismatch)
+        );
+        assert_eq!(
+            issue_operator_session(
+                &idp,
+                &FakeMembership(Ok(Some(ActiveOperatorMembership {
+                    tenant_id: "tenant-a".into(),
+                    subject_id: "operator-01".into(),
+                    idp_subject: "different-subject".into(),
+                    role: OperatorRole::Operator,
+                }))),
+                &FixedNonce([9; 16]),
+                &signer,
+                &policy,
+                b"verified-test-assertion",
+                NOW,
+            ),
+            Err(IdentitySessionError::MembershipMismatch)
+        );
+    }
+
+    #[test]
+    fn session_issuance_fails_closed_on_membership_or_nonce_failure() {
+        let policy = IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "ujani-enterprise".into(),
+        };
+        let idp = FakeVerifier {
+            claims: Ok(claims()),
+        };
+        let signer = test_session_signer();
+        assert_eq!(
+            issue_operator_session(
+                &idp,
+                &FakeMembership(Err(MembershipRepositoryError::Unavailable)),
+                &FixedNonce([9; 16]),
+                &signer,
+                &policy,
+                b"verified-test-assertion",
+                NOW,
+            ),
+            Err(IdentitySessionError::MembershipUnavailable)
+        );
+        assert_eq!(
+            issue_operator_session(
+                &idp,
+                &FakeMembership(Ok(None)),
+                &FixedNonce([9; 16]),
+                &signer,
+                &policy,
+                b"verified-test-assertion",
+                NOW,
+            ),
+            Err(IdentitySessionError::MembershipNotFound)
+        );
+        assert_eq!(
+            issue_operator_session(
+                &idp,
+                &FakeMembership(Ok(Some(ActiveOperatorMembership {
+                    tenant_id: "tenant-a".into(),
+                    subject_id: "subject-01".into(),
+                    idp_subject: "subject-01".into(),
+                    role: OperatorRole::Operator,
+                }))),
+                &FixedNonce([0; 16]),
+                &signer,
+                &policy,
+                b"verified-test-assertion",
+                NOW,
+            ),
+            Err(IdentitySessionError::InvalidNonce)
+        );
     }
 }

@@ -372,3 +372,14 @@ jobs:
         run: |
           "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < scripts/test_runtime_role_login_boundary.sql
 
+      - name: Apply active IdP subject membership lookup index
+        env:
+          PGPASSWORD: postgres
+        run: |
+          "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < migrations/0021_operator_subject_identity_lookup.sql
+      - name: Verify active IdP subject membership lookup and ambiguity
+        env:
+          PGPASSWORD: postgres
+        run: |
+          "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < scripts/test_operator_subject_identity_lookup.sql
+
