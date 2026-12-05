@@ -99,3 +99,8 @@ This closes the identity/session composition gap at the provider boundary, but i
 
 
 **Important RLS boundary:** migration 0021 is an index plus regression fixture only. It does not bypass forced RLS or make a pre-tenant global query available to the general runtime role. The test reads the cross-tenant directory as the migration/test owner. Production still needs a separately reviewed, least-privileged identity lookup adapter and role/tenant mapping that cannot expose membership data to browser requests. Do not infer a working PostgreSQL membership repository from the index or SQL fixture.
+
+
+### Identity key mapping
+
+The identity bridge distinguishes the verified external IdP subject from the tenant-local UJANI operator key. `operator_subjects.idp_issuer + idp_subject` is the lookup key; `operator_subjects.tenant_id + subject_id` identifies the internal tenant membership and is the value placed in the short-lived operator session and audit actor reference. The membership adapter must return both values and verify exact IdP-subject equality. Tenant-local identifiers follow the database's 128-byte bound; the opaque IdP subject is separately bounded to 512 bytes. IdP tenant/role claims are not authorization authority.
