@@ -1,7 +1,36 @@
 import unittest
-from scripts.customer_lab_readiness import REQUIRED_EVIDENCE, missing_lab_evidence, lab_ready
+
+from scripts.customer_lab_readiness import (
+    REQUIRED_EVIDENCE,
+    lab_ready,
+    missing_lab_evidence,
+    operational_evidence_ready,
+    validate_evidence_manifest,
+)
+
 
 class CustomerLabReadinessTests(unittest.TestCase):
+    NOW = 2_000_000
+
+    def manifest(self):
+        return {
+            "schema_version": 1,
+            "environment_id": "customer-lab-01",
+            "evidence": [
+                {
+                    "control_id": control_id,
+                    "status": "verified",
+                    "evidence_ref": f"artifact://customer-lab/{control_id}",
+                    "sha256": "a" * 64,
+                    "observed_at_unix_ms": self.NOW - 1_000,
+                    "expires_at_unix_ms": self.NOW + 60_000,
+                    "verified_by": "reviewer-01",
+                    "verification_method": "automated_test",
+                }
+                for control_id in sorted(REQUIRED_EVIDENCE)
+            ],
+        }
+
     def test_empty_evidence_blocks_customer_acceptance(self):
         self.assertFalse(lab_ready(set()))
         self.assertEqual(set(missing_lab_evidence(set())), REQUIRED_EVIDENCE)
@@ -13,6 +42,44 @@ class CustomerLabReadinessTests(unittest.TestCase):
         evidence = set(REQUIRED_EVIDENCE) - {"customer_lab_signoff"}
         self.assertFalse(lab_ready(evidence))
         self.assertEqual(missing_lab_evidence(evidence), ["customer_lab_signoff"])
+
+    def test_complete_fresh_manifest_passes_structural_validation(self):
+        manifest = self.manifest()
+        self.assertEqual(validate_evidence_manifest(manifest, self.NOW), [])
+        self.assertTrue(operational_evidence_ready(manifest, self.NOW))
+
+    def test_stale_or_unverified_evidence_blocks_readiness(self):
+        manifest = self.manifest()
+        manifest["evidence"][0]["expires_at_unix_ms"] = self.NOW
+        manifest["evidence"][1]["status"] = "not_verified"
+        errors = validate_evidence_manifest(manifest, self.NOW)
+        self.assertTrue(any("expired or invalid" in error for error in errors))
+        self.assertTrue(any("is not verified" in error for error in errors))
+        self.assertFalse(operational_evidence_ready(manifest, self.NOW))
+
+    def test_duplicate_controls_and_malformed_digests_are_rejected(self):
+        manifest = self.manifest()
+        duplicate = dict(manifest["evidence"][0])
+        duplicate["sha256"] = "not-a-digest"
+        manifest["evidence"].append(duplicate)
+        errors = validate_evidence_manifest(manifest, self.NOW)
+        self.assertTrue(any("duplicated" in error for error in errors))
+        self.assertFalse(operational_evidence_ready(manifest, self.NOW))
+
+    def test_future_observation_and_unknown_controls_are_rejected(self):
+        manifest = self.manifest()
+        manifest["evidence"][0]["observed_at_unix_ms"] = self.NOW + 1
+        manifest["evidence"].append({"control_id": "made_up", "status": "verified"})
+        errors = validate_evidence_manifest(manifest, self.NOW)
+        self.assertTrue(any("in the future" in error for error in errors))
+        self.assertTrue(any("is unknown" in error for error in errors))
+
+    def test_manifest_schema_and_environment_are_required(self):
+        self.assertFalse(operational_evidence_ready({}, self.NOW))
+        manifest = self.manifest()
+        manifest["environment_id"] = "../../wrong"
+        self.assertTrue(any("environment_id is invalid" in error for error in validate_evidence_manifest(manifest, self.NOW)))
+
 
 if __name__ == "__main__":
     unittest.main()
