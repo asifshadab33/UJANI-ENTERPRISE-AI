@@ -36,11 +36,11 @@ BEGIN
   RAISE EXCEPTION 'operator audit actor reference is invalid'
    USING ERRCODE = '22023';
  END IF;
- IF p_actor_role NOT IN ('viewer', 'operator', 'administrator') THEN
+ IF p_actor_role IS NULL OR p_actor_role NOT IN ('viewer', 'operator', 'administrator') THEN
   RAISE EXCEPTION 'operator audit actor role is invalid'
    USING ERRCODE = '22023';
  END IF;
- IF p_outcome NOT IN ('read_succeeded', 'repository_denied', 'invalid_overview') THEN
+ IF p_outcome IS NULL OR p_outcome NOT IN ('read_succeeded', 'repository_denied', 'invalid_overview') THEN
   RAISE EXCEPTION 'operator audit outcome is invalid'
    USING ERRCODE = '22023';
  END IF;
@@ -54,7 +54,7 @@ BEGIN
  END IF;
 
  RETURN QUERY
- INSERT INTO ujani_control.audit_events (
+ INSERT INTO ujani_control.audit_events AS inserted (
   tenant_id,
   event_id,
   actor_ref,
@@ -75,9 +75,9 @@ BEGIN
   to_timestamp(p_occurred_at_unix_ms::double precision / 1000.0)
  )
  RETURNING
-  ujani_control.audit_events.sequence_id,
-  ujani_control.audit_events.event_id,
-  ujani_control.audit_events.event_digest;
+  inserted.sequence_id,
+  inserted.event_id,
+  inserted.event_digest;
 END;
 $function$;
 
