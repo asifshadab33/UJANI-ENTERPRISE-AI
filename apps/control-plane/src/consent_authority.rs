@@ -362,6 +362,8 @@ mod tests {
             checkpoint: Mutex::new(Some(pending())),
             anchored: Mutex::new(false),
             fail_mark: false,
+            database_now_unix_ms: 1_000_001,
+            revoked: false,
         };
         let (session_verifier, token) = session(OperatorRole::Administrator);
         let result = anchor_pending_consent_checkpoint(
@@ -414,6 +416,8 @@ mod tests {
             checkpoint: Mutex::new(Some(pending())),
             anchored: Mutex::new(false),
             fail_mark: true,
+            database_now_unix_ms: 1_000_001,
+            revoked: false,
         };
         let (session_verifier, token) = session(OperatorRole::Administrator);
         let first = anchor_pending_consent_checkpoint(
@@ -439,6 +443,8 @@ mod tests {
             checkpoint: Mutex::new(Some(pending())),
             anchored: Mutex::new(false),
             fail_mark: false,
+            database_now_unix_ms: 1_000_001,
+            revoked: false,
         };
         let retried = anchor_pending_consent_checkpoint(
             &retry_store,
@@ -530,6 +536,8 @@ mod tests {
             checkpoint: Mutex::new(Some(pending())),
             anchored: Mutex::new(false),
             fail_mark: false,
+            database_now_unix_ms: 1_000_001,
+            revoked: false,
         };
         let anchor = Anchor::default();
         let result = anchor_pending_consent_checkpoint(
@@ -552,6 +560,8 @@ mod tests {
             checkpoint: Mutex::new(Some(pending())),
             anchored: Mutex::new(false),
             fail_mark: false,
+            database_now_unix_ms: 1_000_001,
+            revoked: false,
         };
         let (viewer_verifier, viewer_token) = session(OperatorRole::Viewer);
         assert_eq!(
