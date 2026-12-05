@@ -60,8 +60,12 @@ BEGIN
  END IF;
 
  v_now_unix_ms := floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint;
+ -- The operator overview read is a live request, not a delayed event queue.
+ -- Bound client clock skew in both directions so callers cannot backdate or
+ -- future-date audit evidence outside the explicitly tolerated 30-second window.
  IF p_occurred_at_unix_ms IS NULL
     OR p_occurred_at_unix_ms <= 0
+    OR p_occurred_at_unix_ms < v_now_unix_ms - 30000
     OR p_occurred_at_unix_ms > v_now_unix_ms + 30000 THEN
   RAISE EXCEPTION 'operator audit event timestamp is invalid'
    USING ERRCODE = '22023';
