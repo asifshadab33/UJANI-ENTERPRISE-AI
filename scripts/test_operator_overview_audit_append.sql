@@ -125,11 +125,25 @@ BEGIN
   NULL;
  END;
 
+
+END
+$test$;
+
+RESET ROLE;
+
+-- Runtime writes are append-only by privilege, while the trigger independently
+-- rejects mutation even when exercised by the privileged migration/test owner.
+DO $append_only$
+BEGIN
+ IF pg_catalog.has_table_privilege('ujani_runtime', 'ujani_control.audit_events', 'UPDATE')
+    OR pg_catalog.has_table_privilege('ujani_runtime', 'ujani_control.audit_events', 'DELETE') THEN
+  RAISE EXCEPTION 'runtime role unexpectedly has audit mutation privileges';
+ END IF;
+
  BEGIN
   UPDATE ujani_control.audit_events
   SET outcome = 'tampered'
-  WHERE tenant_id = 'operator-audit-test-a'
-    AND sequence_id = 1;
+  WHERE tenant_id = 'operator-audit-test-a' AND sequence_id = 1;
   RAISE EXCEPTION 'test sentinel: update unexpectedly succeeded';
  EXCEPTION WHEN raise_exception THEN
   IF SQLERRM <> 'UJANI audit events are append-only' THEN
@@ -139,8 +153,7 @@ BEGIN
 
  BEGIN
   DELETE FROM ujani_control.audit_events
-  WHERE tenant_id = 'operator-audit-test-a'
-    AND sequence_id = 1;
+  WHERE tenant_id = 'operator-audit-test-a' AND sequence_id = 1;
   RAISE EXCEPTION 'test sentinel: delete unexpectedly succeeded';
  EXCEPTION WHEN raise_exception THEN
   IF SQLERRM <> 'UJANI audit events are append-only' THEN
@@ -148,9 +161,7 @@ BEGIN
   END IF;
  END;
 END
-$test$;
-
-RESET ROLE;
+$append_only$;
 
 -- The runtime principal intentionally cannot read the audit table. Verify the
 -- chain link separately as the migration/test owner after runtime writes finish.
