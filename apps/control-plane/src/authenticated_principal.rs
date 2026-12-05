@@ -106,6 +106,14 @@ fn bounded_idp_subject(value: &str) -> bool {
         && !value.chars().any(char::is_control)
 }
 
+fn bounded_database_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_IDENTITY_FIELD_BYTES
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b':'))
+}
+
 /// Create a principal only from a successful server-side verifier result.
 pub fn authenticate_identity<V: IdentityAssertionVerifier>(
     verifier: &V,
@@ -306,8 +314,8 @@ where
     if resolved.idp_subject != claims.subject_id {
         return Err(IdentitySessionError::MembershipMismatch);
     }
-    if !bounded_identifier(&resolved.tenant_id)
-        || !bounded_identifier(&resolved.subject_id)
+    if !bounded_database_identifier(&resolved.tenant_id)
+        || !bounded_database_identifier(&resolved.subject_id)
         || !bounded_idp_subject(&resolved.idp_subject)
     {
         return Err(IdentitySessionError::InvalidMembership);
