@@ -614,7 +614,7 @@ def main() -> None:
         "ON ujani_control.operator_subjects (idp_issuer, idp_subject)",
         "INCLUDE (tenant_id, subject_id, role)",
         "WHERE enabled",
-        "must detect more than one active row and fail closed",
+        "must return exactly one active membership or fail closed on ambiguity",
     ):
         if required not in identity_lookup_sql:
             raise SystemExit("operator identity lookup migration is missing invariant: " + required)
