@@ -74,6 +74,33 @@
       <p class="muted">Read-only runtime/model capability and reported CPU, RAM, storage and GPU/NPU metadata. Model, runtime and accelerator evidence freshness are shown separately; prompts, model contents and local file paths are never displayed.</p>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Installed model and runtime inventory table"><table><thead><tr><th>Device</th><th>Model</th><th>Model version</th><th>Family</th><th>Runtime</th><th>Availability</th><th>Capabilities</th><th>Hardware (reported)</th><th>RAM fit (estimate)</th><th>Evidence</th></tr></thead><tbody id="model-inventory"><tr><td colspan="10" class="empty">No authenticated model/runtime inventory is available.</td></tr></tbody></table></div>
     </section>
+    <section class="panel" aria-labelledby="task-match-heading">
+      <div class="section-title"><div><p class="eyebrow">EVIDENCE-QUALIFIED POLICY CHECK</p><h2 id="task-match-heading">Check an installed model for a task</h2></div><span class="pill">Read-only · no dispatch</span></div>
+      <p class="muted">Ask the authenticated control plane to evaluate one currently installed model against a task requirement. The server-side policy matcher is authoritative. Unknown, estimated or stale evidence is never upgraded to a compatible result. This check does not select, start, install or distribute a model.</p>
+      <div class="task-match-controls">
+        <label for="task-match-target">Installed device and model
+          <select id="task-match-target"><option value="">No current installed model choices</option></select>
+        </label>
+        <label for="task-match-capability">Required capability
+          <select id="task-match-capability">
+            <option value="chat">Chat</option><option value="reasoning">Reasoning</option>
+            <option value="coding">Coding</option><option value="vision">Vision</option>
+            <option value="embeddings">Embeddings</option><option value="tool_use">Tool use</option>
+            <option value="streaming">Streaming</option><option value="audio_input">Audio input</option>
+            <option value="audio_output">Audio output</option>
+          </select>
+        </label>
+        <label for="task-match-context">Minimum context tokens (optional)
+          <input id="task-match-context" type="number" min="1" max="9007199254740991" step="1" inputmode="numeric" placeholder="No minimum">
+        </label>
+        <label for="task-match-memory">Minimum memory MiB (optional)
+          <input id="task-match-memory" type="number" min="1" max="9007199254740991" step="1" inputmode="numeric" placeholder="No minimum">
+        </label>
+        <button id="task-match-run" class="button" type="button" disabled>Check task match</button>
+      </div>
+      <p id="task-match-status" class="muted" role="status" aria-live="polite">Connect to an authenticated control-plane service with the opt-in model-task-match route to enable this check.</p>
+      <div id="task-match-result" class="task-match-result" hidden aria-live="polite"></div>
+    </section>
     <section class="panel" aria-labelledby="model-choices-heading">
       <div class="section-title"><div><p class="eyebrow">CUSTOMER MODEL CHOICES</p><h2 id="model-choices-heading">Available local model candidates</h2></div><span class="pill">Catalogue only · no distribution</span></div>
       <p class="muted">Plain-language descriptions for customer planning. These are candidate models, not tenant-approved artifacts. Exact version, quantisation, digest, licence, download size and device compatibility must be verified before an administrator can approve distribution. No model is downloaded from this screen.</p>
