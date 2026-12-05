@@ -445,6 +445,40 @@ mod tests {
         assert!(*retry_store.anchored.lock().unwrap());
     }
 
+    struct RejectSession;
+
+    impl OperatorSessionVerifier for RejectSession {
+        fn verify_session(
+            &self,
+            _token: &str,
+            _now_unix_ms: u64,
+        ) -> Result<OperatorSessionClaims, ujani_enterprise_policy::operator_control_plane::OperatorAuthError> {
+            Err(ujani_enterprise_policy::operator_control_plane::OperatorAuthError::InvalidSignature)
+        }
+    }
+
+    #[tokio::test]
+    async fn invalid_or_revoked_session_is_rejected_before_external_anchor_append() {
+        let store = Store {
+            checkpoint: Mutex::new(Some(pending())),
+            anchored: Mutex::new(false),
+            fail_mark: false,
+        };
+        let anchor = Anchor::default();
+        let result = anchor_pending_consent_checkpoint(
+            &store,
+            &anchor,
+            &Verify(true),
+            &RejectSession,
+            "untrusted-or-revoked-session",
+            1_000_001,
+        )
+        .await;
+        assert_eq!(result, Err(ConsentAnchorWorkflowError::Forbidden));
+        assert!(anchor.read_current("tenant-a").await.unwrap().is_none());
+        assert!(!*store.anchored.lock().unwrap());
+    }
+
     #[tokio::test]
     async fn viewer_and_expired_admin_cannot_anchor() {
         let store = Store {
