@@ -184,9 +184,7 @@ mod tests {
     #[derive(Default)]
     struct Anchor {
         current: Mutex<HashMap<String, AnchorReceipt>>,
-        idempotency: Mutex<
-            HashMap<(String, String), (ConsentAuditCheckpoint, AnchorReceipt)>,
-        >,
+        idempotency: Mutex<HashMap<(String, String), (ConsentAuditCheckpoint, AnchorReceipt)>>,
     }
     impl ConsentAuditAnchor for Anchor {
         fn compare_and_append<'a>(
