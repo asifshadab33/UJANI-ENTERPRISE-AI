@@ -14,6 +14,22 @@ use crate::consent_anchor::{
 use ujani_enterprise_policy::operator_control_plane::{
     OperatorRole, OperatorSessionClaims, OperatorSessionVerifier,
 };
+use ujani_enterprise_policy::operator_session_revocation::{
+    OperatorSessionRevocationStore, RevocableOperatorSessionVerifier,
+};
+
+/// Marker for verifiers that perform durable nonce-revocation checks on every request.
+/// The standard implementation is RevocableOperatorSessionVerifier; hosts may
+/// implement this only for an equivalent fail-closed revocation-aware verifier.
+pub trait RevocationCheckedOperatorSessionVerifier: OperatorSessionVerifier {}
+
+impl<V, R> RevocationCheckedOperatorSessionVerifier
+    for RevocableOperatorSessionVerifier<V, R>
+where
+    V: OperatorSessionVerifier,
+    R: OperatorSessionRevocationStore,
+{
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PendingCheckpointStoreError {
@@ -75,7 +91,7 @@ where
     S: PendingConsentCheckpointStore,
     A: ConsentAuditAnchor,
     V: AnchorReceiptVerifier,
-    SV: OperatorSessionVerifier,
+    SV: RevocationCheckedOperatorSessionVerifier,
 {
     if session_token.is_empty() || session_token.len() > 8 * 1024 {
         return Err(ConsentAnchorWorkflowError::Forbidden);
@@ -126,7 +142,7 @@ where
 mod tests {
     use super::*;
     use crate::consent_anchor::{AnchorReceipt, CHECKPOINT_SCHEMA_VERSION};
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::sync::Mutex;
     use ujani_enterprise_policy::operator_control_plane::{
         OperatorSessionKeyRing, OperatorSessionProviderVerifier,
@@ -301,12 +317,15 @@ mod tests {
     fn session(
         role: OperatorRole,
     ) -> (
-        OperatorSessionProviderVerifier<OperatorSessionKeyRing>,
+        RevocableOperatorSessionVerifier<
+            OperatorSessionProviderVerifier<OperatorSessionKeyRing>,
+            MemoryRevocations,
+        >,
         String,
     ) {
         let mut key = [0u8; 32];
         getrandom::fill(&mut key).expect("OS CSPRNG should be available in tests");
-        let verifier = OperatorSessionProviderVerifier::new(
+        let signer = OperatorSessionProviderVerifier::new(
             OperatorSessionKeyRing::new("test-session-key", vec![("test-session-key".into(), key)])
                 .unwrap(),
         );
@@ -318,9 +337,10 @@ mod tests {
             expires_at_unix_ms: 1_100_000,
             nonce: [9; 16],
         };
-        let token = verifier
+        let token = signer
             .mint_after_identity_verification(&claims, 1_000_000)
             .unwrap();
+        let verifier = RevocableOperatorSessionVerifier::new(signer, MemoryRevocations::default());
         (verifier, token)
     }
 
@@ -515,6 +535,44 @@ mod tests {
         assert!(!*revoked_store.anchored.lock().unwrap());
     }
 
+    #[derive(Default)]
+    struct MemoryRevocations(Mutex<HashSet<(String, String, [u8; 16])>>);
+
+    impl OperatorSessionRevocationStore for MemoryRevocations {
+        fn is_revoked(
+            &self,
+            tenant_id: &str,
+            subject_id: &str,
+            nonce: &[u8; 16],
+            _now_unix_ms: u64,
+        ) -> Result<bool, ujani_enterprise_policy::operator_session_revocation::SessionRevocationStoreError> {
+            let entries = self.0.lock().map_err(|_| {
+                ujani_enterprise_policy::operator_session_revocation::SessionRevocationStoreError::IntegrityFailure
+            })?;
+            Ok(entries.contains(&(tenant_id.to_owned(), subject_id.to_owned(), *nonce)))
+        }
+
+        fn revoke(
+            &self,
+            tenant_id: &str,
+            subject_id: &str,
+            nonce: &[u8; 16],
+            expires_at_unix_ms: u64,
+            now_unix_ms: u64,
+        ) -> Result<(), ujani_enterprise_policy::operator_session_revocation::SessionRevocationStoreError> {
+            if expires_at_unix_ms <= now_unix_ms {
+                return Err(
+                    ujani_enterprise_policy::operator_session_revocation::SessionRevocationStoreError::IntegrityFailure
+                );
+            }
+            let mut entries = self.0.lock().map_err(|_| {
+                ujani_enterprise_policy::operator_session_revocation::SessionRevocationStoreError::IntegrityFailure
+            })?;
+            entries.insert((tenant_id.to_owned(), subject_id.to_owned(), *nonce));
+            Ok(())
+        }
+    }
+
     struct RejectSession;
 
     impl OperatorSessionVerifier for RejectSession {
@@ -531,6 +589,8 @@ mod tests {
             )
         }
     }
+
+    impl RevocationCheckedOperatorSessionVerifier for RejectSession {}
 
     #[tokio::test]
     async fn invalid_or_revoked_session_is_rejected_before_external_anchor_append() {
