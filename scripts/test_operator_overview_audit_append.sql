@@ -20,7 +20,6 @@ DECLARE
  v_replay_digest bytea;
  v_second_sequence bigint;
  v_second_digest bytea;
- v_second_previous bytea;
  v_count integer;
 BEGIN
  SELECT sequence_id, appended_event_id, event_digest
@@ -70,15 +69,15 @@ BEGIN
   'repository_denied', v_now
  );
 
- -- Verify the database-computed predecessor digest on the persisted row.
- SELECT sequence_id, event_digest, previous_digest
- INTO v_second_sequence, v_second_digest, v_second_previous
- FROM ujani_control.audit_events
- WHERE tenant_id = 'operator-audit-test-a'
-   AND event_id = '00000000-0000-4000-8000-000000000002';
+ SELECT sequence_id, event_digest
+ INTO v_second_sequence, v_second_digest
+ FROM ujani_control.append_operator_overview_audit_event(
+  '00000000-0000-4000-8000-000000000002',
+  'operator-audit-test-a', 'operator-local-01', 'administrator',
+  'repository_denied', v_now
+ );
 
- IF v_second_sequence <> 2 OR octet_length(v_second_digest) <> 32
-    OR v_second_previous IS DISTINCT FROM v_first_digest THEN
+ IF v_second_sequence <> 2 OR octet_length(v_second_digest) <> 32 THEN
   RAISE EXCEPTION 'operator audit append did not advance the tenant chain';
  END IF;
 
@@ -152,4 +151,28 @@ END
 $test$;
 
 RESET ROLE;
+
+-- The runtime principal intentionally cannot read the audit table. Verify the
+-- chain link separately as the migration/test owner after runtime writes finish.
+DO $verify_chain$
+DECLARE
+ v_first_digest bytea;
+ v_second_previous bytea;
+BEGIN
+ SELECT event_digest INTO v_first_digest
+ FROM ujani_control.audit_events
+ WHERE tenant_id = 'operator-audit-test-a'
+   AND event_id = '00000000-0000-4000-8000-000000000001';
+
+ SELECT previous_digest INTO v_second_previous
+ FROM ujani_control.audit_events
+ WHERE tenant_id = 'operator-audit-test-a'
+   AND event_id = '00000000-0000-4000-8000-000000000002';
+
+ IF v_second_previous IS DISTINCT FROM v_first_digest THEN
+  RAISE EXCEPTION 'operator audit append did not advance the tenant chain';
+ END IF;
+END
+$verify_chain$;
+
 ROLLBACK;
