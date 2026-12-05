@@ -222,6 +222,7 @@ function validModelTaskMatchResponse(data, choice, now = trustedDisplayNow()) {
       || !Number.isSafeInteger(data.matched_at_unix_ms) || data.matched_at_unix_ms <= 0
       || !Number.isFinite(now) || data.matched_at_unix_ms > now + MAX_OVERVIEW_CLOCK_SKEW_MS
       || !snapshotIsFresh(data.inventory_generated_at_unix_ms, now)
+      || !snapshotIsFresh(data.matched_at_unix_ms, now)
       || data.matched_at_unix_ms < data.inventory_generated_at_unix_ms) return false;
   const result = data.result;
   if (!result || typeof result !== "object" || Array.isArray(result)
