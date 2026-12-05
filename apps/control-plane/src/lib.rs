@@ -38,18 +38,23 @@ use axum::routing::{get, post};
 use axum::Router;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use ujani_enterprise_policy::operator_control_plane::{
-    OperatorAuditSink, OperatorControlPlane, OperatorOverviewRepository, OperatorServiceError,
-    OperatorSessionVerifier,
+    OperatorAuditSink, OperatorControlPlane, OperatorModelTaskMatchRequest,
+    OperatorOverviewRepository, OperatorServiceError, OperatorSessionVerifier,
 };
 use ujani_enterprise_policy::operator_cookie::extract_operator_session_cookie;
 use ujani_enterprise_policy::operator_http_contract::{
-    resolve_route, HttpMethod, OperatorHttpRoute, MAX_DEVICE_INGEST_BODY_BYTES,
+    decode_model_task_match_request, resolve_route, HttpMethod, OperatorHttpRoute,
+    MAX_DEVICE_INGEST_BODY_BYTES, MAX_MODEL_TASK_MATCH_BODY_BYTES,
 };
 use ujani_enterprise_policy::operator_session_revocation::{
     OperatorSessionRevocationStore, RevocableOperatorSessionVerifier,
 };
 
 pub const OPERATOR_OVERVIEW_PATH: &str = "/api/v1/operator/overview";
+pub const OPERATOR_MODEL_TASK_MATCH_PATH: &str = "/api/v1/operator/model-task-match";
+pub const OPERATOR_MODEL_TASK_MATCH_BODY_TIMEOUT: Duration = Duration::from_secs(2);
+pub const MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS: usize = 8;
+pub const MAX_MODEL_TASK_MATCH_RESPONSE_BYTES: usize = 8 * 1024;
 pub const DEVICE_TELEMETRY_ROUTE_PATTERN: &str = "/api/v1/devices/{device_id}/telemetry";
 pub const DEVICE_TELEMETRY_BODY_TIMEOUT: Duration = Duration::from_secs(2);
 pub const DEVICE_TELEMETRY_SERVICE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -90,6 +95,39 @@ where
     }
 }
 
+/// Read-only task-match service port; implementations must derive tenant and role
+/// from the verified session, read only that tenant's inventory and durably audit.
+pub trait OperatorModelTaskMatchService: Send + Sync + 'static {
+    fn match_model_task_json(
+        &self,
+        session_token: &str,
+        request: OperatorModelTaskMatchRequest,
+        now_unix_ms: u64,
+    ) -> Result<String, OperatorServiceError>;
+}
+
+impl<V, S, R, A> OperatorModelTaskMatchService
+    for OperatorControlPlane<RevocableOperatorSessionVerifier<V, S>, R, A>
+where
+    V: OperatorSessionVerifier + 'static,
+    S: OperatorSessionRevocationStore + 'static,
+    R: OperatorOverviewRepository + 'static,
+    A: OperatorAuditSink + 'static,
+{
+    fn match_model_task_json(
+        &self,
+        session_token: &str,
+        request: OperatorModelTaskMatchRequest,
+        now_unix_ms: u64,
+    ) -> Result<String, OperatorServiceError> {
+        self.match_model_task_request(session_token, &request, now_unix_ms)
+            .and_then(|result| {
+                result
+                    .to_json_v1()
+                    .map_err(|_| OperatorServiceError::InvalidOverview)
+            })
+    }
+}
 /// The untrusted transport envelope passed to the injected device service.
 /// The raw body is unchanged from the bytes received by Axum. Only headers in
 /// the reserved x-ujani-device-* namespace are forwarded; the adapter does not
@@ -137,8 +175,10 @@ pub trait DeviceTelemetryIngestService: Send + Sync + 'static {
 struct AppState {
     service: Arc<dyn OperatorOverviewService>,
     telemetry: Option<Arc<dyn DeviceTelemetryIngestService>>,
+    model_task_match: Option<Arc<dyn OperatorModelTaskMatchService>>,
     overview_slots: Arc<Semaphore>,
     telemetry_slots: Arc<Semaphore>,
+    model_task_match_slots: Arc<Semaphore>,
 }
 
 /// Build the overview-only router. Device telemetry remains unavailable unless
@@ -149,8 +189,10 @@ pub fn router(service: Arc<dyn OperatorOverviewService>) -> Router {
         AppState {
             service,
             telemetry: None,
+            model_task_match: None,
             overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
             telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
+            model_task_match_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS)),
         },
         false,
     )
@@ -168,8 +210,10 @@ pub fn router_with_device_telemetry(
         AppState {
             service,
             telemetry: Some(telemetry),
+            model_task_match: None,
             overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
             telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
+            model_task_match_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS)),
         },
         true,
     )
@@ -177,6 +221,12 @@ pub fn router_with_device_telemetry(
 
 fn build_router(state: AppState, enable_telemetry: bool) -> Router {
     let mut app = Router::new().route(OPERATOR_OVERVIEW_PATH, get(operator_overview));
+    if state.model_task_match.is_some() {
+        app = app.route(
+            OPERATOR_MODEL_TASK_MATCH_PATH,
+            post(operator_model_task_match),
+        );
+    }
     if enable_telemetry {
         app = app.route(DEVICE_TELEMETRY_ROUTE_PATTERN, post(device_telemetry));
     }
@@ -185,6 +235,39 @@ fn build_router(state: AppState, enable_telemetry: bool) -> Router {
         .with_state(state)
 }
 
+/// Enable the read-only model-match endpoint only when a trusted service is injected.
+pub fn router_with_model_task_match(
+    service: Arc<dyn OperatorOverviewService>,
+    model_task_match: Arc<dyn OperatorModelTaskMatchService>,
+) -> Router {
+    let state = AppState {
+        service,
+        telemetry: None,
+        model_task_match: Some(model_task_match),
+        overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
+        telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
+        model_task_match_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS)),
+    };
+    build_router(state, false)
+}
+
+/// Enable both signed device telemetry ingress and advisory model matching only
+/// when the host injects both trusted, tenant-scoped services.
+pub fn router_with_device_telemetry_and_model_task_match(
+    service: Arc<dyn OperatorOverviewService>,
+    telemetry: Arc<dyn DeviceTelemetryIngestService>,
+    model_task_match: Arc<dyn OperatorModelTaskMatchService>,
+) -> Router {
+    let state = AppState {
+        service,
+        telemetry: Some(telemetry),
+        model_task_match: Some(model_task_match),
+        overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
+        telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
+        model_task_match_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS)),
+    };
+    build_router(state, true)
+}
 async fn operator_overview(
     State(state): State<AppState>,
     OriginalUri(uri): OriginalUri,
@@ -278,6 +361,132 @@ async fn operator_overview(
             json_response(StatusCode::UNAUTHORIZED, r#"{"error":"unauthorized"}"#)
         }
         Ok(Err(_)) | Err(_) => json_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            r#"{"error":"service_unavailable"}"#,
+        ),
+    }
+}
+
+async fn operator_model_task_match(
+    State(state): State<AppState>,
+    OriginalUri(uri): OriginalUri,
+    request: Request,
+) -> Response {
+    if uri.query().is_some() {
+        return json_response(StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#);
+    }
+    let Some(contract) = resolve_route(HttpMethod::Post, uri.path()) else {
+        return json_response(StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#);
+    };
+    if contract.route != OperatorHttpRoute::OperatorModelTaskMatch
+        || contract.max_body_bytes != MAX_MODEL_TASK_MATCH_BODY_BYTES
+    {
+        return json_response(StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#);
+    }
+    let Some(service) = state.model_task_match.as_ref().cloned() else {
+        return json_response(StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#);
+    };
+    let (parts, body) = request.into_parts();
+    if is_cross_site_browser_request(&parts.headers) {
+        return json_response(
+            StatusCode::FORBIDDEN,
+            r#"{"error":"cross_origin_request_rejected"}"#,
+        );
+    }
+    if !is_json_content_type(&parts.headers) {
+        return json_response(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            r#"{"error":"unsupported_media_type"}"#,
+        );
+    }
+    let declared = match declared_content_length(&parts.headers) {
+        Ok(value) => value,
+        Err(()) => {
+            return json_response(
+                StatusCode::BAD_REQUEST,
+                r#"{"error":"invalid_request_framing"}"#,
+            )
+        }
+    };
+    if declared.is_some_and(|length| length > contract.max_body_bytes) {
+        return json_response(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            r#"{"error":"request_body_too_large"}"#,
+        );
+    }
+    let raw = match tokio::time::timeout(
+        OPERATOR_MODEL_TASK_MATCH_BODY_TIMEOUT,
+        to_bytes(body, contract.max_body_bytes),
+    )
+    .await
+    {
+        Ok(Ok(bytes)) if !bytes.is_empty() => bytes,
+        Ok(Ok(_)) => {
+            return json_response(StatusCode::BAD_REQUEST, r#"{"error":"empty_request_body"}"#)
+        }
+        Ok(Err(_)) => {
+            return json_response(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                r#"{"error":"request_body_too_large_or_invalid"}"#,
+            )
+        }
+        Err(_) => {
+            return json_response(
+                StatusCode::REQUEST_TIMEOUT,
+                r#"{"error":"request_body_timeout"}"#,
+            )
+        }
+    };
+    let match_request = match decode_model_task_match_request(&raw) {
+        Ok(value) => value,
+        Err(_) => return json_response(StatusCode::BAD_REQUEST, r#"{"error":"invalid_request"}"#),
+    };
+    let cookies: Result<Vec<&str>, _> = parts
+        .headers
+        .get_all(COOKIE)
+        .iter()
+        .map(HeaderValue::to_str)
+        .collect();
+    let Ok(cookies) = cookies else {
+        return json_response(StatusCode::UNAUTHORIZED, r#"{"error":"unauthorized"}"#);
+    };
+    let Ok(token) = extract_operator_session_cookie(&cookies) else {
+        return json_response(StatusCode::UNAUTHORIZED, r#"{"error":"unauthorized"}"#);
+    };
+    let Some(now) = current_unix_time_ms() else {
+        return json_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            r#"{"error":"service_unavailable"}"#,
+        );
+    };
+    let permit = match state.model_task_match_slots.clone().try_acquire_owned() {
+        Ok(value) => value,
+        Err(_) => {
+            return json_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                r#"{"error":"service_unavailable"}"#,
+            )
+        }
+    };
+    let token = token.to_owned();
+    match tokio::task::spawn_blocking(move || {
+        let _permit: OwnedSemaphorePermit = permit;
+        service.match_model_task_json(&token, match_request, now)
+    })
+    .await
+    {
+        Ok(Ok(body)) if body.len() <= MAX_MODEL_TASK_MATCH_RESPONSE_BYTES => {
+            json_response(StatusCode::OK, body)
+        }
+        Ok(Ok(_)) => json_response(StatusCode::BAD_GATEWAY, r#"{"error":"invalid_response"}"#),
+        Ok(Err(error)) => {
+            let status = StatusCode::from_u16(
+                ujani_enterprise_policy::operator_http_contract::service_error_status(error),
+            )
+            .unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
+            json_response(status, r#"{"error":"request_unavailable"}"#)
+        }
+        Err(_) => json_response(
             StatusCode::SERVICE_UNAVAILABLE,
             r#"{"error":"service_unavailable"}"#,
         ),
@@ -1050,12 +1259,137 @@ mod tests {
         format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32))
     }
 
+    struct MockModelTaskMatchService {
+        calls: AtomicUsize,
+        response: String,
+    }
+    impl OperatorModelTaskMatchService for MockModelTaskMatchService {
+        fn match_model_task_json(
+            &self,
+            _token: &str,
+            request: OperatorModelTaskMatchRequest,
+            _now: u64,
+        ) -> Result<String, OperatorServiceError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if request.device_id != "device-01" {
+                return Err(OperatorServiceError::ModelInventoryUnavailable);
+            }
+            Ok(self.response.clone())
+        }
+    }
+    fn task_match_request(body: &[u8]) -> HttpRequest<Body> {
+        HttpRequest::builder()
+            .method(Method::POST)
+            .uri(OPERATOR_MODEL_TASK_MATCH_PATH)
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_vec()))
+            .unwrap()
+    }
+    fn mock_task_match_service() -> Arc<MockModelTaskMatchService> {
+        Arc::new(MockModelTaskMatchService {
+            calls: AtomicUsize::new(0),
+            response: r#"{"schema_version":1,"device_id":"device-01","inventory_generated_at_unix_ms":1000,"matched_at_unix_ms":1001,"result":{"model_ref":"qwen2.5:7b","status":"unknown","reasons":["evidence_confidence_not_verified"],"evidence_confidence":"reported"}}"#.into(),
+        })
+    }
     fn request(method: Method, uri: &str) -> HttpRequest<Body> {
         HttpRequest::builder()
             .method(method)
             .uri(uri)
             .body(Body::empty())
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn default_router_keeps_model_task_match_endpoint_disabled() {
+        let overview = Arc::new(MockService::success());
+        let response = router(overview.clone()).oneshot(task_match_request(br#"{"device_id":"device-01","model_ref":"qwen2.5:7b","requirements":{"required_capabilities":["chat"]}}"#)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(overview.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn opted_in_task_match_route_requires_session_before_service_dispatch() {
+        let overview = Arc::new(MockService::success());
+        let matcher = mock_task_match_service();
+        let app = router_with_model_task_match(overview, matcher.clone());
+        let response = app.clone().oneshot(task_match_request(br#"{"device_id":"device-01","model_ref":"qwen2.5:7b","requirements":{"required_capabilities":["chat"]}}"#)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(matcher.calls.load(Ordering::SeqCst), 0);
+        let mut request = task_match_request(br#"{"device_id":"device-01","model_ref":"qwen2.5:7b","requirements":{"required_capabilities":["chat"]}}"#);
+        request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(matcher.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn task_match_route_rejects_cross_site_and_unknown_fields_before_dispatch() {
+        let matcher = mock_task_match_service();
+        let app = router_with_model_task_match(Arc::new(MockService::success()), matcher.clone());
+        let mut cross_site = task_match_request(br#"{"device_id":"device-01","model_ref":"qwen2.5:7b","requirements":{"required_capabilities":["chat"]}}"#);
+        cross_site
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        cross_site
+            .headers_mut()
+            .insert("sec-fetch-site", HeaderValue::from_static("cross-site"));
+        let response = app.clone().oneshot(cross_site).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        let mut unknown = task_match_request(br#"{"device_id":"device-01","model_ref":"qwen2.5:7b","tenant_id":"attacker","requirements":{"required_capabilities":["chat"]}}"#);
+        unknown
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let response = app.oneshot(unknown).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(matcher.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn task_match_route_rejects_oversized_body_before_service_dispatch() {
+        let matcher = mock_task_match_service();
+        let mut request = task_match_request(&vec![b'x'; MAX_MODEL_TASK_MATCH_BODY_BYTES + 1]);
+        request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        request.headers_mut().insert(
+            CONTENT_LENGTH,
+            HeaderValue::from_str(&(MAX_MODEL_TASK_MATCH_BODY_BYTES + 1).to_string()).unwrap(),
+        );
+        let response =
+            router_with_model_task_match(Arc::new(MockService::success()), matcher.clone())
+                .oneshot(request)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(matcher.calls.load(Ordering::SeqCst), 0);
+    }
+    #[tokio::test]
+    async fn combined_router_exposes_both_ingest_and_read_only_model_match_ports() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+        let matcher = mock_task_match_service();
+        let app = router_with_device_telemetry_and_model_task_match(
+            Arc::new(MockService::success()),
+            telemetry.clone(),
+            matcher.clone(),
+        );
+        let mut match_request = task_match_request(
+            br#"{"device_id":"device-01","model_ref":"qwen2.5:7b","requirements":{"required_capabilities":["chat"]}}"#,
+        );
+        match_request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let match_response = app.clone().oneshot(match_request).await.unwrap();
+        assert_eq!(match_response.status(), StatusCode::OK);
+        assert_eq!(matcher.calls.load(Ordering::SeqCst), 1);
+
+        let telemetry_response = app
+            .oneshot(telemetry_request(br#"{"schema_version":2}"#.to_vec()))
+            .await
+            .unwrap();
+        assert_eq!(telemetry_response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
@@ -1070,8 +1404,10 @@ mod tests {
         let state = AppState {
             service: service.clone(),
             telemetry: None,
+            model_task_match: None,
             telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
             overview_slots: Arc::new(Semaphore::new(1)),
+            model_task_match_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS)),
         };
         let app = build_router(state, false);
 
@@ -1117,8 +1453,10 @@ mod tests {
         let state = AppState {
             service: service.clone(),
             telemetry: None,
+            model_task_match: None,
             telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
             overview_slots: Arc::new(Semaphore::new(0)),
+            model_task_match_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS)),
         };
         let mut request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
         let _ = request
@@ -1140,8 +1478,10 @@ mod tests {
         let state = AppState {
             service: Arc::new(OversizedOverviewService),
             telemetry: None,
+            model_task_match: None,
             telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
             overview_slots: Arc::new(Semaphore::new(1)),
+            model_task_match_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS)),
         };
         let app = build_router(state, false);
         let mut request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
@@ -1164,8 +1504,10 @@ mod tests {
         let state = AppState {
             service: service.clone(),
             telemetry: None,
+            model_task_match: None,
             telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
             overview_slots: Arc::new(Semaphore::new(1)),
+            model_task_match_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS)),
         };
         let app = build_router(state, false);
 
