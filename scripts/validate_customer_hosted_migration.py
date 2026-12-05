@@ -643,7 +643,8 @@ def main() -> None:
         "p_tenant_id IS DISTINCT FROM v_context_tenant",
         "'operator.overview.read'",
         "'read_succeeded', 'repository_denied', 'invalid_overview'",
-        "gen_random_uuid()",
+        "ON CONFLICT (event_id) DO NOTHING",
+        "p_event_id IS NULL",
         "REVOKE ALL ON FUNCTION",
         "GRANT EXECUTE ON FUNCTION",
     ):
@@ -655,6 +656,7 @@ def main() -> None:
     for required in (
         "SET LOCAL ROLE ujani_runtime",
         "operator audit append did not return a database-computed first chain entry",
+        "conflicting event UUID payload unexpectedly succeeded",
         "v_second_previous IS DISTINCT FROM v_first_digest",
         "cross-tenant operator audit append unexpectedly succeeded",
         "invalid operator role unexpectedly persisted",
