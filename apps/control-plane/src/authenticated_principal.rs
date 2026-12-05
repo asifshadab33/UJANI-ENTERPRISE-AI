@@ -99,6 +99,10 @@ fn bounded_identifier(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'@' | b':'))
 }
 
+fn bounded_idp_subject(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 512 && !value.chars().any(char::is_control)
+}
+
 /// Create a principal only from a successful server-side verifier result.
 pub fn authenticate_identity<V: IdentityAssertionVerifier>(
     verifier: &V,
@@ -163,14 +167,19 @@ pub fn authenticate_identity<V: IdentityAssertionVerifier>(
 /// untrusted tenant/role claim inside an identity token.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActiveOperatorMembership {
+    /// UJANI's tenant identifier, resolved from the authoritative directory.
     pub tenant_id: String,
+    /// Tenant-local UJANI subject key used by policy and audit records.
     pub subject_id: String,
+    /// Exact immutable subject value from the verified IdP assertion.
+    pub idp_subject: String,
     pub role: OperatorRole,
 }
 
 /// Durable membership lookup. Implementations must bind the immutable IdP
 /// issuer+subject pair to exactly one active tenant membership and current
-/// role, apply account/tenant suspension immediately, and fail closed on outage.
+/// role, return both the tenant-local UJANI subject key and original IdP subject,
+/// apply account/tenant suspension immediately, and fail closed on outage.
 pub trait OperatorMembershipRepository: Send + Sync {
     fn find_active_membership(
         &self,
@@ -251,7 +260,7 @@ where
             IdentityError::IssuerOrAudienceMismatch,
         ));
     }
-    if !bounded_identifier(&claims.subject_id) {
+    if !bounded_idp_subject(&claims.subject_id) {
         return Err(IdentitySessionError::Identity(
             IdentityError::InvalidIdentityClaims,
         ));
@@ -291,10 +300,13 @@ where
             }
         })?
         .ok_or(IdentitySessionError::MembershipNotFound)?;
-    if resolved.subject_id != claims.subject_id {
+    if resolved.idp_subject != claims.subject_id {
         return Err(IdentitySessionError::MembershipMismatch);
     }
-    if !bounded_identifier(&resolved.tenant_id) || !bounded_identifier(&resolved.subject_id) {
+    if !bounded_identifier(&resolved.tenant_id)
+        || !bounded_identifier(&resolved.subject_id)
+        || !bounded_idp_subject(&resolved.idp_subject)
+    {
         return Err(IdentitySessionError::InvalidMembership);
     }
 
@@ -805,7 +817,8 @@ mod tests {
         };
         let directory = FakeMembership(Ok(Some(ActiveOperatorMembership {
             tenant_id: "tenant-from-directory".into(),
-            subject_id: "subject-01".into(),
+            subject_id: "operator-01".into(),
+            idp_subject: "subject-01".into(),
             role: OperatorRole::Administrator,
         })));
         let signer = OperatorSessionProviderVerifier::new(
@@ -827,7 +840,7 @@ mod tests {
             verified.tenant_id, "tenant-from-directory",
             "tenant must come from the authoritative directory, not the IdP claim"
         );
-        assert_eq!(verified.subject_id, "subject-01");
+        assert_eq!(verified.subject_id, "operator-01");
         assert_eq!(
             verified.role,
             ujani_enterprise_policy::operator_control_plane::OperatorRole::Administrator
@@ -851,10 +864,11 @@ mod tests {
         identity.issued_at_unix_ms = NOW + MAX_CLOCK_SKEW_MS;
         identity.expires_at_unix_ms = identity.issued_at_unix_ms + MAX_IDENTITY_TTL_MS;
         let subject = identity.subject_id.clone();
-        let directory_tenant = format!("tenant-{}", "x".repeat(180));
+        let directory_tenant = format!("tenant-{}", "x".repeat(100));
         let directory = FakeMembership(Ok(Some(ActiveOperatorMembership {
             tenant_id: directory_tenant.clone(),
-            subject_id: subject.clone(),
+            subject_id: "operator-long-subject".into(),
+            idp_subject: subject.clone(),
             role: OperatorRole::Administrator,
         })));
         let signer = OperatorSessionProviderVerifier::new(
@@ -875,7 +889,7 @@ mod tests {
         )
         .unwrap();
         let verified = signer.verify_session(&token, NOW).unwrap();
-        assert_eq!(verified.subject_id, subject, "verified subject must be preserved unchanged");
+        assert_eq!(verified.subject_id, "operator-long-subject");
         assert_eq!(verified.tenant_id, directory_tenant);
         assert_eq!(
             verified.expires_at_unix_ms,
@@ -921,7 +935,8 @@ mod tests {
                 &idp,
                 &FakeMembership(Ok(Some(ActiveOperatorMembership {
                     tenant_id: "tenant-a".into(),
-                    subject_id: "different-subject".into(),
+                    subject_id: "operator-01".into(),
+                    idp_subject: "different-subject".into(),
                     role: OperatorRole::Operator,
                 }))),
                 &FixedNonce([9; 16]),
