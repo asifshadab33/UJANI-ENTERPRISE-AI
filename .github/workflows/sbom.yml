@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "sbom/**"]
   pull_request:
-    branches: [main, feat/operator-console-task-match-20261205]
+    branches: [main, feat/control-plane-model-task-match-http-integration-20261205]
   schedule:
     - cron: "41 3 * * 1"
   workflow_dispatch:
