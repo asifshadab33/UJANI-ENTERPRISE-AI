@@ -18,6 +18,8 @@
 pub mod authenticated_principal;
 /// Contract for an independently administered monotonic consent-audit anchor.
 pub mod consent_anchor;
+/// Pending-to-anchored consent authority coordinator.
+pub mod consent_authority;
 
 use std::future::Future;
 use std::pin::Pin;
