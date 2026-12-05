@@ -40,8 +40,9 @@ def missing_lab_evidence(evidence: set[str]) -> list[str]:
 
 
 def lab_ready(evidence: set[str]) -> bool:
-    """Legacy set-only helper; a complete set is not proof of authenticity."""
-    return not missing_lab_evidence(evidence)
+    """Legacy set-only gate: labels alone can never establish operational readiness."""
+    del evidence
+    return False
 
 
 def validate_evidence_manifest(manifest: dict, now_unix_ms: int) -> list[str]:
@@ -117,6 +118,15 @@ def validate_evidence_manifest(manifest: dict, now_unix_ms: int) -> list[str]:
     return sorted(set(errors))
 
 
-def operational_evidence_ready(manifest: dict, now_unix_ms: int) -> bool:
-    """True only when every required evidence record is complete and current."""
-    return not validate_evidence_manifest(manifest, now_unix_ms)
+def operational_evidence_ready(manifest: dict, now_unix_ms: int, artifact_verifier=None) -> bool:
+    """Require both a complete manifest and an injected trusted artifact verifier.
+
+    The verifier must authenticate the referenced artifact, validate its digest,
+    signer/issuer and environment scope. Without that trusted verifier this gate
+    always fails closed.
+    """
+    if not callable(artifact_verifier):
+        return False
+    if validate_evidence_manifest(manifest, now_unix_ms):
+        return False
+    return all(artifact_verifier(record) is True for record in manifest["evidence"])
