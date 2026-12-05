@@ -52,6 +52,18 @@ BEGIN
   RAISE EXCEPTION 'idempotent operator audit retry changed its original chain receipt';
  END IF;
 
+ BEGIN
+  PERFORM *
+  FROM ujani_control.append_operator_overview_audit_event(
+   '00000000-0000-4000-8000-000000000001',
+   'operator-audit-test-a', 'operator-local-01', 'administrator',
+   'repository_denied', v_now
+  );
+  RAISE EXCEPTION 'conflicting event UUID payload unexpectedly succeeded';
+ EXCEPTION WHEN unique_violation THEN
+  NULL;
+ END;
+
  SELECT sequence_id, event_digest, previous_digest
  INTO v_second_sequence, v_second_digest, v_second_previous
  FROM ujani_control.append_operator_overview_audit_event(
