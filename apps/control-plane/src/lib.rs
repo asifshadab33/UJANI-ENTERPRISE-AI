@@ -50,6 +50,9 @@ use ujani_enterprise_policy::operator_session_revocation::{
     OperatorSessionRevocationStore, RevocableOperatorSessionVerifier,
 };
 
+/// Pending-to-anchored consent authority coordinator.
+pub mod consent_authority;
+
 pub const OPERATOR_OVERVIEW_PATH: &str = "/api/v1/operator/overview";
 pub const OPERATOR_MODEL_TASK_MATCH_PATH: &str = "/api/v1/operator/model-task-match";
 pub const OPERATOR_MODEL_TASK_MATCH_BODY_TIMEOUT: Duration = Duration::from_secs(2);
