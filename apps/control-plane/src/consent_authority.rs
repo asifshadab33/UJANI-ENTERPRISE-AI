@@ -82,9 +82,7 @@ where
     let session = session_verifier
         .verify_session(session_token, now_unix_ms)
         .map_err(|_| ConsentAnchorWorkflowError::Forbidden)?;
-    if session.role != OperatorRole::Administrator
-        || now_unix_ms >= session.expires_at_unix_ms
-    {
+    if session.role != OperatorRole::Administrator || now_unix_ms >= session.expires_at_unix_ms {
         return Err(ConsentAnchorWorkflowError::Forbidden);
     }
 
@@ -126,9 +124,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::consent_anchor::{AnchorReceipt, CHECKPOINT_SCHEMA_VERSION};
     use std::collections::HashMap;
     use std::sync::Mutex;
-    use crate::consent_anchor::{AnchorReceipt, CHECKPOINT_SCHEMA_VERSION};
     use ujani_enterprise_policy::operator_control_plane::{
         OperatorSessionKeyRing, OperatorSessionProviderVerifier,
     };
@@ -301,11 +299,8 @@ mod tests {
         String,
     ) {
         let verifier = OperatorSessionProviderVerifier::new(
-            OperatorSessionKeyRing::new(
-                "session-key-1",
-                vec![("session-key-1".into(), [7; 32])],
-            )
-            .unwrap(),
+            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])])
+                .unwrap(),
         );
         let claims = OperatorSessionClaims {
             subject_id: "subject-a".into(),
