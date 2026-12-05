@@ -1170,6 +1170,7 @@ byId("task-match-target").addEventListener("change", () => {
   byId("task-match-run").disabled = byId("task-match-target").value === "" || taskMatchInFlight;
   byId("task-match-result").replaceChildren();
   byId("task-match-result").hidden = true;
+  byId("task-match-status").textContent = "Selection changed. Any previous check was cancelled; run a new check for this model.";
 });
 demoButton.addEventListener("click", showDemoData);
 refreshButton.addEventListener("click", refreshOverview);
