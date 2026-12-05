@@ -8,6 +8,7 @@
 
 use std::future::Future;
 use std::pin::Pin;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const MAX_IDENTITY_FIELD_BYTES: usize = 128;
 pub const MAX_IDP_SUBJECT_BYTES: usize = 512;
@@ -240,6 +241,31 @@ impl SessionNonceSource for OsSessionNonceSource {
         Ok(nonce)
     }
 }
+/// Clock source used for identity validation and final session issuance.
+/// The clock is sampled again after asynchronous membership lookup so a slow
+/// directory cannot cause an already-expired assertion to mint a session.
+pub trait IdentityClock: Send + Sync {
+    fn now_unix_ms(&self) -> Result<u64, IdentityClockError>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IdentityClockError {
+    Unavailable,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SystemIdentityClock;
+
+impl IdentityClock for SystemIdentityClock {
+    fn now_unix_ms(&self) -> Result<u64, IdentityClockError> {
+        let millis = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| IdentityClockError::Unavailable)?
+            .as_millis();
+        u64::try_from(millis).map_err(|_| IdentityClockError::Unavailable)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IdentitySessionError {
     Identity(IdentityError),
@@ -250,26 +276,29 @@ pub enum IdentitySessionError {
     NonceUnavailable,
     InvalidNonce,
     SessionSigningUnavailable,
+    ClockUnavailable,
 }
 
 /// Authenticate the IdP assertion, resolve tenant and role from the authoritative
 /// membership repository, then mint a short-lived session using the injected
 /// protected MAC provider. No caller-supplied tenant or role is accepted.
-pub async fn issue_operator_session<V, M, N, P>(
+pub async fn issue_operator_session<V, M, N, P, C>(
     verifier: &V,
     membership: &M,
     nonce_source: &N,
     session_signer: &ujani_enterprise_policy::operator_control_plane::OperatorSessionProviderVerifier<P>,
     policy: &IdentityPolicy,
     assertion: &[u8],
-    now_unix_ms: u64,
+    clock: &C,
 ) -> Result<String, IdentitySessionError>
 where
     V: IdentityAssertionVerifier,
     M: OperatorMembershipRepository,
     N: SessionNonceSource,
     P: ujani_enterprise_policy::operator_control_plane::OperatorSessionMacProvider,
+    C: IdentityClock,
 {
+    let now_unix_ms = clock.now_unix_ms().map_err(|_| IdentitySessionError::ClockUnavailable)?;
     if assertion.is_empty() || assertion.len() > 16 * 1024 {
         return Err(IdentitySessionError::Identity(
             IdentityError::InvalidAssertion,
@@ -334,6 +363,25 @@ where
             }
         })?
         .ok_or(IdentitySessionError::MembershipNotFound)?;
+
+    // Directory I/O is asynchronous and may outlive the IdP assertion. Re-sample
+    // trusted time before minting; never issue a session using the pre-I/O time.
+    let issued_at_unix_ms = clock
+        .now_unix_ms()
+        .map_err(|_| IdentitySessionError::ClockUnavailable)?;
+    if claims.issued_at_unix_ms > issued_at_unix_ms.saturating_add(MAX_CLOCK_SKEW_MS)
+        || claims.expires_at_unix_ms <= issued_at_unix_ms
+        || claims.expires_at_unix_ms <= claims.issued_at_unix_ms
+        || claims
+            .expires_at_unix_ms
+            .saturating_sub(claims.issued_at_unix_ms)
+            > MAX_IDENTITY_TTL_MS
+    {
+        return Err(IdentitySessionError::Identity(
+            IdentityError::ExpiredOrExcessiveLifetime,
+        ));
+    }
+
     if resolved.idp_subject != claims.subject_id {
         return Err(IdentitySessionError::MembershipMismatch);
     }
@@ -365,14 +413,14 @@ where
         subject_id: resolved.subject_id,
         tenant_id: resolved.tenant_id,
         role,
-        issued_at_unix_ms: now_unix_ms,
-        expires_at_unix_ms: claims.expires_at_unix_ms.min(now_unix_ms.saturating_add(
+        issued_at_unix_ms,
+        expires_at_unix_ms: claims.expires_at_unix_ms.min(issued_at_unix_ms.saturating_add(
             ujani_enterprise_policy::operator_control_plane::OPERATOR_SESSION_MAX_TTL_MS,
         )),
         nonce,
     };
     session_signer
-        .mint_after_identity_verification(&session_claims, now_unix_ms)
+        .mint_after_identity_verification(&session_claims, issued_at_unix_ms)
         .map_err(|_| IdentitySessionError::SessionSigningUnavailable)
 }
 
@@ -481,6 +529,13 @@ mod tests {
     }
 
     const NOW: u64 = 1_000_000;
+
+    struct FixedClock(u64);
+    impl IdentityClock for FixedClock {
+        fn now_unix_ms(&self) -> Result<u64, IdentityClockError> {
+            Ok(self.0)
+        }
+    }
 
     struct NeverCalledVerifier;
 
@@ -868,6 +923,79 @@ mod tests {
         assert_ne!(first, second);
     }
 
+    struct AdvancingMembership {
+        now: std::sync::Arc<std::sync::atomic::AtomicU64>,
+        membership: ActiveOperatorMembership,
+    }
+
+    impl OperatorMembershipRepository for AdvancingMembership {
+        fn find_active_membership<'a>(
+            &'a self,
+            issuer: &'a str,
+            idp_subject: &'a str,
+            _now_unix_ms: u64,
+        ) -> Pin<
+            Box<
+                dyn Future<Output = Result<Option<ActiveOperatorMembership>, MembershipRepositoryError>>
+                    + Send
+                    + 'a,
+            >,
+        > {
+            let now = self.now.clone();
+            let membership = self.membership.clone();
+            let issuer = issuer.to_owned();
+            let idp_subject = idp_subject.to_owned();
+            Box::pin(async move {
+                tokio::task::yield_now().await;
+                now.store(NOW + 60_000, std::sync::atomic::Ordering::SeqCst);
+                if issuer != "https://idp.example.test" || membership.idp_subject != idp_subject {
+                    return Ok(None);
+                }
+                Ok(Some(membership))
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn expired_assertion_after_async_membership_lookup_never_mints_session() {
+        let now = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(NOW));
+        let clock = AtomicIdentityClock(now.clone());
+        let directory = AdvancingMembership {
+            now,
+            membership: ActiveOperatorMembership {
+                tenant_id: "tenant-from-directory".into(),
+                subject_id: "operator-01".into(),
+                idp_subject: "subject-01".into(),
+                role: OperatorRole::Administrator,
+            },
+        };
+        let signer = test_session_signer();
+        let result = issue_operator_session(
+            &FakeVerifier { claims: Ok(claims()) },
+            &directory,
+            &FixedNonce([9; 16]),
+            &signer,
+            &IdentityPolicy {
+                issuer: "https://idp.example.test".into(),
+                audience: "ujani-enterprise".into(),
+            },
+            b"verified-test-assertion",
+            &clock,
+        )
+        .await;
+        assert_eq!(
+            result,
+            Err(IdentitySessionError::Identity(IdentityError::ExpiredOrExcessiveLifetime))
+        );
+    }
+
+    struct AtomicIdentityClock(std::sync::Arc<std::sync::atomic::AtomicU64>);
+    impl IdentityClock for AtomicIdentityClock {
+        fn now_unix_ms(&self) -> Result<u64, IdentityClockError> {
+            Ok(self.0.load(std::sync::atomic::Ordering::SeqCst))
+        }
+    }
+
     #[tokio::test]
     async fn session_issuance_uses_persisted_membership_and_protected_signer() {
         use ujani_enterprise_policy::operator_control_plane::OperatorSessionVerifier;
@@ -892,7 +1020,7 @@ mod tests {
             &signer,
             &policy,
             b"verified-test-assertion",
-            NOW,
+            &FixedClock(NOW),
         )
         .await
         .unwrap();
@@ -940,7 +1068,7 @@ mod tests {
             &signer,
             &policy,
             b"verified-test-assertion",
-            NOW,
+            &FixedClock(NOW),
         )
         .await
         .unwrap();
@@ -976,7 +1104,7 @@ mod tests {
                 &signer,
                 &policy,
                 b"verified-test-assertion",
-                NOW,
+                &FixedClock(NOW),
             )
             .await,
             Err(IdentitySessionError::MembershipMismatch)
@@ -994,7 +1122,7 @@ mod tests {
                 &signer,
                 &policy,
                 b"verified-test-assertion",
-                NOW,
+                &FixedClock(NOW),
             )
             .await,
             Err(IdentitySessionError::MembershipMismatch)
@@ -1019,7 +1147,7 @@ mod tests {
                 &signer,
                 &policy,
                 b"verified-test-assertion",
-                NOW,
+                &FixedClock(NOW),
             )
             .await,
             Err(IdentitySessionError::MembershipUnavailable)
@@ -1032,7 +1160,7 @@ mod tests {
                 &signer,
                 &policy,
                 b"verified-test-assertion",
-                NOW,
+                &FixedClock(NOW),
             )
             .await,
             Err(IdentitySessionError::MembershipNotFound)
@@ -1050,7 +1178,7 @@ mod tests {
                 &signer,
                 &policy,
                 b"verified-test-assertion",
-                NOW,
+                &FixedClock(NOW),
             )
             .await,
             Err(IdentitySessionError::InvalidNonce)
