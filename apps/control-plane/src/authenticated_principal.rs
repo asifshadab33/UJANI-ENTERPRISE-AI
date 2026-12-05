@@ -298,7 +298,9 @@ where
     P: ujani_enterprise_policy::operator_control_plane::OperatorSessionMacProvider,
     C: IdentityClock,
 {
-    let now_unix_ms = clock.now_unix_ms().map_err(|_| IdentitySessionError::ClockUnavailable)?;
+    let now_unix_ms = clock
+        .now_unix_ms()
+        .map_err(|_| IdentitySessionError::ClockUnavailable)?;
     if assertion.is_empty() || assertion.len() > 16 * 1024 {
         return Err(IdentitySessionError::Identity(
             IdentityError::InvalidAssertion,
@@ -414,9 +416,11 @@ where
         tenant_id: resolved.tenant_id,
         role,
         issued_at_unix_ms,
-        expires_at_unix_ms: claims.expires_at_unix_ms.min(issued_at_unix_ms.saturating_add(
-            ujani_enterprise_policy::operator_control_plane::OPERATOR_SESSION_MAX_TTL_MS,
-        )),
+        expires_at_unix_ms: claims
+            .expires_at_unix_ms
+            .min(issued_at_unix_ms.saturating_add(
+                ujani_enterprise_policy::operator_control_plane::OPERATOR_SESSION_MAX_TTL_MS,
+            )),
         nonce,
     };
     session_signer
@@ -936,8 +940,12 @@ mod tests {
             _now_unix_ms: u64,
         ) -> Pin<
             Box<
-                dyn Future<Output = Result<Option<ActiveOperatorMembership>, MembershipRepositoryError>>
-                    + Send
+                dyn Future<
+                        Output = Result<
+                            Option<ActiveOperatorMembership>,
+                            MembershipRepositoryError,
+                        >,
+                    > + Send
                     + 'a,
             >,
         > {
@@ -971,7 +979,9 @@ mod tests {
         };
         let signer = test_session_signer();
         let result = issue_operator_session(
-            &FakeVerifier { claims: Ok(claims()) },
+            &FakeVerifier {
+                claims: Ok(claims()),
+            },
             &directory,
             &FixedNonce([9; 16]),
             &signer,
@@ -985,7 +995,9 @@ mod tests {
         .await;
         assert_eq!(
             result,
-            Err(IdentitySessionError::Identity(IdentityError::ExpiredOrExcessiveLifetime))
+            Err(IdentitySessionError::Identity(
+                IdentityError::ExpiredOrExcessiveLifetime
+            ))
         );
     }
 
