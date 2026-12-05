@@ -200,6 +200,16 @@ BEGIN
       'ujani_runtime',
       pg_catalog.pg_get_serial_sequence('ujani_control.audit_events', 'sequence_id'),
       'USAGE'
+    )
+    OR pg_catalog.has_sequence_privilege(
+      'ujani_runtime',
+      pg_catalog.pg_get_serial_sequence('ujani_control.audit_events', 'sequence_id'),
+      'SELECT'
+    )
+    OR pg_catalog.has_sequence_privilege(
+      'ujani_runtime',
+      pg_catalog.pg_get_serial_sequence('ujani_control.audit_events', 'sequence_id'),
+      'UPDATE'
     ) THEN
   RAISE EXCEPTION 'runtime audit table/sequence grants are not least-privileged';
  END IF;
