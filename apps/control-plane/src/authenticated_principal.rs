@@ -886,5 +886,4 @@ mod tests {
             Err(IdentitySessionError::InvalidNonce)
         );
     }
-
 }
