@@ -616,3 +616,60 @@ test("authentication and server errors never substitute synthetic fleet data", a
       : new RegExp(`HTTP ${status}`));
   }
 });
+
+
+test("task-match response validation binds identity, freshness and evidence conservatively", async () => {
+  const source = await readAppSource();
+  const elements = new Map();
+  const getElement = (id) => {
+    if (!elements.has(id)) elements.set(id, new FakeElement());
+    return elements.get(id);
+  };
+  const context = vm.createContext({
+    document: {
+      getElementById: getElement,
+      createElement: () => new FakeElement(),
+      addEventListener: () => {},
+      hidden: false
+    },
+    window: { setTimeout: () => 1, clearTimeout: () => {}, addEventListener: () => {} },
+    fetch: async () => { throw new Error("offline test"); },
+    AbortController,
+    TextDecoder,
+    Uint8Array,
+    Date,
+    performance: { now: () => 100 },
+    console
+  });
+  vm.runInContext(source, context);
+  const choice = { deviceId: "device-01", modelRef: "qwen3:4b", inventoryGeneratedAt: 1_000 };
+  const response = {
+    schema_version: 1,
+    device_id: "device-01",
+    inventory_generated_at_unix_ms: 1_000,
+    matched_at_unix_ms: 1_001,
+    result: {
+      model_ref: "qwen3:4b",
+      status: "compatible",
+      reasons: [],
+      evidence_confidence: "verified"
+    }
+  };
+  const check = (value) => vm.runInContext(
+    "validModelTaskMatchResponse(" + JSON.stringify(value) + ", " + JSON.stringify(choice) + ", 1_002)",
+    context
+  );
+  assert.equal(check(response), true, "verified evidence with no reasons may be compatible");
+  assert.equal(check({ ...response, device_id: "other-device" }), false, "device identity must match the selected inventory");
+  assert.equal(check({ ...response, inventory_generated_at_unix_ms: 999 }), false, "inventory timestamp must match the selected snapshot");
+  assert.equal(check({ ...response, matched_at_unix_ms: 1 }), false, "the evaluated result itself must be fresh");
+  assert.equal(check({ ...response, extra: true }), false, "unknown top-level fields must be rejected");
+  assert.equal(check({ ...response, result: { ...response.result, evidence_confidence: "reported" } }), false,
+    "reported evidence must never be represented as compatible");
+  assert.equal(check({ ...response, result: { ...response.result, reasons: ["capability_unknown"] } }), false,
+    "unknown reason codes must be rejected");
+  assert.equal(check({ ...response, result: { ...response.result, status: "incompatible", reasons: [] } }), false,
+    "incompatible results must explain at least one reason");
+  assert.equal(check({ ...response, result: { ...response.result, status: "unknown", evidence_confidence: "estimated", reasons: ["capability_evidence_unknown"] } }), true,
+    "estimated or unknown evidence may remain unknown");
+});
