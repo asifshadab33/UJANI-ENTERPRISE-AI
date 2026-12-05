@@ -17,6 +17,7 @@ DECLARE
  v_first_digest bytea;
  v_second_sequence bigint;
  v_second_digest bytea;
+ v_second_previous bytea;
  v_count integer;
 BEGIN
  SELECT sequence_id, event_id, event_digest
@@ -32,14 +33,15 @@ BEGIN
   RAISE EXCEPTION 'operator audit append did not return a database-computed first chain entry';
  END IF;
 
- SELECT sequence_id, event_digest
- INTO v_second_sequence, v_second_digest
+ SELECT sequence_id, event_digest, previous_digest
+ INTO v_second_sequence, v_second_digest, v_second_previous
  FROM ujani_control.append_operator_overview_audit_event(
   'operator-audit-test-a', 'operator-local-01', 'administrator',
   'repository_denied', v_now
  );
 
- IF v_second_sequence <> 2 OR octet_length(v_second_digest) <> 32 THEN
+ IF v_second_sequence <> 2 OR octet_length(v_second_digest) <> 32
+    OR v_second_previous IS DISTINCT FROM v_first_digest THEN
   RAISE EXCEPTION 'operator audit append did not advance the tenant chain';
  END IF;
 
@@ -89,9 +91,9 @@ BEGIN
   SET outcome = 'tampered'
   WHERE tenant_id = 'operator-audit-test-a'
     AND sequence_id = 1;
-  RAISE EXCEPTION 'append-only operator audit event was updated';
+  RAISE EXCEPTION 'test sentinel: update unexpectedly succeeded';
  EXCEPTION WHEN raise_exception THEN
-  IF SQLERRM NOT LIKE '%append-only%' THEN
+  IF SQLERRM <> 'UJANI audit events are append-only' THEN
    RAISE;
   END IF;
  END;
@@ -100,9 +102,9 @@ BEGIN
   DELETE FROM ujani_control.audit_events
   WHERE tenant_id = 'operator-audit-test-a'
     AND sequence_id = 1;
-  RAISE EXCEPTION 'append-only operator audit event was deleted';
+  RAISE EXCEPTION 'test sentinel: delete unexpectedly succeeded';
  EXCEPTION WHEN raise_exception THEN
-  IF SQLERRM NOT LIKE '%append-only%' THEN
+  IF SQLERRM <> 'UJANI audit events are append-only' THEN
    RAISE;
   END IF;
  END;
