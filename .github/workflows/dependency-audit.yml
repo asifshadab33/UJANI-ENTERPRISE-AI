@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feat/identity-membership-session-bridge-20261205]
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
