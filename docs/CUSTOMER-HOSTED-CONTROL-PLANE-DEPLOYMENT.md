@@ -90,10 +90,10 @@ This is a database admission milestone only. A deployable Axum/Tokio listener, O
 
 The customer-hosted adapter now contains a coordinator that accepts a verified operator-session token (production must inject the revocable session verifier) and enforces the ordering between local pending consent evidence and the independently administered monotonic anchor:
 
-1. An administrator with a current verified principal loads the tenant's pending checkpoint from the durable local store.
+1. The injected revocation-aware session verifier authenticates the operator token; only an unexpired administrator session can load the tenant's pending checkpoint from the durable local store.
 2. The coordinator validates tenant binding and predecessor sequence/digest.
 3. The external anchor performs atomic compare-and-append using the checkpoint idempotency key.
 4. The receipt must exactly bind tenant, sequence and chain digest and pass the configured cryptographic receipt verifier.
-5. Only then may the local store mark that exact pending checkpoint anchored in a separate tenant-scoped committing transaction.
+5. Only then may the local store mark that exact pending checkpoint anchored in a tenant-scoped committing transaction that rechecks session nonce revocation and expiry against the database clock, compares the exact pending checkpoint tuple, and persists the verified receipt atomically.
 
 If the anchor is unavailable, the receipt is invalid, or the local commit is ambiguous/fails, local consent authority remains pending. A retry must use the same checkpoint and idempotency key. This coordinator deliberately does not implement the external provider, its signing trust store, PostgreSQL pending-checkpoint repository or snapshot-restore drill; those remain customer-hosted integration and operational evidence gates.
