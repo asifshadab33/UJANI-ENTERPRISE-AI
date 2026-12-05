@@ -218,6 +218,22 @@ pub trait SessionNonceSource: Send + Sync {
     fn next_nonce(&self) -> Result<[u8; 16], SessionNonceError>;
 }
 
+/// Production-ready nonce source backed by the operating system CSPRNG.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OsSessionNonceSource;
+
+impl SessionNonceSource for OsSessionNonceSource {
+    fn next_nonce(&self) -> Result<[u8; 16], SessionNonceError> {
+        let mut nonce = [0u8; 16];
+        getrandom::fill(&mut nonce).map_err(|_| SessionNonceError::Unavailable)?;
+        if nonce.iter().all(|byte| *byte == 0) {
+            return Err(SessionNonceError::Unavailable);
+        }
+        Ok(nonce)
+    }
+}
+
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IdentitySessionError {
     Identity(IdentityError),
@@ -810,6 +826,15 @@ mod tests {
         fn next_nonce(&self) -> Result<[u8; 16], SessionNonceError> {
             Ok(self.0)
         }
+    }
+
+    #[test]
+    fn os_nonce_source_uses_nonzero_operating_system_randomness() {
+        let first = OsSessionNonceSource.next_nonce().unwrap();
+        let second = OsSessionNonceSource.next_nonce().unwrap();
+        assert!(first.iter().any(|byte| *byte != 0));
+        assert!(second.iter().any(|byte| *byte != 0));
+        assert_ne!(first, second);
     }
 
     #[test]
