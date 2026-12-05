@@ -340,7 +340,8 @@ mod tests {
         let token = signer
             .mint_after_identity_verification(&claims, 1_000_000)
             .unwrap();
-        let verifier = RevocableOperatorSessionVerifier::new(signer, MemoryRevocations::default());
+        let verifier =
+            RevocableOperatorSessionVerifier::new(signer, MemoryRevocations::default());
         (verifier, token)
     }
 
@@ -545,7 +546,10 @@ mod tests {
             subject_id: &str,
             nonce: &[u8; 16],
             _now_unix_ms: u64,
-        ) -> Result<bool, ujani_enterprise_policy::operator_session_revocation::SessionRevocationStoreError> {
+        ) -> Result<
+            bool,
+            ujani_enterprise_policy::operator_session_revocation::SessionRevocationStoreError,
+        > {
             let entries = self.0.lock().map_err(|_| {
                 ujani_enterprise_policy::operator_session_revocation::SessionRevocationStoreError::IntegrityFailure
             })?;
@@ -559,10 +563,13 @@ mod tests {
             nonce: &[u8; 16],
             expires_at_unix_ms: u64,
             now_unix_ms: u64,
-        ) -> Result<(), ujani_enterprise_policy::operator_session_revocation::SessionRevocationStoreError> {
+        ) -> Result<
+            (),
+            ujani_enterprise_policy::operator_session_revocation::SessionRevocationStoreError,
+        > {
             if expires_at_unix_ms <= now_unix_ms {
                 return Err(
-                    ujani_enterprise_policy::operator_session_revocation::SessionRevocationStoreError::IntegrityFailure
+                    ujani_enterprise_policy::operator_session_revocation::SessionRevocationStoreError::IntegrityFailure,
                 );
             }
             let mut entries = self.0.lock().map_err(|_| {
