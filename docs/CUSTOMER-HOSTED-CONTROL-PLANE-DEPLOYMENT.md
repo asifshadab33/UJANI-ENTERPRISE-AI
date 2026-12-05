@@ -84,3 +84,15 @@ The host must call `authenticate_device_telemetry_request` with the raw origin-f
 The runtime role receives only EXECUTE on the new function in addition to the narrow table/column privileges established by migration 0015. The function is `SECURITY INVOKER`, requires no replay-row DELETE privilege, does not verify signatures itself, and never dispatches work. The host must not trust caller-supplied tenant/device/key identity or infer the signed reservation watermark from a database read.
 
 This is a database admission milestone only. A deployable Axum/Tokio listener, OIDC/RBAC identity adapter, SQLx repository/transaction wrapper, production protected-key adapters and external monotonic-anchor integration remain unfinished. Do not enable worker dispatch.
+
+
+## Verified identity to tenant session bridge
+
+The customer-hosted adapter now provides a strict composition seam in `apps/control-plane/src/authenticated_principal.rs`:
+
+- The injected identity verifier validates the assertion's signature/issuer/audience, expiry, account state and required MFA/conditional-access result.
+- The verified immutable IdP issuer+subject is resolved against `ujani_control.operator_subjects` through an injected `OperatorMembershipRepository`. Tenant and role are taken from the active directory membership record; the IdP tenant/role claims and all browser-supplied values are not authority.
+- A host-supplied `SessionNonceSource` must use the OS CSPRNG. A zero nonce, missing/ambiguous membership, inactive account, stale assertion or directory outage fails closed.
+- The resulting short-lived session is signed through `OperatorSessionProviderVerifier`. `ProtectedSessionMacProvider` bridges the existing purpose-separated `IntegrityKeyProvider::OperatorSession` namespace to that signer without exposing key bytes.
+
+This closes the identity/session composition gap at the provider boundary, but it is **not** an OIDC/JWKS implementation or a PostgreSQL membership repository. A production host must implement the verifier and membership query against the customer's IdP and authoritative directory, configure the protected key provider (prefer customer KMS/HSM where available), and test issuer/audience/JWKS rotation, multi-tenant membership ambiguity, disabled users, MFA policy, revocation and session key rotation. The OS keyring adapter is not a claim of hardware non-exportability or external rollback protection.
