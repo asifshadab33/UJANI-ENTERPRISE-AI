@@ -462,6 +462,21 @@ mod tests {
     use super::*;
     use std::future::{ready, Future};
     use std::pin::Pin;
+    use ujani_enterprise_policy::operator_control_plane::{
+        OperatorSessionKeyRing, OperatorSessionProviderVerifier,
+    };
+
+    fn test_session_signer() -> OperatorSessionProviderVerifier<OperatorSessionKeyRing> {
+        let mut key = [0u8; 32];
+        getrandom::fill(&mut key).expect("OS CSPRNG should be available in tests");
+        OperatorSessionProviderVerifier::new(
+            OperatorSessionKeyRing::new(
+                "test-session-key",
+                vec![("test-session-key".into(), key)],
+            )
+            .expect("random test key should be valid"),
+        )
+    }
 
     const NOW: u64 = 1_000_000;
 
@@ -841,9 +856,7 @@ mod tests {
 
     #[test]
     fn session_issuance_uses_persisted_membership_and_protected_signer() {
-        use ujani_enterprise_policy::operator_control_plane::{
-            OperatorSessionKeyRing, OperatorSessionProviderVerifier, OperatorSessionVerifier,
-        };
+        use ujani_enterprise_policy::operator_control_plane::OperatorSessionVerifier;
         let policy = IdentityPolicy {
             issuer: "https://idp.example.test".into(),
             audience: "ujani-enterprise".into(),
@@ -857,10 +870,7 @@ mod tests {
             idp_subject: "subject-01".into(),
             role: OperatorRole::Administrator,
         })));
-        let signer = OperatorSessionProviderVerifier::new(
-            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])])
-                .unwrap(),
-        );
+        let signer = test_session_signer();
         let token = issue_operator_session(
             &idp,
             &directory,
@@ -886,9 +896,7 @@ mod tests {
 
     #[test]
     fn session_issuance_preserves_long_email_subject_and_caps_session_lifetime() {
-        use ujani_enterprise_policy::operator_control_plane::{
-            OperatorSessionKeyRing, OperatorSessionProviderVerifier, OperatorSessionVerifier,
-        };
+        use ujani_enterprise_policy::operator_control_plane::OperatorSessionVerifier;
         let policy = IdentityPolicy {
             issuer: "https://idp.example.test".into(),
             audience: "ujani-enterprise".into(),
@@ -907,10 +915,7 @@ mod tests {
             idp_subject: subject.clone(),
             role: OperatorRole::Administrator,
         })));
-        let signer = OperatorSessionProviderVerifier::new(
-            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])])
-                .unwrap(),
-        );
+        let signer = test_session_signer();
         let token = issue_operator_session(
             &FakeVerifier {
                 claims: Ok(identity),
@@ -938,9 +943,6 @@ mod tests {
 
     #[test]
     fn session_issuance_rejects_ambiguous_or_mismatched_directory_membership() {
-        use ujani_enterprise_policy::operator_control_plane::{
-            OperatorSessionKeyRing, OperatorSessionProviderVerifier,
-        };
         let policy = IdentityPolicy {
             issuer: "https://idp.example.test".into(),
             audience: "ujani-enterprise".into(),
@@ -948,10 +950,7 @@ mod tests {
         let idp = FakeVerifier {
             claims: Ok(claims()),
         };
-        let signer = OperatorSessionProviderVerifier::new(
-            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])])
-                .unwrap(),
-        );
+        let signer = test_session_signer();
 
         assert_eq!(
             issue_operator_session(
@@ -986,9 +985,6 @@ mod tests {
 
     #[test]
     fn session_issuance_fails_closed_on_membership_or_nonce_failure() {
-        use ujani_enterprise_policy::operator_control_plane::{
-            OperatorSessionKeyRing, OperatorSessionProviderVerifier,
-        };
         let policy = IdentityPolicy {
             issuer: "https://idp.example.test".into(),
             audience: "ujani-enterprise".into(),
@@ -996,10 +992,7 @@ mod tests {
         let idp = FakeVerifier {
             claims: Ok(claims()),
         };
-        let signer = OperatorSessionProviderVerifier::new(
-            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])])
-                .unwrap(),
-        );
+        let signer = test_session_signer();
         assert_eq!(
             issue_operator_session(
                 &idp,
