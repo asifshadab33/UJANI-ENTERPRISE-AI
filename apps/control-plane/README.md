@@ -58,3 +58,6 @@ cargo audit --file apps/control-plane/Cargo.lock
 ```
 
 The workspace is intentionally separate from the policy-library workspace so the HTTP runtime dependencies and lockfile do not contaminate the transport-independent policy crate.
+
+
+Migration `0021_operator_subject_identity_lookup.sql` adds a partial index for active immutable IdP issuer+subject lookups and tests ambiguity/disabled-membership filtering. It does **not** grant `BYPASSRLS`, create a cross-tenant resolver role, or implement the Rust membership repository. The SQL regression runs as the migration/test owner; it is not evidence that `ujani_runtime` can or should query all tenants before tenant context. A production host must provide a narrowly authorised pre-tenant directory lookup that preserves forced RLS for normal tenant operations, rejects ambiguous active memberships, and cannot expose a tenant list to browser callers.
