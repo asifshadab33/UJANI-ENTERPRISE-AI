@@ -84,3 +84,24 @@ The host must call `authenticate_device_telemetry_request` with the raw origin-f
 The runtime role receives only EXECUTE on the new function in addition to the narrow table/column privileges established by migration 0015. The function is `SECURITY INVOKER`, requires no replay-row DELETE privilege, does not verify signatures itself, and never dispatches work. The host must not trust caller-supplied tenant/device/key identity or infer the signed reservation watermark from a database read.
 
 This is a database admission milestone only. A deployable Axum/Tokio listener, OIDC/RBAC identity adapter, SQLx repository/transaction wrapper, production protected-key adapters and external monotonic-anchor integration remain unfinished. Do not enable worker dispatch.
+
+
+## Operational evidence manifest and pilot gate
+
+The repository now includes `scripts/customer_lab_readiness.py` and tests that validate a customer-supplied evidence manifest. The validator requires a current, verified record for every gate below; each record carries an opaque artifact reference, SHA-256 digest, observation/expiry times, verifier identity and verification method.
+
+Required evidence controls:
+
+- Customer-controlled deployment and TLS boundary
+- Customer OIDC/JWKS conformance and authoritative tenant membership/role mapping
+- PostgreSQL tenant isolation and cancellation/rollback/pool-reuse tests
+- Durable append-only audit chain and independent monotonic anchor
+- Protected key custody plus rotation, revocation and recovery
+- Independent organisation and device-owner consent enforcement
+- Authenticated device telemetry and lease lifecycle/replay/expiry tests
+- Database backup/restore, monitoring/alerting and incident-response drills
+- Cross-platform CI, independent security review and customer lab sign-off
+
+A manifest template is maintained at `ops/control-plane/evidence-manifest.example.json`. The validator checks structure, completeness, freshness and metadata consistency. Its operational readiness function also requires an injected trusted artifact-verifier callback and fails closed if the callback is absent, rejects an artifact or raises an error. **The script does not provide that trust root itself.** An independent reviewer/customer acceptance process must verify artifact hashes, source workflow/run identity, signatures where available, scope, environment and result before marking any control verified. Never include bearer tokens, private keys, customer personal data, raw telemetry or secrets in the manifest; store evidence in the customer's access-controlled evidence system.
+
+Current repository CI and synthetic tests are engineering evidence only. They do not satisfy customer OIDC, production KMS/HSM, external anchor, live database deployment, backup/restore or customer sign-off gates. An empty or stale manifest must block pilot readiness. No deployment or remote execution is enabled by this checklist.
