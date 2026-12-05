@@ -109,7 +109,7 @@ where
 mod tests {
     use super::*;
     use crate::consent_anchor::{
-        AnchorReceipt, AnchorPosition, CHECKPOINT_SCHEMA_VERSION,
+        AnchorReceipt, CHECKPOINT_SCHEMA_VERSION,
     };
     use std::collections::HashMap;
     use std::sync::Mutex;
@@ -202,11 +202,35 @@ mod tests {
         }
     }
 
+    struct TestIdentityVerifier(OperatorRole);
+    impl crate::authenticated_principal::IdentityAssertionVerifier for TestIdentityVerifier {
+        fn verify(
+            &self,
+            assertion: &[u8],
+            _now_unix_ms: u64,
+        ) -> Result<crate::authenticated_principal::VerifiedIdentityClaims, crate::authenticated_principal::IdentityError> {
+            if assertion != b"verified-test-assertion" {
+                return Err(crate::authenticated_principal::IdentityError::InvalidAssertion);
+            }
+            Ok(crate::authenticated_principal::VerifiedIdentityClaims {
+                issuer: "https://idp.example.test".into(),
+                audience: "ujani-enterprise".into(),
+                subject_id: "subject-a".into(),
+                tenant_id: "tenant-a".into(),
+                role: self.0,
+                issued_at_unix_ms: 999_900,
+                expires_at_unix_ms: 1_100_000,
+                tenant_membership_verified: true,
+                account_active: true,
+                required_authentication_satisfied: true,
+            })
+        }
+    }
+
     fn principal(role: OperatorRole) -> VerifiedPrincipal {
         use crate::authenticated_principal::{IdentityPolicy, authenticate_identity};
-        use super::super::authenticated_principal::{FakeVerifier, claims};
         authenticate_identity(
-            &FakeVerifier { claims: Ok({ let mut c = claims(); c.role = role; c }) },
+            &TestIdentityVerifier(role),
             &IdentityPolicy { issuer: "https://idp.example.test".into(), audience: "ujani-enterprise".into() },
             b"verified-test-assertion",
             1_000_000,
