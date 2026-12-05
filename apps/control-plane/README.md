@@ -36,7 +36,7 @@ The mock service in router tests verifies transport bounds and denial-before-dis
 
 The host composition root must provide and independently validate:
 
-1. An OIDC/SAML or equivalent customer-selected identity adapter with issuer, audience, key-rotation, expiry and claim validation. The host can now bind the verified immutable IdP issuer+subject to an authoritative membership-repository lookup before minting a session; the directory, not the browser or IdP tenant/role claims, supplies the tenant and role.
+1. An OIDC/SAML or equivalent customer-selected identity adapter with issuer, audience, key-rotation, expiry and claim validation. The host can now bind the verified immutable IdP issuer+subject to an authoritative membership-repository lookup before minting a session; the directory, not the browser or IdP tenant/role claims, supplies the tenant and role. The external IdP subject is retained separately from the tenant-local UJANI subject key. `OsSessionNonceSource` provides an operating-system CSPRNG implementation for session nonces.
 2. A durable operator-session revocation store used by `RevocableOperatorSessionVerifier`.
 3. A tenant-scoped PostgreSQL repository using a least-privileged runtime role and transaction-local tenant context derived only from verified server-side identity.
 4. A durable append-only audit sink and independent anti-rollback protection for critical records.
