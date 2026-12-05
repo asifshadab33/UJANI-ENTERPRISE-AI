@@ -39,6 +39,10 @@ BEGIN
    active_memberships;
  END IF;
 
+ -- The authority-change trigger requires tenant context from the trusted
+ -- migration/test harness; this value is never accepted from a browser request.
+ PERFORM pg_catalog.set_config('ujani.tenant_id', 'identity-test-b', true);
+
  -- Ambiguity is a valid directory state but must never be silently resolved
  -- by choosing the first tenant or trusting an IdP/browser tenant claim.
  UPDATE ujani_control.operator_subjects
