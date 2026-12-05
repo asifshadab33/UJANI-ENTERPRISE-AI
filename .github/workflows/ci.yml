@@ -392,7 +392,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < migrations/0022_runtime_role_no_admin_option.sql
+          "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < migrations/0023_runtime_role_no_admin_option.sql
       - name: Verify runtime-role membership cannot be delegated
         env:
           PGPASSWORD: postgres
