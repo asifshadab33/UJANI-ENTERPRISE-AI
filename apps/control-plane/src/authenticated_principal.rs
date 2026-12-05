@@ -157,6 +157,144 @@ pub fn authenticate_identity<V: IdentityAssertionVerifier>(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Authoritative membership returned by the customer-controlled tenant directory.
+/// The tenant and role come from this store, never from browser claims or an
+/// untrusted tenant/role claim inside an identity token.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActiveOperatorMembership {
+    pub tenant_id: String,
+    pub subject_id: String,
+    pub role: OperatorRole,
+}
+
+/// Durable membership lookup. Implementations must bind the immutable IdP
+/// issuer+subject pair to exactly one active tenant membership and current
+/// role, apply account/tenant suspension immediately, and fail closed on outage.
+pub trait OperatorMembershipRepository: Send + Sync {
+    fn find_active_membership(
+        &self,
+        issuer: &str,
+        idp_subject: &str,
+        now_unix_ms: u64,
+    ) -> Result<Option<ActiveOperatorMembership>, MembershipRepositoryError>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MembershipRepositoryError {
+    Unavailable,
+    IntegrityFailure,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionNonceError {
+    Unavailable,
+}
+
+/// Cryptographically secure, OS-backed nonce source supplied by the customer
+/// host. Production implementations must use the operating system CSPRNG.
+pub trait SessionNonceSource: Send + Sync {
+    fn next_nonce(&self) -> Result<[u8; 16], SessionNonceError>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IdentitySessionError {
+    Identity(IdentityError),
+    MembershipUnavailable,
+    MembershipNotFound,
+    MembershipMismatch,
+    InvalidMembership,
+    NonceUnavailable,
+    InvalidNonce,
+    SessionSigningUnavailable,
+}
+
+/// Authenticate the IdP assertion, resolve tenant and role from the authoritative
+/// membership repository, then mint a short-lived session using the injected
+/// protected MAC provider. No caller-supplied tenant or role is accepted.
+pub fn issue_operator_session<V, M, N, P>(
+    verifier: &V,
+    membership: &M,
+    nonce_source: &N,
+    session_signer: &ujani_enterprise_policy::operator_control_plane::OperatorSessionProviderVerifier<P>,
+    policy: &IdentityPolicy,
+    assertion: &[u8],
+    now_unix_ms: u64,
+) -> Result<String, IdentitySessionError>
+where
+    V: IdentityAssertionVerifier,
+    M: OperatorMembershipRepository,
+    N: SessionNonceSource,
+    P: ujani_enterprise_policy::operator_control_plane::OperatorSessionMacProvider,
+{
+    if assertion.is_empty() || assertion.len() > 16 * 1024 {
+        return Err(IdentitySessionError::Identity(IdentityError::InvalidAssertion));
+    }
+    if policy.issuer.is_empty()
+        || policy.audience.is_empty()
+        || policy.issuer.len() > 2_048
+        || policy.audience.len() > 2_048
+    {
+        return Err(IdentitySessionError::Identity(IdentityError::IssuerOrAudienceMismatch));
+    }
+
+    let claims = verifier
+        .verify(assertion, now_unix_ms)
+        .map_err(IdentitySessionError::Identity)?;
+    if claims.issuer != policy.issuer || claims.audience != policy.audience {
+        return Err(IdentitySessionError::Identity(IdentityError::IssuerOrAudienceMismatch));
+    }
+    if !bounded_identifier(&claims.subject_id) {
+        return Err(IdentitySessionError::Identity(IdentityError::InvalidIdentityClaims));
+    }
+    if !claims.account_active {
+        return Err(IdentitySessionError::Identity(IdentityError::AccountInactive));
+    }
+    if !claims.required_authentication_satisfied {
+        return Err(IdentitySessionError::Identity(IdentityError::AuthenticationPolicyNotSatisfied));
+    }
+    if claims.issued_at_unix_ms > now_unix_ms.saturating_add(MAX_CLOCK_SKEW_MS)
+        || claims.expires_at_unix_ms <= now_unix_ms
+        || claims.expires_at_unix_ms <= claims.issued_at_unix_ms
+        || claims.expires_at_unix_ms.saturating_sub(claims.issued_at_unix_ms) > MAX_IDENTITY_TTL_MS
+    {
+        return Err(IdentitySessionError::Identity(IdentityError::ExpiredOrExcessiveLifetime));
+    }
+
+    let resolved = membership
+        .find_active_membership(&claims.issuer, &claims.subject_id, now_unix_ms)
+        .map_err(|_| IdentitySessionError::MembershipUnavailable)?
+        .ok_or(IdentitySessionError::MembershipNotFound)?;
+    if resolved.subject_id != claims.subject_id {
+        return Err(IdentitySessionError::MembershipMismatch);
+    }
+    if !bounded_identifier(&resolved.tenant_id) || !bounded_identifier(&resolved.subject_id) {
+        return Err(IdentitySessionError::InvalidMembership);
+    }
+
+    let nonce = nonce_source
+        .next_nonce()
+        .map_err(|_| IdentitySessionError::NonceUnavailable)?;
+    if nonce.iter().all(|byte| *byte == 0) {
+        return Err(IdentitySessionError::InvalidNonce);
+    }
+    let role = match resolved.role {
+        OperatorRole::Viewer => ujani_enterprise_policy::operator_control_plane::OperatorRole::Viewer,
+        OperatorRole::Operator => ujani_enterprise_policy::operator_control_plane::OperatorRole::Operator,
+        OperatorRole::Administrator => ujani_enterprise_policy::operator_control_plane::OperatorRole::Administrator,
+    };
+    let session_claims = ujani_enterprise_policy::operator_control_plane::OperatorSessionClaims {
+        subject_id: resolved.subject_id,
+        tenant_id: resolved.tenant_id,
+        role,
+        issued_at_unix_ms: now_unix_ms,
+        expires_at_unix_ms: claims.expires_at_unix_ms,
+        nonce,
+    };
+    session_signer
+        .mint_after_identity_verification(&session_claims, now_unix_ms)
+        .map_err(|_| IdentitySessionError::SessionSigningUnavailable)
+}
+
 /// User-principal operations only. Marking a checkpoint anchored is deliberately
 /// excluded: that transition must be performed by a separate internal service
 /// after cryptographic verification of the external provider receipt.
