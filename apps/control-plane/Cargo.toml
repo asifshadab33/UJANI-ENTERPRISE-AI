@@ -10,6 +10,7 @@ description = "Customer-hosted, authenticated HTTP adapter for the UJANI Enterpr
 
 [dependencies]
 axum = "0.8"
+getrandom = "0.4"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 ujani-enterprise-policy = { path = "../../crates/ujani-enterprise-policy" }
 
