@@ -7,11 +7,11 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use crate::authenticated_principal::{OperatorRole, VerifiedPrincipal};
 use crate::consent_anchor::{
     append_and_verify_anchor, AnchorError, AnchorPosition, AnchorReceiptVerifier,
     ConsentAuditAnchor, ConsentAuditCheckpoint, VerifiedAnchorReceipt,
 };
-use crate::authenticated_principal::{OperatorRole, VerifiedPrincipal};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PendingCheckpointStoreError {
