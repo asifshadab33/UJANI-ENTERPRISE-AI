@@ -411,6 +411,13 @@ def main():
     assert '\\"tenant_id\\":{}' in serializer, "Serialized overview must include tenant_id required by the console."
     assert "partial_response_budget" in serializer and "model_inventory_returned_models" in serializer, "Serializer must expose explicit bounded-inventory status and counts."
     assert "MAX_OVERVIEW_RESPONSE_BYTES" in serializer, "Serializer must enforce the console response byte ceiling."
+    assert 'id="task-match-target"' in html and 'id="task-match-run"' in html, "Read-only task-match controls must be present."
+    assert "function validModelTaskMatchResponse" in js and "function readBoundedTaskMatchJson" in js, "Task-match responses must be bounded and schema-validated."
+    assert "credentials: \"same-origin\"" in js and "redirect: \"error\"" in js, "Task-match requests must retain same-origin credentials and reject redirects."
+    assert "result.evidence_confidence === \"verified\" && result.reasons.length === 0" in js, "Only verified evidence without reasons may be displayed as compatible."
+    assert "No model was selected, started, installed or dispatched" in js, "Task matching must remain read-only and non-dispatching."
+    assert "MODEL_TASK_MATCH_API_PATH" in js and "POST" in js, "The console must call only the versioned task-match endpoint."
+    assert "task-match-controls" in css, "Task-match controls must have responsive styling."
     print("Operator console and model inventory API static security/contract checks passed.")
 
 if __name__ == "__main__":
