@@ -195,8 +195,13 @@ BEGIN
     OR NOT pg_catalog.has_table_privilege('ujani_runtime', 'ujani_control.audit_events', 'INSERT')
     OR pg_catalog.has_table_privilege('ujani_runtime', 'ujani_control.audit_events', 'UPDATE')
     OR pg_catalog.has_table_privilege('ujani_runtime', 'ujani_control.audit_events', 'DELETE')
-    OR pg_catalog.has_table_privilege('ujani_runtime', 'ujani_control.audit_events', 'TRUNCATE') THEN
-  RAISE EXCEPTION 'runtime audit table grants are not least-privileged';
+    OR pg_catalog.has_table_privilege('ujani_runtime', 'ujani_control.audit_events', 'TRUNCATE')
+    OR NOT pg_catalog.has_sequence_privilege(
+      'ujani_runtime',
+      pg_catalog.pg_get_serial_sequence('ujani_control.audit_events', 'sequence_id'),
+      'USAGE'
+    ) THEN
+  RAISE EXCEPTION 'runtime audit table/sequence grants are not least-privileged';
  END IF;
 END
 $verify_runtime_grants$;
