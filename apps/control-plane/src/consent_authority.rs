@@ -170,7 +170,10 @@ mod tests {
                 let mut current = self.current.lock().map_err(|_| AnchorError::Unavailable)?;
                 let actual = current.get(&checkpoint.tenant_id).map(|r| r.position.clone());
                 if actual != expected_previous { return Err(AnchorError::StalePredecessor); }
-                let expected_sequence = actual.as_ref().map_or(1, |p| p.sequence + 1);
+                let expected_sequence = match actual.as_ref() {
+                    Some(position) => position.sequence.checked_add(1).ok_or(AnchorError::ForkOrSequenceConflict)?,
+                    None => 1,
+                };
                 if checkpoint.sequence != expected_sequence
                     || checkpoint.previous_digest != actual.as_ref().map(|p| p.digest)
                 { return Err(AnchorError::ForkOrSequenceConflict); }
