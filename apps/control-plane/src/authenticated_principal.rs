@@ -834,8 +834,12 @@ mod tests {
             _now_unix_ms: u64,
         ) -> Pin<
             Box<
-                dyn Future<Output = Result<Option<ActiveOperatorMembership>, MembershipRepositoryError>>
-                    + Send
+                dyn Future<
+                        Output = Result<
+                            Option<ActiveOperatorMembership>,
+                            MembershipRepositoryError,
+                        >,
+                    > + Send
                     + 'a,
             >,
         > {
