@@ -48,6 +48,8 @@ class CustomerLabReadinessTests(unittest.TestCase):
         self.assertEqual(validate_evidence_manifest(manifest, self.NOW), [])
         self.assertFalse(operational_evidence_ready(manifest, self.NOW), "no verifier means fail closed")
         self.assertTrue(operational_evidence_ready(manifest, self.NOW, lambda _record: True))
+        self.assertFalse(operational_evidence_ready(manifest, self.NOW, lambda _record: False))
+        self.assertFalse(operational_evidence_ready(manifest, self.NOW, lambda _record: 1 / 0))
 
     def test_stale_or_unverified_evidence_blocks_readiness(self):
         manifest = self.manifest()
