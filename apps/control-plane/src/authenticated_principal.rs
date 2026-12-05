@@ -774,7 +774,7 @@ mod tests {
         fn find_active_membership(
             &self,
             issuer: &str,
-            idp_subject: &str,
+            _idp_subject: &str,
             _now_unix_ms: u64,
         ) -> Result<Option<ActiveOperatorMembership>, MembershipRepositoryError> {
             if issuer != "https://idp.example.test" {
