@@ -830,6 +830,53 @@ mod tests {
     }
 
     #[test]
+    fn session_issuance_rejects_ambiguous_or_mismatched_directory_membership() {
+        use ujani_enterprise_policy::operator_control_plane::{
+            OperatorSessionKeyRing, OperatorSessionProviderVerifier,
+        };
+        let policy = IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "ujani-enterprise".into(),
+        };
+        let idp = FakeVerifier {
+            claims: Ok(claims()),
+        };
+        let signer = OperatorSessionProviderVerifier::new(
+            OperatorSessionKeyRing::new("session-key-1", vec![("session-key-1".into(), [7; 32])])
+                .unwrap(),
+        );
+
+        assert_eq!(
+            issue_operator_session(
+                &idp,
+                &FakeMembership(Err(MembershipRepositoryError::AmbiguousMembership)),
+                &FixedNonce([9; 16]),
+                &signer,
+                &policy,
+                b"verified-test-assertion",
+                NOW,
+            ),
+            Err(IdentitySessionError::MembershipMismatch)
+        );
+        assert_eq!(
+            issue_operator_session(
+                &idp,
+                &FakeMembership(Ok(Some(ActiveOperatorMembership {
+                    tenant_id: "tenant-a".into(),
+                    subject_id: "different-subject".into(),
+                    role: OperatorRole::Operator,
+                }))),
+                &FixedNonce([9; 16]),
+                &signer,
+                &policy,
+                b"verified-test-assertion",
+                NOW,
+            ),
+            Err(IdentitySessionError::MembershipMismatch)
+        );
+    }
+
+    #[test]
     fn session_issuance_fails_closed_on_membership_or_nonce_failure() {
         use ujani_enterprise_policy::operator_control_plane::{
             OperatorSessionKeyRing, OperatorSessionProviderVerifier,
