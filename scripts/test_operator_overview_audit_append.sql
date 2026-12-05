@@ -187,8 +187,21 @@ BEGIN
 END
 $append_only$;
 
--- The runtime principal intentionally cannot read the audit table. Verify the
--- chain link separately as the migration/test owner after runtime writes finish.
+-- The runtime principal may read only rows visible through forced tenant RLS
+-- (needed for exact idempotent retry) and may insert. It must not mutate or truncate.
+DO $verify_runtime_grants$
+BEGIN
+ IF NOT pg_catalog.has_table_privilege('ujani_runtime', 'ujani_control.audit_events', 'SELECT')
+    OR NOT pg_catalog.has_table_privilege('ujani_runtime', 'ujani_control.audit_events', 'INSERT')
+    OR pg_catalog.has_table_privilege('ujani_runtime', 'ujani_control.audit_events', 'UPDATE')
+    OR pg_catalog.has_table_privilege('ujani_runtime', 'ujani_control.audit_events', 'DELETE')
+    OR pg_catalog.has_table_privilege('ujani_runtime', 'ujani_control.audit_events', 'TRUNCATE') THEN
+  RAISE EXCEPTION 'runtime audit table grants are not least-privileged';
+ END IF;
+END
+$verify_runtime_grants$;
+
+-- Verify the chain link separately as the migration/test owner after runtime writes finish.
 DO $verify_chain$
 DECLARE
  v_first_digest bytea;
