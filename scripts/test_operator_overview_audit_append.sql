@@ -125,6 +125,30 @@ BEGIN
   NULL;
  END;
 
+ BEGIN
+  PERFORM *
+  FROM ujani_control.append_operator_overview_audit_event(
+   '00000000-0000-4000-8000-000000000006',
+   'operator-audit-test-a', 'operator-local-01', 'administrator',
+   'read_succeeded', v_now - 30001
+  );
+  RAISE EXCEPTION 'stale operator audit timestamp unexpectedly persisted';
+ EXCEPTION WHEN invalid_parameter_value THEN
+  NULL;
+ END;
+
+ BEGIN
+  PERFORM *
+  FROM ujani_control.append_operator_overview_audit_event(
+   '00000000-0000-4000-8000-000000000007',
+   'operator-audit-test-a', 'operator-local-01', 'administrator',
+   'read_succeeded', v_now + 30001
+  );
+  RAISE EXCEPTION 'future operator audit timestamp unexpectedly persisted';
+ EXCEPTION WHEN invalid_parameter_value THEN
+  NULL;
+ END;
+
 
 END
 $test$;
