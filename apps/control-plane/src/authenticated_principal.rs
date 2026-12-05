@@ -320,7 +320,11 @@ where
         tenant_id: resolved.tenant_id,
         role,
         issued_at_unix_ms: now_unix_ms,
-        expires_at_unix_ms: claims.expires_at_unix_ms,
+        expires_at_unix_ms: claims
+            .expires_at_unix_ms
+            .min(now_unix_ms.saturating_add(
+                ujani_enterprise_policy::operator_control_plane::OPERATOR_SESSION_MAX_TTL_MS,
+            )),
         nonce,
     };
     session_signer
@@ -773,7 +777,7 @@ mod tests {
             idp_subject: &str,
             _now_unix_ms: u64,
         ) -> Result<Option<ActiveOperatorMembership>, MembershipRepositoryError> {
-            if issuer != "https://idp.example.test" || idp_subject != "subject-01" {
+            if issuer != "https://idp.example.test" {
                 return Ok(None);
             }
             self.0.clone()
@@ -829,6 +833,58 @@ mod tests {
             ujani_enterprise_policy::operator_control_plane::OperatorRole::Administrator
         );
         assert_eq!(verified.nonce, [9; 16]);
+    }
+
+    #[test]
+    fn session_issuance_preserves_long_email_subject_and_caps_session_lifetime() {
+        use ujani_enterprise_policy::operator_control_plane::{
+            OperatorSessionKeyRing, OperatorSessionProviderVerifier, OperatorSessionVerifier,
+        };
+        let policy = IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "ujani-enterprise".into(),
+        };
+        let mut identity = claims();
+        identity.subject_id = format!("{}@example.com", "a".repeat(150));
+        identity.tenant_id = "untrusted-idp-tenant-hint".into();
+        identity.role = OperatorRole::Viewer;
+        identity.issued_at_unix_ms = NOW + MAX_CLOCK_SKEW_MS;
+        identity.expires_at_unix_ms = identity.issued_at_unix_ms + MAX_IDENTITY_TTL_MS;
+        let subject = identity.subject_id.clone();
+        let directory_tenant = format!("tenant-{}", "x".repeat(180));
+        let directory = FakeMembership(Ok(Some(ActiveOperatorMembership {
+            tenant_id: directory_tenant.clone(),
+            subject_id: subject.clone(),
+            role: OperatorRole::Administrator,
+        })));
+        let signer = OperatorSessionProviderVerifier::new(
+            OperatorSessionKeyRing::new(
+                "session-key-1",
+                vec![("session-key-1".into(), [7; 32])],
+            )
+            .unwrap(),
+        );
+        let token = issue_operator_session(
+            &FakeVerifier { claims: Ok(identity) },
+            &directory,
+            &FixedNonce([9; 16]),
+            &signer,
+            &policy,
+            b"verified-test-assertion",
+            NOW,
+        )
+        .unwrap();
+        let verified = signer.verify_session(&token, NOW).unwrap();
+        assert_eq!(verified.subject_id, subject, "verified subject must be preserved unchanged");
+        assert_eq!(verified.tenant_id, directory_tenant);
+        assert_eq!(
+            verified.expires_at_unix_ms,
+            NOW + ujani_enterprise_policy::operator_control_plane::OPERATOR_SESSION_MAX_TTL_MS
+        );
+        assert_eq!(
+            verified.role,
+            ujani_enterprise_policy::operator_control_plane::OperatorRole::Administrator
+        );
     }
 
     #[test]
