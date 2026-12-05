@@ -18,6 +18,8 @@
 pub mod authenticated_principal;
 /// Contract for an independently administered monotonic consent-audit anchor.
 pub mod consent_anchor;
+/// Protected key-provider bridge for operator-session signing and verification.
+pub mod protected_session_keys;
 
 use std::future::Future;
 use std::pin::Pin;
