@@ -116,11 +116,10 @@ where
         }
     };
 
+    let response_json = overview.to_json();
     let valid = overview.tenant_id == principal.tenant_id()
         && validate_operator_overview(&overview, now_unix_ms)
-        && !overview
-            .to_json()
-            .starts_with("{\\"error\\":\\"overview_exceeds_response_budget\\"}");
+        && !response_json.contains("overview_exceeds_response_budget");
     let outcome = if valid {
         OperatorAuditOutcome::ReadSucceeded
     } else {
@@ -277,11 +276,9 @@ mod tests {
         }
 
         fn commit(self: Box<Self>) -> TransactionFuture<'static, Result<(), TenantTransactionError>> {
-            let events = self.events.clone();
-            let committed = self.committed.clone();
             Box::pin(async move {
-                events.lock().unwrap().push("commit");
-                committed.store(true, Ordering::SeqCst);
+                self.events.lock().unwrap().push("commit");
+                self.committed.store(true, Ordering::SeqCst);
                 Ok(())
             })
         }
