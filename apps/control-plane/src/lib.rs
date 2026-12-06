@@ -52,6 +52,8 @@ use ujani_enterprise_policy::operator_session_revocation::{
 
 /// Pending-to-anchored consent authority coordinator.
 pub mod consent_authority;
+/// Async tenant-scoped transaction contract for customer-hosted persistence.
+pub mod tenant_transaction;
 
 pub const OPERATOR_OVERVIEW_PATH: &str = "/api/v1/operator/overview";
 pub const OPERATOR_MODEL_TASK_MATCH_PATH: &str = "/api/v1/operator/model-task-match";
