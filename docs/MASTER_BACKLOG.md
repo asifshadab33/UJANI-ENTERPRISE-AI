@@ -1,6 +1,6 @@
 # UJANI Consolidated Master Backlog — Enterprise AI
 
-**Live reconciliation:** 27 November 2026. Default branch `main` at `da1f994843d650d61aaa6059852da7fc2dfcb453`. This is an implementation/evidence snapshot, not a production-readiness claim.
+**Live reconciliation:** 6 December 2026 (follow-up architecture review). Default branch `main` at `da1f994843d650d61aaa6059852da7fc2dfcb453`. This is an implementation/evidence snapshot, not a production-readiness claim.
 
 ## Product boundary
 
@@ -145,3 +145,22 @@ Post-merge Public main CI `46034270356` and CodeQL `46034270571` were still queu
 - **Unit-tested:** timeout/cancellation regression included in the passing Enterprise AI CI workflow on the exact PR head.
 - **CI-verified:** PR #450 exact head `27403039b2fb6b81ab2ae4cd4e880a6b9c1cb818`; six required workflow categories passed (Enterprise CI, Rust dependency audit, CodeQL, customer-hosted HTTP adapter, SBOM, security watch).
 - **Integration-verified / Device-verified / Release-ready:** not established.
+
+
+## Live follow-up — 6 December 2026, 20:10 IST
+
+### Current exact-head evidence
+- PR #450 current code head `d34e35728799ca75276faa4df0bd5d18b3725acc`: all six returned workflow runs completed successfully (Enterprise CI, customer-hosted HTTP adapter, Rust dependency audit, CodeQL, SBOM and security watch). It remains draft/unmerged; no production anchor provider, deployment, key custody or customer rollback drill is configured.
+- PR #447 code head `d85c1a729e49fd720d96f4db6526bae382e48271`: all eight returned workflow entries succeeded, with security watch appearing twice. Independent SQL/RLS/idempotency review is still required.
+- PR #448 code head `6d81c39d8a59a364c985dda5b730a5ce327f3f84`: six workflow runs succeeded. This remains an async membership interface/fake-backed test foundation, not a production OIDC/JWKS verifier or PostgreSQL membership repository.
+- PR #449 has been renumbered to migration 0023 after #447 took ownership of 0022. The PR description reports checks running on the updated branch; prior-head checks are not evidence for the new commit. Merge only after #447 is merged/reviewed and the combined PostgreSQL 16/17 migration chain passes on the resulting main history.
+
+### Transaction-boundary architecture inspection
+- The current customer-hosted router workspace has Axum, Tokio and getrandom dependencies but no PostgreSQL driver/pool. It is a router library, not a deployable server: there is no listener/composition root.
+- The current HTTP service port is synchronous. In the policy crate, `OperatorOverviewRepository::load_tenant_overview` and `OperatorAuditSink::append` are synchronous. `OperatorControlPlane` verifies the session, loads the tenant overview, validates it and then appends a separate audit event. The current interface does not let one transaction own tenant-context setup, repository operation and audit append.
+- Do not bolt on a standalone SQL audit sink and call it a production transaction boundary. That would not atomically bind the service decision and audit record and could block the async HTTP runtime. A real adapter needs a transaction-scoped async service/repository contract, a verified-principal-derived tenant context, commit-before-success semantics, cancellation-safe rollback and pool-reuse isolation tests.
+- Required adversarial tests before enabling the production adapter: alternating tenant A/B on reused pooled connections; unset/invalid tenant context; rollback after partial work; cancellation during query/append; connection loss before commit; retry/idempotency after ambiguous commit; audit append failure; and proof untrusted clients cannot obtain the runtime DB credential or direct database network access.
+- The next code-owned slice is the async transaction contract and service composition design. A concrete SQLx/customer pool adapter must follow only when the target database/runtime configuration and migration/test environment are specified. Until then this is an explicitly recorded architecture blocker, not an implementation claimed complete.
+
+### Safety decision
+The five-second anchor timeout is a caller-side bound only. Consent and remote-execution authority remain fail-closed. Do not mark PostgreSQL transaction integration, independent rollback anchoring, production identity, key custody, deployment or device validation complete.
