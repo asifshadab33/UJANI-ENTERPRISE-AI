@@ -1,0 +1,362 @@
+//! Async transaction boundary for customer-hosted tenant-scoped operator reads.
+//!
+//! This is a provider-neutral contract and policy flow, not a PostgreSQL driver,
+//! pool, listener or production composition root. Implementations must derive
+//! transaction-local tenant context only from a VerifiedPrincipal, keep the
+//! overview read and audit append in the same transaction, and commit before
+//! returning a successful response. Dropping an uncommitted transaction (also
+//! when a future is cancelled) MUST roll it back before its connection is reused.
+
+use std::future::Future;
+use std::pin::Pin;
+
+use ujani_enterprise_policy::operator_control_plane::{
+    validate_operator_overview, OperatorAuditEvent, OperatorAuditOutcome,
+    OperatorOverview, OperatorRole as PolicyRole,
+};
+
+use crate::authenticated_principal::{OperatorRole as IdentityRole, VerifiedPrincipal};
+
+pub type TransactionFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TenantTransactionError {
+    Unavailable,
+    IntegrityFailure,
+    CommitOutcomeUnknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TenantTransactionBoundaryError {
+    PrincipalExpired,
+    TenantContextMismatch,
+    RepositoryUnavailable,
+    InvalidOverview,
+    AuditUnavailable,
+    CommitFailed,
+}
+
+/// A single database transaction already bound to the verified principal's tenant.
+/// Every method, including audit append, must use this same underlying transaction.
+pub trait TenantOverviewTransaction: Send {
+    /// Return the tenant actually bound to the transaction-local database context.
+    fn tenant_id(&self) -> &str;
+
+    fn load_tenant_overview<'a>(
+        &'a mut self,
+        now_unix_ms: u64,
+    ) -> TransactionFuture<'a, Result<OperatorOverview, TenantTransactionError>>;
+
+    fn append_audit<'a>(
+        &'a mut self,
+        event: OperatorAuditEvent,
+    ) -> TransactionFuture<'a, Result<(), TenantTransactionError>>;
+
+    /// Consume and commit the transaction. A successful return means the commit
+    /// is durable. Ambiguous commit outcomes must return CommitOutcomeUnknown;
+    /// callers must not report success or create authority from that outcome.
+    fn commit(self: Box<Self>) -> TransactionFuture<'static, Result<(), TenantTransactionError>>;
+}
+
+/// Begins a transaction using only server-verified identity. Implementations must
+/// set tenant context transaction-locally (never session-wide) and must not accept
+/// a tenant identifier from HTTP headers, query parameters or request JSON.
+pub trait TenantOverviewTransactionFactory: Send + Sync {
+    fn begin<'a>(
+        &'a self,
+        principal: &'a VerifiedPrincipal,
+    ) -> TransactionFuture<
+        'a,
+        Result<Box<dyn TenantOverviewTransaction + 'a>, TenantTransactionError>,
+    >;
+}
+
+/// Read, validate and audit an operator overview in one transaction.
+///
+/// The caller must pass a principal minted by the authenticated identity flow and
+/// a trusted server clock. Repository errors are themselves audited and committed
+/// before the error is returned. Audit failure, invalid transaction tenant or
+/// commit ambiguity fails closed. No overview is returned before commit succeeds.
+pub async fn read_audited_tenant_overview<F>(
+    factory: &F,
+    principal: &VerifiedPrincipal,
+    now_unix_ms: u64,
+) -> Result<OperatorOverview, TenantTransactionBoundaryError>
+where
+    F: TenantOverviewTransactionFactory,
+{
+    if principal.expires_at_unix_ms() <= now_unix_ms {
+        return Err(TenantTransactionBoundaryError::PrincipalExpired);
+    }
+
+    let mut transaction = factory
+        .begin(principal)
+        .await
+        .map_err(|_| TenantTransactionBoundaryError::RepositoryUnavailable)?;
+
+    if transaction.tenant_id() != principal.tenant_id() {
+        return Err(TenantTransactionBoundaryError::TenantContextMismatch);
+    }
+
+    let overview = match transaction.load_tenant_overview(now_unix_ms).await {
+        Ok(overview) => overview,
+        Err(_) => {
+            append_audit(
+                transaction.as_mut(),
+                principal,
+                now_unix_ms,
+                OperatorAuditOutcome::RepositoryDenied,
+            )
+            .await?;
+            transaction
+                .commit()
+                .await
+                .map_err(|_| TenantTransactionBoundaryError::CommitFailed)?;
+            return Err(TenantTransactionBoundaryError::RepositoryUnavailable);
+        }
+    };
+
+    let valid = overview.tenant_id == principal.tenant_id()
+        && validate_operator_overview(&overview, now_unix_ms)
+        && !overview
+            .to_json()
+            .starts_with("{\\"error\\":\\"overview_exceeds_response_budget\\"}");
+    let outcome = if valid {
+        OperatorAuditOutcome::ReadSucceeded
+    } else {
+        OperatorAuditOutcome::InvalidOverview
+    };
+
+    append_audit(transaction.as_mut(), principal, now_unix_ms, outcome).await?;
+    transaction
+        .commit()
+        .await
+        .map_err(|_| TenantTransactionBoundaryError::CommitFailed)?;
+
+    if !valid {
+        return Err(TenantTransactionBoundaryError::InvalidOverview);
+    }
+    Ok(overview)
+}
+
+async fn append_audit(
+    transaction: &mut dyn TenantOverviewTransaction,
+    principal: &VerifiedPrincipal,
+    now_unix_ms: u64,
+    outcome: OperatorAuditOutcome,
+) -> Result<(), TenantTransactionBoundaryError> {
+    let role = match principal.role() {
+        IdentityRole::Viewer => PolicyRole::Viewer,
+        IdentityRole::Operator => PolicyRole::Operator,
+        IdentityRole::Administrator => PolicyRole::Administrator,
+    };
+    transaction
+        .append_audit(OperatorAuditEvent {
+            tenant_id: principal.tenant_id().to_owned(),
+            subject_id: principal.subject_id().to_owned(),
+            role,
+            occurred_at_unix_ms: now_unix_ms,
+            outcome,
+        })
+        .await
+        .map_err(|_| TenantTransactionBoundaryError::AuditUnavailable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::authenticated_principal::{
+        authenticate_identity, IdentityAssertionVerifier, IdentityError, IdentityPolicy,
+        VerifiedIdentityClaims,
+    };
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    };
+    use ujani_enterprise_policy::operator_control_plane::{
+        OperatorApprovalView, OperatorDeviceView, OperatorFleetCounts, OperatorWorkloadView,
+    };
+
+    struct AcceptVerifier;
+    impl IdentityAssertionVerifier for AcceptVerifier {
+        fn verify(
+            &self,
+            _assertion: &[u8],
+            _now_unix_ms: u64,
+        ) -> Result<VerifiedIdentityClaims, IdentityError> {
+            Ok(VerifiedIdentityClaims {
+                issuer: "https://id.example.test".into(),
+                audience: "ujani-enterprise-test".into(),
+                subject_id: "subject-1".into(),
+                tenant_id: "tenant-a".into(),
+                role: IdentityRole::Administrator,
+                issued_at_unix_ms: 900,
+                expires_at_unix_ms: 10_000,
+                tenant_membership_verified: true,
+                account_active: true,
+                required_authentication_satisfied: true,
+            })
+        }
+    }
+
+    fn principal() -> VerifiedPrincipal {
+        authenticate_identity(
+            &AcceptVerifier,
+            &IdentityPolicy {
+                issuer: "https://id.example.test".into(),
+                audience: "ujani-enterprise-test".into(),
+            },
+            b"verified-test-assertion",
+            1_000,
+        )
+        .unwrap()
+    }
+
+    fn valid_overview() -> OperatorOverview {
+        OperatorOverview {
+            schema_version: 1,
+            tenant_id: "tenant-a".into(),
+            generated_at_unix_ms: 1_000,
+            fleet: OperatorFleetCounts {
+                registered_devices: 0,
+                trusted_consented_devices: 0,
+                online_fresh_devices: 0,
+                schedulable_devices: 0,
+            },
+            devices: Vec::<OperatorDeviceView>::new(),
+            workloads: Vec::<OperatorWorkloadView>::new(),
+            approvals: Vec::<OperatorApprovalView>::new(),
+            model_inventory: Vec::new(),
+            security_provider_inventory: None,
+        }
+    }
+
+    struct FakeTransaction {
+        tenant_id: String,
+        overview: Result<OperatorOverview, TenantTransactionError>,
+        audit_fails: bool,
+        events: Arc<Mutex<Vec<&'static str>>>,
+        committed: Arc<AtomicBool>,
+    }
+
+    impl Drop for FakeTransaction {
+        fn drop(&mut self) {
+            if !self.committed.load(Ordering::SeqCst) {
+                self.events.lock().unwrap().push("rollback");
+            }
+        }
+    }
+
+    impl TenantOverviewTransaction for FakeTransaction {
+        fn tenant_id(&self) -> &str {
+            &self.tenant_id
+        }
+
+        fn load_tenant_overview<'a>(
+            &'a mut self,
+            _now_unix_ms: u64,
+        ) -> TransactionFuture<'a, Result<OperatorOverview, TenantTransactionError>> {
+            self.events.lock().unwrap().push("load");
+            let result = self.overview.clone();
+            Box::pin(async move { result })
+        }
+
+        fn append_audit<'a>(
+            &'a mut self,
+            _event: OperatorAuditEvent,
+        ) -> TransactionFuture<'a, Result<(), TenantTransactionError>> {
+            self.events.lock().unwrap().push("audit");
+            let fails = self.audit_fails;
+            Box::pin(async move {
+                if fails {
+                    Err(TenantTransactionError::Unavailable)
+                } else {
+                    Ok(())
+                }
+            })
+        }
+
+        fn commit(self: Box<Self>) -> TransactionFuture<'static, Result<(), TenantTransactionError>> {
+            let events = self.events.clone();
+            let committed = self.committed.clone();
+            Box::pin(async move {
+                events.lock().unwrap().push("commit");
+                committed.store(true, Ordering::SeqCst);
+                Ok(())
+            })
+        }
+    }
+
+    struct FakeFactory {
+        tenant_id: String,
+        overview: Result<OperatorOverview, TenantTransactionError>,
+        audit_fails: bool,
+        events: Arc<Mutex<Vec<&'static str>>>,
+        committed: Arc<AtomicBool>,
+    }
+
+    impl TenantOverviewTransactionFactory for FakeFactory {
+        fn begin<'a>(
+            &'a self,
+            _principal: &'a VerifiedPrincipal,
+        ) -> TransactionFuture<
+            'a,
+            Result<Box<dyn TenantOverviewTransaction + 'a>, TenantTransactionError>,
+        > {
+            let transaction = FakeTransaction {
+                tenant_id: self.tenant_id.clone(),
+                overview: self.overview.clone(),
+                audit_fails: self.audit_fails,
+                events: self.events.clone(),
+                committed: self.committed.clone(),
+            };
+            Box::pin(async move { Ok(Box::new(transaction)) })
+        }
+    }
+
+    fn factory(
+        tenant_id: &str,
+        overview: Result<OperatorOverview, TenantTransactionError>,
+        audit_fails: bool,
+    ) -> FakeFactory {
+        FakeFactory {
+            tenant_id: tenant_id.into(),
+            overview,
+            audit_fails,
+            events: Arc::new(Mutex::new(Vec::new())),
+            committed: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    #[tokio::test]
+    async fn successful_read_is_audited_and_committed_before_return() {
+        let f = factory("tenant-a", Ok(valid_overview()), false);
+        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        assert!(result.is_ok());
+        assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "commit"]);
+    }
+
+    #[tokio::test]
+    async fn repository_failure_is_audited_and_committed_before_error() {
+        let f = factory("tenant-a", Err(TenantTransactionError::Unavailable), false);
+        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        assert_eq!(result, Err(TenantTransactionBoundaryError::RepositoryUnavailable));
+        assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "commit"]);
+    }
+
+    #[tokio::test]
+    async fn audit_failure_rolls_back_and_never_returns_overview() {
+        let f = factory("tenant-a", Ok(valid_overview()), true);
+        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        assert_eq!(result, Err(TenantTransactionBoundaryError::AuditUnavailable));
+        assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "rollback"]);
+    }
+
+    #[tokio::test]
+    async fn mismatched_transaction_tenant_is_rejected_before_query() {
+        let f = factory("tenant-b", Ok(valid_overview()), false);
+        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        assert_eq!(result, Err(TenantTransactionBoundaryError::TenantContextMismatch));
+        assert_eq!(*f.events.lock().unwrap(), vec!["rollback"]);
+    }
+}
