@@ -302,7 +302,7 @@ where
     .await
     .map_err(|_| IdentitySessionError::MembershipLookupTimedOut)?;
     lookup.map_err(|error| match error {
-        MembershipRepositoryError::AmbiguousMembership => IdentitySessionError::MembershipMismatch
+        MembershipRepositoryError::AmbiguousMembership => IdentitySessionError::MembershipMismatch,
         MembershipRepositoryError::Unavailable | MembershipRepositoryError::IntegrityFailure => {
             IdentitySessionError::MembershipUnavailable
         }
