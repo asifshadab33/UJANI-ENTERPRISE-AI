@@ -11,8 +11,8 @@ use std::future::Future;
 use std::pin::Pin;
 
 use ujani_enterprise_policy::operator_control_plane::{
-    validate_operator_overview, OperatorAuditEvent, OperatorAuditOutcome,
-    OperatorOverview, OperatorRole as PolicyRole,
+    validate_operator_overview, OperatorAuditEvent, OperatorAuditOutcome, OperatorOverview,
+    OperatorRole as PolicyRole,
 };
 
 use crate::authenticated_principal::{OperatorRole as IdentityRole, VerifiedPrincipal};
@@ -258,7 +258,9 @@ mod tests {
         ) -> TransactionFuture<'a, Result<OperatorOverview, TenantTransactionError>> {
             self.events.lock().unwrap().push("load");
             if self.load_pending {
-                Box::pin(std::future::pending::<Result<OperatorOverview, TenantTransactionError>>())
+                Box::pin(std::future::pending::<
+                    Result<OperatorOverview, TenantTransactionError>,
+                >())
             } else {
                 let result = self.overview.clone();
                 Box::pin(async move { result })
@@ -280,7 +282,9 @@ mod tests {
             })
         }
 
-        fn commit(self: Box<Self>) -> TransactionFuture<'static, Result<(), TenantTransactionError>> {
+        fn commit(
+            self: Box<Self>,
+        ) -> TransactionFuture<'static, Result<(), TenantTransactionError>> {
             Box::pin(async move {
                 self.events.lock().unwrap().push("commit");
                 self.committed.store(true, Ordering::SeqCst);
@@ -345,7 +349,10 @@ mod tests {
     async fn repository_failure_is_audited_and_committed_before_error() {
         let f = factory("tenant-a", Err(TenantTransactionError::Unavailable), false);
         let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
-        assert_eq!(result, Err(TenantTransactionBoundaryError::RepositoryUnavailable));
+        assert_eq!(
+            result,
+            Err(TenantTransactionBoundaryError::RepositoryUnavailable)
+        );
         assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "commit"]);
     }
 
@@ -353,7 +360,10 @@ mod tests {
     async fn audit_failure_rolls_back_and_never_returns_overview() {
         let f = factory("tenant-a", Ok(valid_overview()), true);
         let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
-        assert_eq!(result, Err(TenantTransactionBoundaryError::AuditUnavailable));
+        assert_eq!(
+            result,
+            Err(TenantTransactionBoundaryError::AuditUnavailable)
+        );
         assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "rollback"]);
     }
 
@@ -363,9 +373,10 @@ mod tests {
         let mut f = factory("tenant-a", Ok(valid_overview()), false);
         f.load_pending = true;
         let events = f.events.clone();
-        let task = tokio::spawn(async move {
-            read_audited_tenant_overview(&f, &principal(), 1_000).await
-        });
+        let task =
+            tokio::spawn(
+                async move { read_audited_tenant_overview(&f, &principal(), 1_000).await },
+            );
         tokio::task::yield_now().await;
         task.abort();
         let _ = task.await;
@@ -376,7 +387,10 @@ mod tests {
     async fn mismatched_transaction_tenant_is_rejected_before_query() {
         let f = factory("tenant-b", Ok(valid_overview()), false);
         let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
-        assert_eq!(result, Err(TenantTransactionBoundaryError::TenantContextMismatch));
+        assert_eq!(
+            result,
+            Err(TenantTransactionBoundaryError::TenantContextMismatch)
+        );
         assert_eq!(*f.events.lock().unwrap(), vec!["rollback"]);
     }
 }
