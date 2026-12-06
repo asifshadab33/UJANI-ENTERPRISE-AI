@@ -109,3 +109,39 @@ Post-merge Public main CI `46034270356` and CodeQL `46034270571` were still queu
 6. Use real service data in the Control Plane; label fixtures and simulations.
 
 **Current safety decision:** UJANI Enterprise remains a pre-alpha policy/control-plane prototype, not production-ready for remote worker execution. No job dispatch, remote execution, autonomous containment or endpoint-control actions are enabled.
+
+
+## Live reconciliation — 6 December 2026
+
+**Enterprise main at review:** `f008dbb45f2d0138cc64872cb883aac32b58fa71`.  
+**Public main at review:** `f300f2510810e1abfa34c1a5a4a7f59c4a72fe8c`.
+
+### Status corrections from live PR/CI review
+- Enterprise migration-number collision recorded on 5 Dec is now sequenced in the active branches: #447 owns migration `0022_operator_overview_audit_append.sql`; #449 now owns `0023_runtime_role_no_admin_option.sql`. Both remain unmerged. Validate the combined chain with #447 before merging #449; do not treat branch-local CI as combined-chain evidence.
+- Enterprise #448 is now async/cancellation-aware at the membership interface and re-samples trusted time after lookup. Exact head `6d81c39d8a59a364c985dda5b730a5ce327f3f84` has passing CI, HTTP adapter, security watch, SBOM, RustSec and CodeQL workflows. This is still an interface and fake-backed regression suite, not a production OIDC/JWKS verifier or PostgreSQL membership repository.
+- Public #591 is the active IPC denial-before-handler branch at `44a832bc3719ae1d044013a0c7f7fe7ec1dd51c4`; its CI, CodeQL, Android compatibility, SBOM, IPC manifest parity, installer-size and security-watch checks passed; unsigned installers were skipped. It remains draft/unmerged.
+- The shared model/runtime inventory v2 schema remains byte-identical on both current main branches (blob `6f1d5a6dd3b70a4b5e78203a20a67b71ed35a489`). Do not change this wire contract independently. Enterprise's v2 intake preflight and operator projection schema/validator exist, but authenticated tenant-scoped durable inventory storage and a live operator projection/API remain unimplemented.
+
+### P0 — external provider timeout/cancellation
+- Selected next safe P0: bound customer-operated monotonic consent-anchor calls. The prior `append_and_verify_anchor` awaited provider I/O without a deadline.
+- Draft PR [#450](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/450), branch `fix/anchor-provider-timeout-cancellation-20261206`, initial implementation commit `661b1d6bdce0c47a102fe7ede800c109437f9ef5`.
+- Adds a five-second provider deadline, maps timeout to fail-closed `AnchorError::Unavailable`, drops the timed-out future, and adds a cancellation regression test. Because a timeout is an ambiguous remote outcome, retries must use the identical tenant/idempotency key/checkpoint; no consent transition may be granted on timeout.
+- Exact-head CI is running; no result is claimed yet. Provider implementations must still make their I/O cancellation-safe. This is not a production anchor implementation.
+
+### Remaining P0 ownership/order
+1. Authenticated customer-hosted HTTP/OIDC and device identity-to-tenant composition; credentials and customer IdP selection remain external.
+2. Concrete PostgreSQL membership repository and one transaction boundary that commits telemetry/model inventory, replay claims, trust/dual-consent checks, capacity/reservation and audit together.
+3. Production separately administered monotonic anchor provider and cryptographic receipt verification; five-second client timeout is only the caller-side bound.
+4. Protected key provisioning/rotation and deployment-specific OS key storage or optional organisation KMS/HSM, plus recovery.
+5. Prove every admission path enforces both current organisation authorisation and individual device-owner consent; remote worker dispatch remains disabled until all lifecycle and OS-isolation gates pass.
+
+### P1 model intelligence/operator inventory
+- Existing shared model/runtime inventory v2 contract, authenticated device-signature/preflight boundary, full-schema validators, typed task matcher and bounded operator projection schema/fixture are implemented.
+- Still missing: authenticated tenant-scoped PostgreSQL ingestion and durable freshness/replay/consent transaction; live read projection/API; operator-console feed showing evidence quality, stale/unknown state, hardware fit and reservation impact. Keep local model choice under device-owner control. Do not collect prompts, model contents, personal files or user activity.
+- Do not download models or dispatch work.
+
+### Evidence labels
+- **Implemented:** PR #450 source change exists on its feature branch only.
+- **Unit-tested:** timeout/cancellation regression added; pending exact-head CI.
+- **CI-verified:** not yet for PR #450.
+- **Integration-verified / Device-verified / Release-ready:** not established.
