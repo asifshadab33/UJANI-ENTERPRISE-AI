@@ -172,6 +172,6 @@ Draft PR [#451](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/451), c
 
 Fake-backed tests cover commit-before-return, repository failure audit, audit-failure rollback, cancellation-triggered rollback and tenant-context mismatch. The policy crate now exposes its bounded overview validator for this host boundary.
 
-**Exact-head CI snapshot:** Ubuntu/macOS/Windows policy tests, PostgreSQL 16/17, HTTP adapter formatting/tests/Clippy, Enterprise CI, SBOM and security watch passed. Rust dependency audit and CodeQL were still running at the latest check. Recheck the exact head before marking all CI complete. PR remains draft/unmerged; no independent review submission exists.
+**Exact-head CI snapshot:** all six workflow categories passed on `9109cfd74fefacd57f25b80687bac56df42b7aa2`: Ubuntu/macOS/Windows policy tests, PostgreSQL 16/17, HTTP adapter formatting/tests/Clippy, Enterprise CI, Rust dependency audit, CodeQL, SBOM and security watch. PR remains draft/unmerged; no independent review submission exists.
 
 **Important limitation:** This is not the production PostgreSQL implementation. No SQL driver/pool, listener/composition root or runtime wiring was added, and the current synchronous `OperatorControlPlane` remains unchanged. The next step is a customer-configured async PostgreSQL adapter implementing transaction-local tenant context and cancellation-safe rollback/connection reuse, then adversarial pool, rollback, commit-ambiguity and audit-failure tests. Remote execution remains disabled.
