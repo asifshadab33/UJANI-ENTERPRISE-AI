@@ -8,7 +8,10 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Bound authoritative directory latency; a timed-out lookup fails closed.
+const MEMBERSHIP_LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub const MAX_IDENTITY_FIELD_BYTES: usize = 128;
 pub const MAX_IDP_SUBJECT_BYTES: usize = 512;
@@ -270,6 +273,7 @@ impl IdentityClock for SystemIdentityClock {
 pub enum IdentitySessionError {
     Identity(IdentityError),
     MembershipUnavailable,
+    MembershipLookupTimedOut,
     MembershipNotFound,
     MembershipMismatch,
     InvalidMembership,
@@ -277,6 +281,34 @@ pub enum IdentitySessionError {
     InvalidNonce,
     SessionSigningUnavailable,
     ClockUnavailable,
+}
+
+/// Resolve authoritative membership with a hard upper bound. Dropping the
+/// timed-out future must cancel adapter I/O and release its transaction/connection.
+async fn find_active_membership_with_timeout<'a, M>(
+    membership: &'a M,
+    issuer: &'a str,
+    idp_subject: &'a str,
+    now_unix_ms: u64,
+    timeout: Duration,
+) -> Result<Option<ActiveOperatorMembership>, IdentitySessionError>
+where
+    M: OperatorMembershipRepository,
+{
+    let lookup = tokio::time::timeout(
+        timeout,
+        membership.find_active_membership(issuer, idp_subject, now_unix_ms),
+    )
+    .await
+    .map_err(|_| IdentitySessionError::MembershipLookupTimedOut)?;
+    lookup.map_err(|error| match error {
+        MembershipRepositoryError::AmbiguousMembership => {
+            IdentitySessionError::MembershipMismatch
+        }
+        MembershipRepositoryError::Unavailable | MembershipRepositoryError::IntegrityFailure => {
+            IdentitySessionError::MembershipUnavailable
+        }
+    })
 }
 
 /// Authenticate the IdP assertion, resolve tenant and role from the authoritative
@@ -352,19 +384,15 @@ where
         ));
     }
 
-    let resolved = membership
-        .find_active_membership(&claims.issuer, &claims.subject_id, now_unix_ms)
-        .await
-        .map_err(|error| match error {
-            MembershipRepositoryError::AmbiguousMembership => {
-                IdentitySessionError::MembershipMismatch
-            }
-            MembershipRepositoryError::Unavailable
-            | MembershipRepositoryError::IntegrityFailure => {
-                IdentitySessionError::MembershipUnavailable
-            }
-        })?
-        .ok_or(IdentitySessionError::MembershipNotFound)?;
+    let resolved = find_active_membership_with_timeout(
+        membership,
+        &claims.issuer,
+        &claims.subject_id,
+        now_unix_ms,
+        MEMBERSHIP_LOOKUP_TIMEOUT,
+    )
+    .await?
+    .ok_or(IdentitySessionError::MembershipNotFound)?;
 
     // Directory I/O is asynchronous and may outlive the IdP assertion. Re-sample
     // trusted time before minting; never issue a session using the pre-I/O time.
@@ -1178,6 +1206,42 @@ mod tests {
             .await,
             Err(IdentitySessionError::MembershipMismatch)
         );
+    }
+
+    struct PendingMembership;
+
+    impl OperatorMembershipRepository for PendingMembership {
+        fn find_active_membership<'a>(
+            &'a self,
+            _issuer: &'a str,
+            _idp_subject: &'a str,
+            _now_unix_ms: u64,
+        ) -> Pin<
+            Box<
+                dyn Future<
+                        Output = Result<
+                            Option<ActiveOperatorMembership>,
+                            MembershipRepositoryError,
+                        >,
+                    > + Send
+                    + 'a,
+            >,
+        > {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    #[tokio::test]
+    async fn membership_lookup_timeout_fails_closed_and_drops_pending_io() {
+        let result = find_active_membership_with_timeout(
+            &PendingMembership,
+            "https://idp.example.test",
+            "subject-01",
+            NOW,
+            Duration::from_millis(1),
+        )
+        .await;
+        assert_eq!(result, Err(IdentitySessionError::MembershipLookupTimedOut));
     }
 
     #[tokio::test]
