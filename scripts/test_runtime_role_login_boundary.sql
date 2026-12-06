@@ -1,6 +1,7 @@
--- Run after migrations 0001-0020 and again after migration 0022 on disposable
--- PostgreSQL 16/17 databases. The second run follows a seeded legacy ADMIN OPTION
--- and proves the forward migration removes delegation without breaking SET ROLE.
+-- Run after migrations 0001-0020, then seed a legacy ADMIN OPTION and rerun
+-- after forward migration 0023 on disposable PostgreSQL 16/17 databases. When
+-- validating the combined chain, apply migration 0022 before migration 0023.
+-- The second run proves delegation is removed without breaking SET ROLE.
 -- Also verifies that an untrusted principal cannot invoke tenant routines after
 -- setting the caller-writable custom GUC. Tenant identity remains service-derived.
 
