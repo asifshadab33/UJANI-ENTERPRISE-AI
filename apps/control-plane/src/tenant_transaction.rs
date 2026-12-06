@@ -310,15 +310,14 @@ mod tests {
             'a,
             Result<Box<dyn TenantOverviewTransaction + 'a>, TenantTransactionError>,
         > {
-            let transaction: Box<dyn TenantOverviewTransaction + 'a> =
-                Box::new(FakeTransaction {
-                    tenant_id: self.tenant_id.clone(),
-                    overview: self.overview.clone(),
-                    audit_fails: self.audit_fails,
-                    load_pending: self.load_pending,
-                    events: self.events.clone(),
-                    committed: self.committed.clone(),
-                });
+            let transaction: Box<dyn TenantOverviewTransaction + 'a> = Box::new(FakeTransaction {
+                tenant_id: self.tenant_id.clone(),
+                overview: self.overview.clone(),
+                audit_fails: self.audit_fails,
+                load_pending: self.load_pending,
+                events: self.events.clone(),
+                committed: self.committed.clone(),
+            });
             Box::pin(async move { Ok(transaction) })
         }
     }
