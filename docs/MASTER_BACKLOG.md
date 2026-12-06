@@ -126,7 +126,7 @@ Post-merge Public main CI `46034270356` and CodeQL `46034270571` were still queu
 - Selected next safe P0: bound customer-operated monotonic consent-anchor calls. The prior `append_and_verify_anchor` awaited provider I/O without a deadline.
 - Draft PR [#450](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/450), branch `fix/anchor-provider-timeout-cancellation-20261206`, initial implementation commit `661b1d6bdce0c47a102fe7ede800c109437f9ef5`.
 - Adds a five-second provider deadline, maps timeout to fail-closed `AnchorError::Unavailable`, drops the timed-out future, and adds a cancellation regression test. Because a timeout is an ambiguous remote outcome, retries must use the identical tenant/idempotency key/checkpoint; no consent transition may be granted on timeout.
-- Exact-head CI is running; no result is claimed yet. Provider implementations must still make their I/O cancellation-safe. This is not a production anchor implementation.
+- Exact-head validation completed successfully on `27403039b2fb6b81ab2ae4cd4e880a6b9c1cb818`: Enterprise AI CI, Rust dependency security audit, CodeQL, customer-hosted control-plane HTTP adapter, SBOM and security-sensitive change watch all passed. This verifies the bounded timeout/cancellation code on the PR head, not a live production provider. Provider implementations must still make their I/O cancellation-safe. This is not a production anchor implementation.
 
 ### Remaining P0 ownership/order
 1. Authenticated customer-hosted HTTP/OIDC and device identity-to-tenant composition; credentials and customer IdP selection remain external.
@@ -142,6 +142,6 @@ Post-merge Public main CI `46034270356` and CodeQL `46034270571` were still queu
 
 ### Evidence labels
 - **Implemented:** PR #450 source change exists on its feature branch only.
-- **Unit-tested:** timeout/cancellation regression added; pending exact-head CI.
-- **CI-verified:** not yet for PR #450.
+- **Unit-tested:** timeout/cancellation regression included in the passing Enterprise AI CI workflow on the exact PR head.
+- **CI-verified:** PR #450 exact head `27403039b2fb6b81ab2ae4cd4e880a6b9c1cb818`; six required workflow categories passed (Enterprise CI, Rust dependency audit, CodeQL, customer-hosted HTTP adapter, SBOM, security watch).
 - **Integration-verified / Device-verified / Release-ready:** not established.
