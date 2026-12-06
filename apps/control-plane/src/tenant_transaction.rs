@@ -234,6 +234,7 @@ mod tests {
         tenant_id: String,
         overview: Result<OperatorOverview, TenantTransactionError>,
         audit_fails: bool,
+        load_pending: bool,
         events: Arc<Mutex<Vec<&'static str>>>,
         committed: Arc<AtomicBool>,
     }
@@ -256,8 +257,12 @@ mod tests {
             _now_unix_ms: u64,
         ) -> TransactionFuture<'a, Result<OperatorOverview, TenantTransactionError>> {
             self.events.lock().unwrap().push("load");
-            let result = self.overview.clone();
-            Box::pin(async move { result })
+            if self.load_pending {
+                Box::pin(std::future::pending::<Result<OperatorOverview, TenantTransactionError>>())
+            } else {
+                let result = self.overview.clone();
+                Box::pin(async move { result })
+            }
         }
 
         fn append_audit<'a>(
@@ -288,6 +293,7 @@ mod tests {
         tenant_id: String,
         overview: Result<OperatorOverview, TenantTransactionError>,
         audit_fails: bool,
+        load_pending: bool,
         events: Arc<Mutex<Vec<&'static str>>>,
         committed: Arc<AtomicBool>,
     }
@@ -304,6 +310,7 @@ mod tests {
                 tenant_id: self.tenant_id.clone(),
                 overview: self.overview.clone(),
                 audit_fails: self.audit_fails,
+                load_pending: self.load_pending,
                 events: self.events.clone(),
                 committed: self.committed.clone(),
             };
@@ -320,6 +327,7 @@ mod tests {
             tenant_id: tenant_id.into(),
             overview,
             audit_fails,
+            load_pending: false,
             events: Arc::new(Mutex::new(Vec::new())),
             committed: Arc::new(AtomicBool::new(false)),
         }
@@ -347,6 +355,21 @@ mod tests {
         let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
         assert_eq!(result, Err(TenantTransactionBoundaryError::AuditUnavailable));
         assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "rollback"]);
+    }
+
+
+    #[tokio::test]
+    async fn cancellation_drops_uncommitted_transaction_for_rollback() {
+        let mut f = factory("tenant-a", Ok(valid_overview()), false);
+        f.load_pending = true;
+        let events = f.events.clone();
+        let task = tokio::spawn(async move {
+            read_audited_tenant_overview(&f, &principal(), 1_000).await
+        });
+        tokio::task::yield_now().await;
+        task.abort();
+        let _ = task.await;
+        assert_eq!(*events.lock().unwrap(), vec!["load", "rollback"]);
     }
 
     #[tokio::test]
