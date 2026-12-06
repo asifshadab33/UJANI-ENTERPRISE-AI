@@ -164,3 +164,14 @@ Post-merge Public main CI `46034270356` and CodeQL `46034270571` were still queu
 
 ### Safety decision
 The five-second anchor timeout is a caller-side bound only. Consent and remote-execution authority remain fail-closed. Do not mark PostgreSQL transaction integration, independent rollback anchoring, production identity, key custody, deployment or device validation complete.
+
+
+## P0 follow-up — async tenant-scoped audit transaction contract — 6 December 2026
+
+Draft PR [#451](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/451), current head `9109cfd74fefacd57f25b80687bac56df42b7aa2`, adds a provider-neutral async transaction factory and tenant overview transaction port. The trusted factory receives a `VerifiedPrincipal`; transaction tenant equality is checked before query. The overview read and audit append use the same transaction, and a successful overview is returned only after commit. Repository failure is audited in that same transaction before returning an error. Audit failure, tenant mismatch and commit ambiguity fail closed.
+
+Fake-backed tests cover commit-before-return, repository failure audit, audit-failure rollback, cancellation-triggered rollback and tenant-context mismatch. The policy crate now exposes its bounded overview validator for this host boundary.
+
+**Exact-head CI snapshot:** Ubuntu/macOS/Windows policy tests, PostgreSQL 16/17, HTTP adapter formatting/tests/Clippy, Enterprise CI, SBOM and security watch passed. Rust dependency audit and CodeQL were still running at the latest check. Recheck the exact head before marking all CI complete. PR remains draft/unmerged; no independent review submission exists.
+
+**Important limitation:** This is not the production PostgreSQL implementation. No SQL driver/pool, listener/composition root or runtime wiring was added, and the current synchronous `OperatorControlPlane` remains unchanged. The next step is a customer-configured async PostgreSQL adapter implementing transaction-local tenant context and cancellation-safe rollback/connection reuse, then adversarial pool, rollback, commit-ambiguity and audit-failure tests. Remote execution remains disabled.
