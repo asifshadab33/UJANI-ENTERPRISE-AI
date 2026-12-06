@@ -367,7 +367,6 @@ mod tests {
         assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "rollback"]);
     }
 
-
     #[tokio::test]
     async fn cancellation_drops_uncommitted_transaction_for_rollback() {
         let mut f = factory("tenant-a", Ok(valid_overview()), false);
