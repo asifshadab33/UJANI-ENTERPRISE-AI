@@ -328,7 +328,10 @@ mod tests {
 
         let result = await_anchor_provider(operation, Duration::from_millis(5)).await;
         assert_eq!(result, Err(AnchorError::Unavailable));
-        assert!(dropped.load(Ordering::SeqCst), "timed-out provider future must be dropped");
+        assert!(
+            dropped.load(Ordering::SeqCst),
+            "timed-out provider future must be dropped"
+        );
     }
 
     #[test]
