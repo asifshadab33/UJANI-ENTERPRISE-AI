@@ -186,3 +186,16 @@ Public open work includes #594 (history worker offload), #593 (folder capability
 - No selected customer key-provider configuration or independent anchor endpoint/trust roots.
 - No physical enrolled devices or controlled OS-isolation test environment.
 - GitHub repository access permits source/PR writes and hosted workflow inspection, but this run has no local Cargo/PostgreSQL/customer-IdP execution environment. Do not claim local clippy, integration or deployment tests were run.
+
+
+### Exact-head workflow refresh — 7 December 2026, 17:30 IST
+
+- Enterprise `main` CI and scheduled CodeQL are successful on `f008dbb45f2d0138cc64872cb883aac32b58fa71`.
+- Enterprise PR #451 exact head `476157ccb8e207ed1e505282a38ceefbd066a4e2`: main Enterprise CI, SBOM, CodeQL and security-change watch passed; the separate customer-hosted HTTP adapter workflow failed its formatting step (so tests and Clippy in that workflow were skipped); RustSec dependency audit failed. The run is not green and its logs were not available through the repository fetch interface, so no speculative fix is recorded.
+- Enterprise PR #452 exact head `b7a50342c9d1e3175695a44faa7ff8739cac1117`: Enterprise CI, SBOM, CodeQL and security-change watch passed; RustSec failed. Keep the advisory visible pending dependency-path triage.
+- Enterprise PR #454 exact head `aeb34c95e391c4ddcf4273dcefc71971a0375134`: CodeQL, SBOM, RustSec and Enterprise CI were still in progress at the latest poll; security-change watch passed. No final CI conclusion is claimed.
+- Public `main` CI on `f300f2510810e1abfa34c1a5a4a7f59c4a72fe8c`: Rust core tests, lint, frontend build, Linux/Windows/macOS native tests, workflow lint and frontend dependency audit passed; Rust dependency audit failed. Parser fuzz smoke and CodeQL passed on the same main SHA.
+- Public PR #588 exact head `5d7df66d61cc073759ec3c4ecd264afa25796188`: CI failed while CodeQL, security-change watch, installer-size audit and SBOM passed; installer preview was skipped. The failure is recorded as a dependency-audit blocker until the failing job is remediated.
+- Shared model/runtime inventory v2 schema blob is identical on both current main branches: `6f1d5a6dd3b70a4b5e78203a20a67b71ed35a489`. Shared test-vector blob is also identical: `7d3bc7b6990d0572547e2312a97032f5486539a8`.
+
+Do not merge or mark release-ready based on partial green jobs. Exact-head failures remain open work.
