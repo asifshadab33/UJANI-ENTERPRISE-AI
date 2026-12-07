@@ -423,8 +423,14 @@ mod tests {
         let dropped = Arc::new(AtomicBool::new(false));
         let factory = StalledFactory(Arc::clone(&dropped));
         let result = read_audited_tenant_overview(&factory, &principal(), 1_000).await;
-        assert_eq!(result, Err(TenantTransactionBoundaryError::OperationTimedOut));
-        assert!(dropped.load(Ordering::SeqCst), "timed-out begin future must be dropped");
+        assert_eq!(
+            result,
+            Err(TenantTransactionBoundaryError::OperationTimedOut)
+        );
+        assert!(
+            dropped.load(Ordering::SeqCst),
+            "timed-out begin future must be dropped"
+        );
     }
 
     #[tokio::test]
