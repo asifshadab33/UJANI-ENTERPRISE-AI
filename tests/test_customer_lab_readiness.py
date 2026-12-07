@@ -84,6 +84,26 @@ class CustomerLabReadinessTests(unittest.TestCase):
         manifest["environment_id"] = "../../wrong"
         self.assertTrue(any("environment_id is invalid" in error for error in validate_evidence_manifest(manifest, self.NOW)))
 
+    def test_artifact_verifier_runs_once_per_control_only_after_manifest_validation(self):
+        manifest = self.manifest()
+        verified = []
+
+        def verifier(record):
+            verified.append(record["control_id"])
+            return True
+
+        self.assertTrue(operational_evidence_ready(manifest, self.NOW, verifier))
+        self.assertEqual(len(verified), len(REQUIRED_EVIDENCE))
+        self.assertEqual(set(verified), REQUIRED_EVIDENCE)
+
+        malformed = self.manifest()
+        malformed["evidence"][0]["sha256"] = "invalid"
+        calls = []
+        self.assertFalse(operational_evidence_ready(
+            malformed, self.NOW, lambda record: calls.append(record) or True
+        ))
+        self.assertEqual(calls, [], "invalid manifests must be rejected before artifact verification")
+
     def test_identity_session_pool_consent_and_rollback_controls_are_mandatory(self):
         required_controls = {
             "secure_http_session_csrf_origin_headers",
