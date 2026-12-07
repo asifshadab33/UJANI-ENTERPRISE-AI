@@ -1206,7 +1206,17 @@ mod tests {
         );
     }
 
-    struct PendingMembership;
+    struct PendingMembership {
+        dropped: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    struct PendingLookupGuard(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+    impl Drop for PendingLookupGuard {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
 
     impl OperatorMembershipRepository for PendingMembership {
         fn find_active_membership<'a>(
@@ -1225,14 +1235,22 @@ mod tests {
                     + 'a,
             >,
         > {
-            Box::pin(std::future::pending())
+            let guard = PendingLookupGuard(self.dropped.clone());
+            Box::pin(async move {
+                let _guard = guard;
+                std::future::pending().await
+            })
         }
     }
 
     #[tokio::test]
     async fn membership_lookup_timeout_fails_closed_and_drops_pending_io() {
+        let dropped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let repository = PendingMembership {
+            dropped: dropped.clone(),
+        };
         let result = find_active_membership_with_timeout(
-            &PendingMembership,
+            &repository,
             "https://idp.example.test",
             "subject-01",
             NOW,
@@ -1240,6 +1258,10 @@ mod tests {
         )
         .await;
         assert_eq!(result, Err(IdentitySessionError::MembershipLookupTimedOut));
+        assert!(
+            dropped.load(std::sync::atomic::Ordering::SeqCst),
+            "timed-out membership future must be dropped to release its I/O resources"
+        );
     }
 
     #[tokio::test]
