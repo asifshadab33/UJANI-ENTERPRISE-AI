@@ -96,14 +96,11 @@ where
         return Err(TenantTransactionBoundaryError::PrincipalExpired);
     }
 
-    let begin_result = tokio::time::timeout(
-        TRANSACTION_STEP_TIMEOUT,
-        factory.begin(principal),
-    )
-    .await
-    .map_err(|_| TenantTransactionBoundaryError::OperationTimedOut)?;
-    let mut transaction = begin_result
-        .map_err(|_| TenantTransactionBoundaryError::RepositoryUnavailable)?;
+    let begin_result = tokio::time::timeout(TRANSACTION_STEP_TIMEOUT, factory.begin(principal))
+        .await
+        .map_err(|_| TenantTransactionBoundaryError::OperationTimedOut)?;
+    let mut transaction =
+        begin_result.map_err(|_| TenantTransactionBoundaryError::RepositoryUnavailable)?;
 
     if transaction.tenant_id() != principal.tenant_id() {
         return Err(TenantTransactionBoundaryError::TenantContextMismatch);
