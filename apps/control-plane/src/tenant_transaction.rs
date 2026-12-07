@@ -9,6 +9,7 @@
 
 use std::future::Future;
 use std::pin::Pin;
+use std::time::Duration;
 
 use ujani_enterprise_policy::operator_control_plane::{
     validate_operator_overview, OperatorAuditEvent, OperatorAuditOutcome, OperatorOverview,
@@ -18,6 +19,10 @@ use ujani_enterprise_policy::operator_control_plane::{
 use crate::authenticated_principal::{OperatorRole as IdentityRole, VerifiedPrincipal};
 
 pub type TransactionFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// Bound each customer-hosted database phase; a timed-out in-flight transaction
+/// is dropped so the adapter must roll it back before returning its connection.
+const TRANSACTION_STEP_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TenantTransactionError {
@@ -34,6 +39,8 @@ pub enum TenantTransactionBoundaryError {
     InvalidOverview,
     AuditUnavailable,
     CommitFailed,
+    OperationTimedOut,
+    CommitOutcomeUnknown,
 }
 
 /// A single database transaction already bound to the verified principal's tenant.
@@ -89,16 +96,26 @@ where
         return Err(TenantTransactionBoundaryError::PrincipalExpired);
     }
 
-    let mut transaction = factory
-        .begin(principal)
-        .await
+    let begin_result = tokio::time::timeout(
+        TRANSACTION_STEP_TIMEOUT,
+        factory.begin(principal),
+    )
+    .await
+    .map_err(|_| TenantTransactionBoundaryError::OperationTimedOut)?;
+    let mut transaction = begin_result
         .map_err(|_| TenantTransactionBoundaryError::RepositoryUnavailable)?;
 
     if transaction.tenant_id() != principal.tenant_id() {
         return Err(TenantTransactionBoundaryError::TenantContextMismatch);
     }
 
-    let overview = match transaction.load_tenant_overview(now_unix_ms).await {
+    let load_result = tokio::time::timeout(
+        TRANSACTION_STEP_TIMEOUT,
+        transaction.load_tenant_overview(now_unix_ms),
+    )
+    .await
+    .map_err(|_| TenantTransactionBoundaryError::OperationTimedOut)?;
+    let overview = match load_result {
         Ok(overview) => overview,
         Err(_) => {
             append_audit(
@@ -108,10 +125,7 @@ where
                 OperatorAuditOutcome::RepositoryDenied,
             )
             .await?;
-            transaction
-                .commit()
-                .await
-                .map_err(|_| TenantTransactionBoundaryError::CommitFailed)?;
+            commit_transaction(transaction).await?;
             return Err(TenantTransactionBoundaryError::RepositoryUnavailable);
         }
     };
@@ -127,10 +141,7 @@ where
     };
 
     append_audit(transaction.as_mut(), principal, now_unix_ms, outcome).await?;
-    transaction
-        .commit()
-        .await
-        .map_err(|_| TenantTransactionBoundaryError::CommitFailed)?;
+    commit_transaction(transaction).await?;
 
     if !valid {
         return Err(TenantTransactionBoundaryError::InvalidOverview);
@@ -149,16 +160,31 @@ async fn append_audit(
         IdentityRole::Operator => PolicyRole::Operator,
         IdentityRole::Administrator => PolicyRole::Administrator,
     };
-    transaction
-        .append_audit(OperatorAuditEvent {
+    tokio::time::timeout(
+        TRANSACTION_STEP_TIMEOUT,
+        transaction.append_audit(OperatorAuditEvent {
             tenant_id: principal.tenant_id().to_owned(),
             subject_id: principal.subject_id().to_owned(),
             role,
             occurred_at_unix_ms: now_unix_ms,
             outcome,
-        })
-        .await
-        .map_err(|_| TenantTransactionBoundaryError::AuditUnavailable)
+        }),
+    )
+    .await
+    .map_err(|_| TenantTransactionBoundaryError::OperationTimedOut)?
+    .map_err(|_| TenantTransactionBoundaryError::AuditUnavailable)
+}
+
+async fn commit_transaction(
+    transaction: Box<dyn TenantOverviewTransaction + '_>,
+) -> Result<(), TenantTransactionBoundaryError> {
+    match tokio::time::timeout(TRANSACTION_STEP_TIMEOUT, transaction.commit()).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(TenantTransactionError::CommitOutcomeUnknown)) | Err(_) => {
+            Err(TenantTransactionBoundaryError::CommitOutcomeUnknown)
+        }
+        Ok(Err(_)) => Err(TenantTransactionBoundaryError::CommitFailed),
+    }
 }
 
 #[cfg(test)]
@@ -365,6 +391,19 @@ mod tests {
             Err(TenantTransactionBoundaryError::AuditUnavailable)
         );
         assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "rollback"]);
+    }
+
+    #[tokio::test]
+    async fn stalled_overview_read_times_out_and_rolls_back_transaction() {
+        let mut f = factory("tenant-a", Ok(valid_overview()), false);
+        f.load_pending = true;
+        let events = f.events.clone();
+        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        assert_eq!(
+            result,
+            Err(TenantTransactionBoundaryError::OperationTimedOut)
+        );
+        assert_eq!(*events.lock().unwrap(), vec!["load", "rollback"]);
     }
 
     #[tokio::test]
