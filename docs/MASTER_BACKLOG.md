@@ -199,3 +199,17 @@ Public open work includes #594 (history worker offload), #593 (folder capability
 - Shared model/runtime inventory v2 schema blob is identical on both current main branches: `6f1d5a6dd3b70a4b5e78203a20a67b71ed35a489`. Shared test-vector blob is also identical: `7d3bc7b6990d0572547e2312a97032f5486539a8`.
 
 Do not merge or mark release-ready based on partial green jobs. Exact-head failures remain open work.
+
+
+### Follow-up integration blockers — 7 December 2026, evening IST
+
+This follow-up records newer exact-head evidence and supersedes earlier PR-level workflow snapshots above where the same PR has a newer head.
+
+- Public PR #593 head `80acbbfd4f7a67bb081e5551088e005f85212622`: CodeQL, SBOM, IPC policy/manifest parity, security-change watch, Android compatibility, filesystem handle-race and installer-size checks passed; unsigned preview installer was skipped by design. The main Rust CI failed in the selected-folder source-order parser test, and RustSec failed on `serde_json 1.0.154` advisories RUSTSEC-2026-0649 and RUSTSEC-2026-0650; the advisory database specifies patched `serde_json >=1.0.157`. These are unresolved and must not be waived or hidden.
+- Public parser failure: `test_selected_folder_capability_gate_precedes_native_picker_and_walk` returned no missing-guard finding where the fixture expected `process_selected_folder:pre-picker-order`. Inspect the checker/parser and fixture semantics; preserve strict fail-closed ordering rather than weakening the assertion.
+- Enterprise PR #451 exact head `b9760067490bd563a88e9a780c9cb5cefbb1489c`: all six observed workflows passed, including customer-hosted HTTP adapter, Rust dependency audit, CodeQL, SBOM, security watch and Enterprise CI. This is contract/adapter test evidence, not proof of a production PostgreSQL repository or deployed service.
+- Enterprise PR #452 exact head `ad087a9292b2b1451aedf8938e2a1c07211c6131`: all five observed workflows passed. The evidence manifest remains a readiness gate, not customer evidence or a production deployment.
+- Enterprise PR #455 currently proposes migration `0022_oidc_authoritative_membership_resolver.sql`, but PR #447 already introduces migration 0022 and PR #449 reserves migration 0023. PR #455 must be sequenced after #447 and #449 and renumbered to 0024 (including its test script, validator, CI ordering and docs) before merge. Do not merge the competing 0022 migration.
+- Current integration order: review/merge #447 after independent SQL/RLS review; merge #449 only after #447 and rerun the complete migration chain; then rebase/renumber/revalidate #455 as 0024. Keep #451/#452 separately reviewable; neither authorizes production readiness or remote execution.
+
+No local Cargo, PostgreSQL, OIDC-provider, customer deployment or physical-device test was performed in this follow-up. No production readiness is claimed.
