@@ -213,3 +213,16 @@ This follow-up records newer exact-head evidence and supersedes earlier PR-level
 - Current integration order: review/merge #447 after independent SQL/RLS review; merge #449 only after #447 and rerun the complete migration chain; then rebase/renumber/revalidate #455 as 0024. Keep #451/#452 separately reviewable; neither authorizes production readiness or remote execution.
 
 No local Cargo, PostgreSQL, OIDC-provider, customer deployment or physical-device test was performed in this follow-up. No production readiness is claimed.
+
+
+
+### Implementation and integration refresh — 7 December 2026, 20:15 IST
+
+- Public PR #593: corrected the negative-ordering test fixture in `scripts/test_native_command_security_map.py`. The fixture previously attempted to reorder a zero-argument `require_local_operation()` string that did not exist in the sample; it now targets the actual `require_local_operation(snapshot, "file.import.selected", mode)` call. This repairs the test's ability to detect the unsafe order; it does not weaken the runtime authorization guard.
+- Public fix commit: `a9c903877233f5e6a38a6028e6d17f32237ba657`. Exact-head CI was queued/in progress at the latest poll; IPC policy/manifest parity and security-change watch passed, with CodeQL, SBOM, Android and other workflows still running. The RustSec finding for `serde_json 1.0.154` remains unresolved. Do not merge until the lockfile is safely regenerated to a patched release (>=1.0.157) and the full exact-head suite passes.
+- Enterprise PR #455: moved the OIDC membership resolver migration from the conflicting `0022` slot to `migrations/0024_oidc_authoritative_membership_resolver.sql`; updated CI migration ordering and the customer-hosted migration validator; removed the old `0022` file. This reserves 0022 for PR #447 and 0023 for PR #449.
+- Enterprise migration-renumber commits: create `c45235eedf4c3f08736f35839e60e3a2ee4cb9b0`; CI reference update `3ada517f4b1503518cc2107cb212ac5a0fa84f4f`; validator update `4ddb3bd2f6dc6e7d8a2f5274c5e6330ac35bd7f5`; removal of old migration `f7e37b03ce7352f0fed60df2764ee82f21a5a819`. Exact-head Enterprise workflows were queued/in progress at the latest poll; no migration-chain pass is claimed.
+- PRs #447 and #449 remain open and unmerged. The 0024 migration is correctly reserved by number but still depends on #447 and #449 being integrated in order and the full PostgreSQL 16/17 migration suite passing.
+- No PR was merged. No local Cargo, PostgreSQL, live OIDC provider, customer deployment or physical-device test was performed. These limitations remain explicit.
+
+Next sequence: (1) confirm Public #593 exact-head Rust tests and solve the serde_json lockfile advisory using a generated/verified lockfile update; (2) run Enterprise #455 PostgreSQL 16/17 migration and validator checks after dependency migrations #447/#449 are available; (3) continue #120 command-level authorization coverage and tenant-scoped production repository/service composition without weakening fail-closed controls.
