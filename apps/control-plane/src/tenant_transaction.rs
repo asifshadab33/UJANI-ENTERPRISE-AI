@@ -304,9 +304,7 @@ mod tests {
             let fails = self.audit_fails;
             let pending = self.audit_pending;
             if pending {
-                Box::pin(std::future::pending::<
-                    Result<(), TenantTransactionError>,
-                >())
+                Box::pin(std::future::pending::<Result<(), TenantTransactionError>>())
             } else {
                 Box::pin(async move {
                     if fails {
@@ -324,10 +322,7 @@ mod tests {
             Box::pin(async move {
                 self.events.lock().unwrap().push("commit");
                 if self.commit_pending {
-                    return std::future::pending::<
-                        Result<(), TenantTransactionError>,
-                    >()
-                    .await;
+                    return std::future::pending::<Result<(), TenantTransactionError>>().await;
                 }
                 let outcome = self.commit_outcome;
                 if outcome.is_ok() {
