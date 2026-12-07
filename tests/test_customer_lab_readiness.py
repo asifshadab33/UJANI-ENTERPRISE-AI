@@ -83,6 +83,26 @@ class CustomerLabReadinessTests(unittest.TestCase):
         manifest["environment_id"] = "../../wrong"
         self.assertTrue(any("environment_id is invalid" in error for error in validate_evidence_manifest(manifest, self.NOW)))
 
+    def test_identity_session_pool_consent_and_rollback_controls_are_mandatory(self):
+        required_controls = {
+            "secure_http_session_csrf_origin_headers",
+            "connection_pool_tenant_context_cleanup",
+            "consent_withdrawal_lease_revocation",
+            "operational_rollback_recovery",
+            "resource_admission_owner_opt_out",
+            "device_identity_revocation",
+        }
+        self.assertTrue(required_controls.issubset(REQUIRED_EVIDENCE))
+        for control_id in required_controls:
+            manifest = self.manifest()
+            manifest["evidence"] = [
+                record for record in manifest["evidence"]
+                if record["control_id"] != control_id
+            ]
+            errors = validate_evidence_manifest(manifest, self.NOW)
+            self.assertIn(f"missing verified evidence: {control_id}", errors)
+            self.assertFalse(operational_evidence_ready(manifest, self.NOW, lambda _record: True))
+
 
 if __name__ == "__main__":
     unittest.main()
