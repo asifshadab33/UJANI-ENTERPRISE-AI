@@ -105,3 +105,16 @@ Required evidence controls:
 A manifest template is maintained at `ops/control-plane/evidence-manifest.example.json`. The validator checks structure, completeness, freshness and metadata consistency. Its operational readiness function also requires an injected trusted artifact-verifier callback and fails closed if the callback is absent, rejects an artifact or raises an error. **The script does not provide that trust root itself.** An independent reviewer/customer acceptance process must verify artifact hashes, source workflow/run identity, signatures where available, scope, environment and result before marking any control verified. Never include bearer tokens, private keys, customer personal data, raw telemetry or secrets in the manifest; store evidence in the customer's access-controlled evidence system.
 
 Current repository CI and synthetic tests are engineering evidence only. They do not satisfy customer OIDC, production KMS/HSM, external anchor, live database deployment, backup/restore or customer sign-off gates. An empty or stale manifest must block pilot readiness. No deployment or remote execution is enabled by this checklist.
+
+
+### Additional explicit operational evidence controls
+
+The canonical manifest also requires separate verified evidence for:
+- HTTPS/session, cookie, CSRF, origin and security-header enforcement
+- Tenant context cleanup before pooled database connection reuse
+- Owner-consent withdrawal and resulting lease revocation
+- Operational rollback/recovery drills
+- Resource admission and owner opt-out behavior
+- Device identity and revocation lifecycle
+
+These are distinct acceptance assertions even where a broader control (such as tenant isolation, dual consent or lease lifecycle) already exists. A customer may reference one artifact for multiple controls only if the independent verifier explicitly validates that the artifact proves each control; each control ID still needs its own manifest record. This avoids both duplicate implementations and accidental coverage gaps.
