@@ -238,3 +238,12 @@ Next sequence: (1) confirm Public #593 exact-head Rust tests and solve the serde
 - Enterprise PR #451 exact head `ba9a9c41ab6b97f7fbd9bf628ae02a9869e00b79`: fixed rustfmt failure and upgraded both lockfiles. Fresh exact-head workflows queued; no green result yet.
 - Enterprise RustSec still reports three allowed unmaintained warnings (`zbus_names`, `zvariant`, `zvariant_derive`) in the prior run; those have no fixed upgrade available. Confirm the new nested-lock run before deciding the two serde_json vulnerabilities are resolved.
 - Keep PRs #447/#449 open until their reviews and ordered migration checks complete. Do not merge based on old-head CI. No production service, OIDC-provider, local PostgreSQL, physical-device or deployment verification is claimed.
+
+
+### OIDC resolver negative-input regression extension — 7 December 2026
+
+- Enterprise PR #455 latest head: `8abd63e5a5afb0844946804c267abaf4c387112e`.
+- Extended the PostgreSQL service-role regression to prove that immutable OIDC identity matching requires the exact issuer+subject pair, and that empty subject, control characters in either field, and values longer than 512 characters are rejected with invalid-parameter errors.
+- These tests execute through the restricted service role and do not grant direct table SELECT or relax tenant RLS. The existing test also binds tenant context before fixture membership writes.
+- Fresh exact-head workflows for this commit were queued/pending at the latest poll (Enterprise CI, HTTP adapter, RustSec, CodeQL, SBOM, security watch and lease-revocation regression). No pass is claimed until they complete.
+- Both root and `apps/control-plane/Cargo.lock` are updated to `serde_json 1.0.157`; the earlier RustSec failure on head `1a93bc57ed28ebe53cff383fb12fd1c906971818` still scanned the old nested control-plane lockfile. The new exact-head audit must confirm that both advisory findings are gone. Three separate allowed unmaintained-crate warnings remain visible pending a future maintained dependency path.
