@@ -516,10 +516,7 @@ mod tests {
         overview.tenant_id = "tenant-b".into();
         let f = factory("tenant-a", Ok(overview), false);
         let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
-        assert_eq!(
-            result,
-            Err(TenantTransactionBoundaryError::InvalidOverview)
-        );
+        assert_eq!(result, Err(TenantTransactionBoundaryError::InvalidOverview));
         assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "commit"]);
     }
 
@@ -529,14 +526,8 @@ mod tests {
         f.commit_outcome = Err(TenantTransactionError::Unavailable);
         let events = f.events.clone();
         let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
-        assert_eq!(
-            result,
-            Err(TenantTransactionBoundaryError::CommitFailed)
-        );
-        assert_eq!(
-            *events.lock().unwrap(),
-            vec!["load", "audit", "commit", "rollback"]
-        );
+        assert_eq!(result, Err(TenantTransactionBoundaryError::CommitFailed));
+        assert_eq!(*events.lock().unwrap(), vec!["load", "audit", "commit", "rollback"]);
     }
 
 }
