@@ -21,6 +21,13 @@ REQUIRED_EVIDENCE = {
     "cross_platform_ci",
     "independent_security_review",
     "customer_lab_signoff",
+    # Explicit acceptance controls contributed by the identity/rollback review:
+    "secure_http_session_csrf_origin_headers",
+    "connection_pool_tenant_context_cleanup",
+    "consent_withdrawal_lease_revocation",
+    "operational_rollback_recovery",
+    "resource_admission_owner_opt_out",
+    "device_identity_revocation",
 }
 
 _VERIFICATION_METHODS = {
