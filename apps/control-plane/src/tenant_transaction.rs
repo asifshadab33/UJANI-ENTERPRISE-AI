@@ -499,4 +499,44 @@ mod tests {
         );
         assert_eq!(*f.events.lock().unwrap(), vec!["rollback"]);
     }
+    #[tokio::test]
+    async fn expired_principal_is_rejected_before_opening_a_transaction() {
+        let f = factory("tenant-a", Ok(valid_overview()), false);
+        let result = read_audited_tenant_overview(&f, &principal(), 10_000).await;
+        assert_eq!(
+            result,
+            Err(TenantTransactionBoundaryError::PrincipalExpired)
+        );
+        assert!(f.events.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn cross_tenant_overview_is_audited_and_committed_but_never_returned() {
+        let mut overview = valid_overview();
+        overview.tenant_id = "tenant-b".into();
+        let f = factory("tenant-a", Ok(overview), false);
+        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        assert_eq!(
+            result,
+            Err(TenantTransactionBoundaryError::InvalidOverview)
+        );
+        assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "commit"]);
+    }
+
+    #[tokio::test]
+    async fn definite_commit_failure_never_returns_the_overview() {
+        let mut f = factory("tenant-a", Ok(valid_overview()), false);
+        f.commit_outcome = Err(TenantTransactionError::Unavailable);
+        let events = f.events.clone();
+        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        assert_eq!(
+            result,
+            Err(TenantTransactionBoundaryError::CommitFailed)
+        );
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["load", "audit", "commit", "rollback"]
+        );
+    }
+
 }
