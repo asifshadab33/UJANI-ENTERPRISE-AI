@@ -22,7 +22,10 @@ pub type TransactionFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>
 
 /// Bound each customer-hosted database phase; a timed-out in-flight transaction
 /// is dropped so the adapter must roll it back before returning its connection.
+#[cfg(not(test))]
 const TRANSACTION_STEP_TIMEOUT: Duration = Duration::from_secs(5);
+#[cfg(test)]
+const TRANSACTION_STEP_TIMEOUT: Duration = Duration::from_millis(25);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TenantTransactionError {
@@ -258,6 +261,9 @@ mod tests {
         overview: Result<OperatorOverview, TenantTransactionError>,
         audit_fails: bool,
         load_pending: bool,
+        audit_pending: bool,
+        commit_pending: bool,
+        commit_outcome: Result<(), TenantTransactionError>,
         events: Arc<Mutex<Vec<&'static str>>>,
         committed: Arc<AtomicBool>,
     }
@@ -296,13 +302,20 @@ mod tests {
         ) -> TransactionFuture<'a, Result<(), TenantTransactionError>> {
             self.events.lock().unwrap().push("audit");
             let fails = self.audit_fails;
-            Box::pin(async move {
-                if fails {
-                    Err(TenantTransactionError::Unavailable)
-                } else {
-                    Ok(())
-                }
-            })
+            let pending = self.audit_pending;
+            if pending {
+                Box::pin(std::future::pending::<
+                    Result<(), TenantTransactionError>,
+                >())
+            } else {
+                Box::pin(async move {
+                    if fails {
+                        Err(TenantTransactionError::Unavailable)
+                    } else {
+                        Ok(())
+                    }
+                })
+            }
         }
 
         fn commit(
@@ -310,8 +323,17 @@ mod tests {
         ) -> TransactionFuture<'static, Result<(), TenantTransactionError>> {
             Box::pin(async move {
                 self.events.lock().unwrap().push("commit");
-                self.committed.store(true, Ordering::SeqCst);
-                Ok(())
+                if self.commit_pending {
+                    return std::future::pending::<
+                        Result<(), TenantTransactionError>,
+                    >()
+                    .await;
+                }
+                let outcome = self.commit_outcome;
+                if outcome.is_ok() {
+                    self.committed.store(true, Ordering::SeqCst);
+                }
+                outcome
             })
         }
     }
@@ -321,6 +343,9 @@ mod tests {
         overview: Result<OperatorOverview, TenantTransactionError>,
         audit_fails: bool,
         load_pending: bool,
+        audit_pending: bool,
+        commit_pending: bool,
+        commit_outcome: Result<(), TenantTransactionError>,
         events: Arc<Mutex<Vec<&'static str>>>,
         committed: Arc<AtomicBool>,
     }
@@ -338,6 +363,9 @@ mod tests {
                 overview: self.overview.clone(),
                 audit_fails: self.audit_fails,
                 load_pending: self.load_pending,
+                audit_pending: self.audit_pending,
+                commit_pending: self.commit_pending,
+                commit_outcome: self.commit_outcome,
                 events: self.events.clone(),
                 committed: self.committed.clone(),
             });
@@ -355,6 +383,9 @@ mod tests {
             overview,
             audit_fails,
             load_pending: false,
+            audit_pending: false,
+            commit_pending: false,
+            commit_outcome: Ok(()),
             events: Arc::new(Mutex::new(Vec::new())),
             committed: Arc::new(AtomicBool::new(false)),
         }
@@ -401,6 +432,51 @@ mod tests {
             Err(TenantTransactionBoundaryError::OperationTimedOut)
         );
         assert_eq!(*events.lock().unwrap(), vec!["load", "rollback"]);
+    }
+
+    #[tokio::test]
+    async fn stalled_audit_append_times_out_and_rolls_back_transaction() {
+        let mut f = factory("tenant-a", Ok(valid_overview()), false);
+        f.audit_pending = true;
+        let events = f.events.clone();
+        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        assert_eq!(
+            result,
+            Err(TenantTransactionBoundaryError::OperationTimedOut)
+        );
+        assert_eq!(*events.lock().unwrap(), vec!["load", "audit", "rollback"]);
+    }
+
+    #[tokio::test]
+    async fn ambiguous_commit_never_returns_overview_or_claims_success() {
+        let mut f = factory("tenant-a", Ok(valid_overview()), false);
+        f.commit_outcome = Err(TenantTransactionError::CommitOutcomeUnknown);
+        let events = f.events.clone();
+        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        assert_eq!(
+            result,
+            Err(TenantTransactionBoundaryError::CommitOutcomeUnknown)
+        );
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["load", "audit", "commit", "rollback"]
+        );
+    }
+
+    #[tokio::test]
+    async fn stalled_commit_is_reported_as_ambiguous_not_as_failure_or_success() {
+        let mut f = factory("tenant-a", Ok(valid_overview()), false);
+        f.commit_pending = true;
+        let events = f.events.clone();
+        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        assert_eq!(
+            result,
+            Err(TenantTransactionBoundaryError::CommitOutcomeUnknown)
+        );
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["load", "audit", "commit", "rollback"]
+        );
     }
 
     #[tokio::test]
