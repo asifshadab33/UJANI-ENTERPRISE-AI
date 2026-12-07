@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _reject_duplicate_json_keys(pairs):
-    """Reject duplicate JSON object keys recursively instead of accepting last-key-wins."""
+    """Fail on duplicate JSON keys recursively rather than accepting last-key-wins."""
     result = {}
     for key, value in pairs:
         if key in result:
@@ -22,8 +22,9 @@ def _reject_duplicate_json_keys(pairs):
 
 
 def _json_load_strict(text):
-    """Decode JSON while rejecting ambiguous duplicate object keys at every depth."""
     return json.loads(text, object_pairs_hook=_reject_duplicate_json_keys)
+
+
 SCHEMA_PATH = ROOT / "schemas/model-runtime-inventory-v1.schema.json"
 V2_SCHEMA_PATH = ROOT / "schemas/model-runtime-inventory-v2.schema.json"
 
@@ -379,6 +380,18 @@ def validate_model_runtime_inventory_v2() -> None:
     assert _v2_references_valid(fixture)
     assert _v2_enterprise_inventory_authorized(fixture)
 
+    # Public emits a distinct personal-local-only descriptor without Enterprise identity.
+    public_fixture_path = V2_SCHEMA_PATH.parent / "test-vectors/model-runtime-inventory-v2-public-local.json"
+    public_fixture = _json_load_strict(public_fixture_path.read_text(encoding="utf-8"))
+    validator.validate(public_fixture)
+    assert public_fixture["collection_context"]["scope"] == "personal_local_only"
+    assert public_fixture["collection_context"]["owner_consent"] == "not_required_local_only"
+    assert public_fixture["collection_context"]["organisation_authorisation"] == "not_applicable"
+    assert "device_ref" not in public_fixture
+    assert all(value is False for value in public_fixture["privacy"].values())
+    assert public_fixture["models"][0]["compatibility"]["status"] == "unknown"
+    assert public_fixture["models"][0]["capabilities"] == []
+
     anonymous_inventory = copy.deepcopy(fixture)
     anonymous_inventory.pop("device_ref")
     assert list(validator.iter_errors(anonymous_inventory))
@@ -663,12 +676,12 @@ def validate_model_runtime_inventory_v2() -> None:
     print("Model/runtime inventory v2 schema, policy-boundary and selection checks passed.")
 
 def main() -> None:
-    # A last-key-wins parser can turn a conflicting model/runtime identity or
-    # capability claim into a different policy input. Reject duplicates recursively.
+    # Duplicate keys are ambiguous across parsers and can invalidate signatures
+    # or policy decisions; reject them at all nesting levels.
     for raw in (
         '{"schema_version":2,"schema_version":2}',
         '{"sender":{"device_id":"trusted","device_id":"attacker"}}',
-        '{"models":[{"model_ref":"trusted/model","model_ref":"attacker/model"}]}',
+        '{"capabilities":{"chat":true,"chat":false}}',
     ):
         try:
             _json_load_strict(raw)
