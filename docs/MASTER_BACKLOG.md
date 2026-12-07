@@ -109,3 +109,80 @@ Post-merge Public main CI `46034270356` and CodeQL `46034270571` were still queu
 6. Use real service data in the Control Plane; label fixtures and simulations.
 
 **Current safety decision:** UJANI Enterprise remains a pre-alpha policy/control-plane prototype, not production-ready for remote worker execution. No job dispatch, remote execution, autonomous containment or endpoint-control actions are enabled.
+
+
+## Live integration reconciliation — 7 December 2026
+
+**Enterprise main:** `f008dbb45f2d0138cc64872cb883aac32b58fa71`  
+**Public AI main:** `f300f2510810e1abfa34c1a5a4a7f59c4a72fe8c`
+
+This section supersedes the 27 November snapshot above for current service-integration status. It is an evidence register, not a production-readiness claim.
+
+### Product and deployment boundary
+
+- Enterprise is the customer-hosted control plane. Customer identity, PostgreSQL, keys, audit retention, backups, TLS and deployment remain customer-controlled.
+- Public AI remains an independently usable local-first desktop application. It is not a mandatory Enterprise node runtime or server dependency.
+- Participating Enterprise computers need a separately deployable, least-privilege device component for enrolment, signed inventory/telemetry and owner consent. They may use Ollama or another explicitly supported local runtime; installing Public AI is not required.
+- Public-to-Enterprise communication remains optional, explicit-consent and contract-versioned. No legacy Public peer envelope or Enterprise WorkloadManifest may be relabelled as the shared contract.
+- No prompts, model contents, personal files or unnecessary user activity belong in fleet inventory.
+- Remote execution, worker dispatch, model download/distribution and autonomous containment remain disabled.
+
+### Live service composition evidence
+
+The current `apps/control-plane` Cargo package is a library-only Axum router. Its README explicitly says it is not a deployable server. The main branch has no `src/main.rs`, no production listener/composition root, no SQLx/PostgreSQL runtime adapter and no production OIDC/JWKS verifier. The router's telemetry endpoint is registered only when a trusted host service is injected; tests use transport fakes and do not prove database ingestion.
+
+Existing foundations on Enterprise main:
+- Axum HTTP adapter with bounded request bodies, timeouts, concurrency limits, security headers, read-only overview route and optional injected telemetry route.
+- Provider-neutral identity assertion and authoritative membership interfaces; OS-backed session nonce source.
+- Protected session-MAC bridge to the existing integrity-key provider interface; no production key-provider configuration.
+- Consent pending-checkpoint coordinator and independent monotonic-anchor contract; no production external anchor adapter.
+- PostgreSQL migrations 0001–0021 for tenant-scoped records, RLS, audit chain, telemetry, inventory, dual consent, reservation/lease lifecycle, revocation and runtime-role boundaries.
+- SQL scripts/CI exercise migrations and database invariants, but there is no Rust repository/connection-pool adapter that composes these migrations into a live service.
+- Operator console remains a static read-only preview, not a service-backed production UI.
+
+### Active Enterprise integration PR heads — 7 December
+
+| PR | Exact head | Current scope / evidence |
+|---|---|---|
+| #453 | `079e20390ce6fdff13770b81bd45edd4445fc5ec` | Inventory freshness ceiling; six hosted workflows reported successful in its PR record; draft/unmerged |
+| #452 | `b7a50342c9d1e3175695a44faa7ff8739cac1117` | Customer-lab evidence manifest; RustSec advisories require triage; draft/unmerged |
+| #451 | `476157ccb8e207ed1e505282a38ceefbd066a4e2` | Async tenant transaction boundary and cancellation contract; latest head requires fresh CI; draft/unmerged |
+| #450 | `14c15868893d3506ea16233b9b83bfe2de40751a` | External anchor timeout/cancellation; prior six checks passed on its recorded head; draft/unmerged |
+| #449 | `252435e627ea1dc8654d9fdda1539f82bf28e709` | Runtime role delegation boundary; draft/unmerged |
+| #448 | `6d81c39d8a59a364c985dda5b730a5ce327f3f84` | Async identity membership lookup; draft/unmerged |
+| #447 | `d85c1a729e49fd720d96f4db6526bae382e48271` | Tenant-bound operator audit append; open, not merged |
+
+Historical #440 readiness checklist is superseded by #452's manifest-driven evidence gate; do not create a second readiness authority. Cross-repository documentation PR #434 and Public #581 remain open and do not implement live transport.
+
+### Public compatibility snapshot
+
+Public main is `f300f2510810e1abfa34c1a5a4a7f59c4a72fe8c`. Shared model/runtime inventory v2 schema and reference vectors remain aligned with Enterprise. The shared Personal-to-Enterprise task-contract v1 is a draft compatibility boundary, not an enabled transport. Public's native peer protocol v2 and Enterprise WorkloadManifest v1 remain incompatible legacy formats.
+
+Public open work includes #594 (history worker offload), #593 (folder capability snapshot), #592 (receipt metadata minimisation), #591 (IPC denial before dispatch), #590 (PDF capability reporting), #589 (read-only peer preview) and #588 (register reconciliation). These are not an Enterprise host implementation. The Public application remains independently usable.
+
+### Ordered integration execution plan
+
+1. **P0 — one production composition root:** add a deployable Enterprise binary and validated configuration; refuse to start serving business routes until TLS/proxy trust, identity, database, protected key provider, audit and external rollback-anchor dependencies are explicitly configured and health-checked. No insecure demo/default credentials.
+2. **P0 — real customer identity:** implement the customer-selected OIDC/OIDC discovery + JWKS verification adapter with issuer/audience/state/nonce/signature/expiry/key-rotation checks; resolve immutable issuer+subject through the authoritative membership repository; bind current tenant/role from that repository. Add local test-IdP integration tests. Do not hard-code a customer's IdP.
+3. **P0 — PostgreSQL runtime adapter:** implement a maintained async PostgreSQL driver/pool, separate migration and runtime roles, transaction-local `SET LOCAL ROLE ujani_runtime` and tenant context derived only from verified server principals, bounded transaction lifetime, rollback/reset-on-cancel and tenant-pool-reuse tests. Do not treat a custom GUC as authentication.
+4. **P0 — authenticated device ingress:** verify device signature/key generation over exact raw bytes, then in one tenant transaction recheck trust, admin approval, owner consent generation, replay, monotonic telemetry sequence/time and capacity watermark; persist sample and minimal audit receipt atomically.
+5. **P0 — atomic admission:** bind organisation approval AND current device-owner opt-in, task digest/privacy class, fresh verified capability/resource evidence, quotas, capacity reservation, replay claim, lease expiry and audit receipt in one transaction. Withdrawal/revocation must block renewal and revoke reservations before any future execution gate.
+6. **P0 — protected keys and external anchor:** configure a customer-selected OS secret provider or optional KMS/HSM through existing interfaces; define rotation/revocation/recovery. Independently administered monotonic anchor must verify signed receipts; local hash/HMAC alone is insufficient.
+7. **P1 — real operator data:** implement tenant-scoped model/runtime inventory read projection, reservations/leases/approvals/receipts/health APIs and connect the console to those APIs. Show unknown/stale/unverified states; no demo data presented as live.
+8. **P1 — deployment/recovery:** health/readiness, metrics and redacted logs, migration runner, backup/restore, retention/compaction, crash/power-loss recovery and customer deployment manifests/runbooks.
+9. **P1 — Public optional connector:** only after shared-contract integration tests and explicit consent UI; keep Public local-first and usable offline without Enterprise. Enterprise device nodes must not require Public AI.
+
+### Verification and release labels
+
+- Implemented means code/schema exists; it does not imply a live service.
+- Unit-tested and CI-verified must name the exact tested PR head SHA.
+- Integration-verified requires a real PostgreSQL service and local/customer OIDC provider, including tenant crossover, pool reuse, rollback, replay, consent withdrawal and lease concurrency.
+- Device-verified requires controlled physical devices and OS runtime/resource/thermal tests.
+- Release-ready requires customer-hosted deployment, recovery drills, independent security review and all trust/consent/isolation gates. No current service composition or worker lifecycle is release-ready.
+
+### Current blockers / evidence not available in repository-only work
+
+- No customer OIDC issuer/client registration, TLS deployment or production database credentials.
+- No selected customer key-provider configuration or independent anchor endpoint/trust roots.
+- No physical enrolled devices or controlled OS-isolation test environment.
+- GitHub repository access permits source/PR writes and hosted workflow inspection, but this run has no local Cargo/PostgreSQL/customer-IdP execution environment. Do not claim local clippy, integration or deployment tests were run.
