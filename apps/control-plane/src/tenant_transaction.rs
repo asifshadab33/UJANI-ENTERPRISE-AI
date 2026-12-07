@@ -527,7 +527,9 @@ mod tests {
         let events = f.events.clone();
         let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
         assert_eq!(result, Err(TenantTransactionBoundaryError::CommitFailed));
-        assert_eq!(*events.lock().unwrap(), vec!["load", "audit", "commit", "rollback"]);
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["load", "audit", "commit", "rollback"]
+        );
     }
-
 }
