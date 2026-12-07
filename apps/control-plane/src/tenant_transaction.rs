@@ -71,6 +71,11 @@ pub trait TenantOverviewTransaction: Send {
 /// Begins a transaction using only server-verified identity. Implementations must
 /// set tenant context transaction-locally (never session-wide) and must not accept
 /// a tenant identifier from HTTP headers, query parameters or request JSON.
+///
+/// Cancellation-safety is part of this contract: if `begin` has acquired a pool
+/// connection or started a database transaction before its future is dropped, the
+/// adapter must finish rollback/reset before that connection can be checked out by
+/// another request. A timed-out begin is not permission to return a dirty session.
 pub trait TenantOverviewTransactionFactory: Send + Sync {
     fn begin<'a>(
         &'a self,
@@ -384,6 +389,42 @@ mod tests {
             events: Arc::new(Mutex::new(Vec::new())),
             committed: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    #[tokio::test]
+    async fn stalled_begin_is_cancelled_and_never_yields_a_transaction() {
+        use std::future::pending;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        struct BeginGuard(Arc<AtomicBool>);
+        impl Drop for BeginGuard {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        struct StalledFactory(Arc<AtomicBool>);
+        impl TenantOverviewTransactionFactory for StalledFactory {
+            fn begin<'a>(
+                &'a self,
+                _principal: &'a VerifiedPrincipal,
+            ) -> TransactionFuture<
+                'a,
+                Result<Box<dyn TenantOverviewTransaction + 'a>, TenantTransactionError>,
+            > {
+                let guard = BeginGuard(Arc::clone(&self.0));
+                Box::pin(async move {
+                    let _guard = guard;
+                    pending::<Result<Box<dyn TenantOverviewTransaction + 'a>, TenantTransactionError>>().await
+                })
+            }
+        }
+
+        let dropped = Arc::new(AtomicBool::new(false));
+        let factory = StalledFactory(Arc::clone(&dropped));
+        let result = read_audited_tenant_overview(&factory, &principal(), 1_000).await;
+        assert_eq!(result, Err(TenantTransactionBoundaryError::OperationTimedOut));
+        assert!(dropped.load(Ordering::SeqCst), "timed-out begin future must be dropped");
     }
 
     #[tokio::test]
