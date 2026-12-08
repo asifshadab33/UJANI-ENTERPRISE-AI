@@ -282,3 +282,11 @@ This section records exact live GitHub evidence and corrective commits from the 
 - PR #451 exact head `ba9a9c41ab6b97f7fbd9bf628ae02a9869e00b79` had six passing workflows including PostgreSQL 16/17 tenant-isolation and customer-hosted HTTP adapter contract tests. It is still a provider-neutral transaction boundary, not a real production service.
 - No PR merged in this pass. No deployment, customer IdP, customer PostgreSQL, KMS/HSM, external anchor, physical-device, signing or remote-worker execution test was available.
 - Next: verify exact-head CI/RustSec for #457; continue #90 using only safe code-owned steps; preserve #353/#356/#20 as independent security gates; keep remote execution disabled.
+
+
+### 8 December follow-up — cross-repository fixture and lockfile verification
+
+- Confirmed the newly added Public local-only inventory reference vector is byte-identical in both repositories: SHA-1 Git blob `4847287cc164b052f9be05cc0106ecbde5743846` on both Public main and the Enterprise #457 branch.
+- Confirmed both Enterprise lockfiles on PR #457 now resolve `serde_json 1.0.157`: root `Cargo.lock` and `apps/control-plane/Cargo.lock`. This is the patched version specified by both RustSec advisories found on the predecessor head.
+- Current Enterprise PR #457 head: `960c390c82ba6c7c3383072b0f197e6a2b140802`. Exact-head CI is still queued/in progress: SBOM and security watch passed; CI, RustSec, CodeQL and HTTP adapter remain pending/in progress at latest poll. No green claim.
+- Public PR #591 now includes a further test-only extension at head `8cc03fdb41277c4d0ad3e8e69f0953b90e7a96a2`; its exact-head workflows are queued/pending. See the Public register for details.
