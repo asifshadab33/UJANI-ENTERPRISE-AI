@@ -439,3 +439,15 @@ This section records exact live GitHub evidence and corrective commits from the 
 - Latest PR #455 head d46df46160f211b84ea6669cd2730b5fdc1a4f00: all seven exact-head hosted workflows completed successfully, including Enterprise CI (which runs the PostgreSQL migration/SQL regression job), RustSec, CodeQL, SBOM, HTTP adapter and lease-revocation checks. This verifies the committed SQL/test/validator change in hosted CI, not a customer deployment or production OIDC login. The PR remains draft.
 - This is a hardening of the authoritative membership resolver, not a production OIDC login implementation. Discovery/JWKS verification, callback/state/nonce/PKCE, concrete async PostgreSQL repository, session issuance and deployed service remain P0 gaps.
 - Migration order remains 0022 → 0023 → 0024. Keep the branch unmerged until the combined migration chain and all exact-head checks pass.
+
+
+### 20.63 — Enterprise dependency audit failure and remediation — 8 December 2026
+
+- PR #454 register head 28c7a5f31b903927f8b45252a6dc9ac5d4b6b82e failed the RustSec root-lockfile audit because serde_json remained at 1.0.154, triggering RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+- Updated root Cargo.lock to serde_json 1.0.157, commit 5f6612273978b422b5f91c1a19fbddde14c7f99e.
+- Updated apps/control-plane/Cargo.lock to the same patched version/checksum, commit 991324d865b26a51d0ae4d763e4f5298cc8176d1.
+- The previous audit also reported unmaintained zbus_names, zvariant and zvariant_derive warnings without fixed upstream versions. These remain explicit dependency-policy risks; no blanket ignore was added.
+- New exact-head CI and RustSec verification are pending. Do not claim the Enterprise dependency graph is clean.
+- PR #451 exact head ba9a9c41ab6b97f7fbd9bf628ae02a9869e00b79 passed all six hosted workflows. Its async tenant transaction boundary has extensive tests for begin/load/audit/commit timeouts, cancellation rollback, tenant mismatch, cross-tenant overview and commit ambiguity. It remains an adapter contract, not a production PostgreSQL implementation.
+- PR #458 exact head c081aeb6c15e76ce7c4eba2cc807f938244ad2e2 passed all six hosted workflows, including response-header tests for success, unauthorized, not-found and service-error responses.
+- PR #455 exact head d46df46160f211b84ea6669cd2730b5fdc1a4f00 passed all seven hosted workflows. OIDC production discovery/JWKS/callback/PKCE/session composition and live deployment remain unimplemented.
