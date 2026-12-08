@@ -1799,6 +1799,37 @@ mod tests {
         }
     }
 
+    struct StaticAsyncOverviewService;
+    impl AsyncOperatorOverviewService for StaticAsyncOverviewService {
+        fn get_overview_json<'a>(
+            &'a self,
+            _session_token: &'a str,
+            _now_unix_ms: u64,
+        ) -> Pin<Box<dyn Future<Output = Result<String, OperatorServiceError>> + Send + 'a>>
+        {
+            Box::pin(async { Ok(r#"{"ok":true}"#.to_owned()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn async_overview_router_dispatches_to_the_injected_service() {
+        let mut request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let response = router_with_async_overview_service(std::sync::Arc::new(
+            StaticAsyncOverviewService,
+        ))
+        .oneshot(request)
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES)
+            .await
+            .unwrap();
+        assert_eq!(std::str::from_utf8(&body).unwrap(), r#"{"ok":true}"#);
+    }
+
     #[tokio::test]
     async fn async_overview_timeout_drops_the_service_future() {
         let dropped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
