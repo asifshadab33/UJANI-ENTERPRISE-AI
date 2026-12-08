@@ -511,3 +511,11 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - This is configuration-input hardening only. It is not an OIDC discovery/JWKS verifier, callback/state/nonce/PKCE implementation, concrete PostgreSQL membership repository, deployable service or customer IdP integration.
 - PR #458 response-security-header regression and PR #452 customer-lab evidence manifest each had six reported workflows green on their recorded heads. They remain draft and unmerged.
 - Keep #90/#353/#20/#356 open; remote execution and worker dispatch remain disabled pending a real authenticated service, tenant-scoped durable transaction, trust/consent/lease lifecycle, independent rollback anchor and independent review.
+
+
+### 20.70 — Enterprise OIDC issuer hardening CI correction — 8 December 2026
+
+- First hardening head `b94fdf31802622e139cf81050f416a987ef3151b` failed the customer-hosted HTTP adapter workflow's formatting gate only: `cargo fmt --check` requested line wrapping in one new assertion. The dependency audit passed; tests and Clippy were skipped because formatting is a prerequisite.
+- Corrected formatting only, without changing implementation or test behavior: `294265cfd0a623f0de5c0a33c93095bd3ea650fd` on PR #455.
+- All seven workflows were triggered for the corrected head and remained pending at register refresh. Do not transfer any predecessor CI result; no success is claimed until the exact corrected SHA completes.
+- This is a formatting correction, not a change to the production OIDC/service integration status. The HTTPS issuer policy validation remains a code-level addition awaiting full exact-head CI.
