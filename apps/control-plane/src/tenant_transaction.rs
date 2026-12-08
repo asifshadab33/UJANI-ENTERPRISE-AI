@@ -139,9 +139,7 @@ where
     }
 }
 
-fn map_transaction_boundary_error(
-    error: TenantTransactionBoundaryError,
-) -> OperatorServiceError {
+fn map_transaction_boundary_error(error: TenantTransactionBoundaryError) -> OperatorServiceError {
     match error {
         TenantTransactionBoundaryError::PrincipalExpired => OperatorServiceError::Unauthorized,
         TenantTransactionBoundaryError::TenantContextMismatch => {
@@ -488,33 +486,22 @@ mod tests {
     async fn async_http_service_commits_audited_overview_before_returning_json() {
         let f = factory("tenant-a", Ok(valid_overview()), false);
         let events = f.events.clone();
-        let service = TenantOverviewHttpService::new(
-            FakePrincipalVerifier { deny: false },
-            f,
-        );
+        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, f);
         let body = service
             .get_overview_json("verified-session", 1_000)
             .await
             .unwrap();
         assert!(body.contains("tenant-a"));
-        assert_eq!(
-            *events.lock().unwrap(),
-            vec!["load", "audit", "commit"]
-        );
+        assert_eq!(*events.lock().unwrap(), vec!["load", "audit", "commit"]);
     }
 
     #[tokio::test]
     async fn async_http_service_rejects_invalid_session_before_beginning_transaction() {
         let f = factory("tenant-a", Ok(valid_overview()), false);
         let events = f.events.clone();
-        let service = TenantOverviewHttpService::new(
-            FakePrincipalVerifier { deny: true },
-            f,
-        );
+        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: true }, f);
         assert_eq!(
-            service
-                .get_overview_json("invalid-session", 1_000)
-                .await,
+            service.get_overview_json("invalid-session", 1_000).await,
             Err(OperatorServiceError::Unauthorized)
         );
         assert!(events.lock().unwrap().is_empty());
