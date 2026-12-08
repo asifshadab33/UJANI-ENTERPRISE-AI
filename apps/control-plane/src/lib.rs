@@ -1715,6 +1715,14 @@ mod tests {
             .unwrap();
         assert_eq!(success.status(), StatusCode::OK);
 
+        // Authentication rejection must receive the same response protections;
+        // middleware ordering must not leave 401 responses outside the policy.
+        let unauthorized = router(Arc::new(MockService::success()))
+            .oneshot(request(Method::GET, OPERATOR_OVERVIEW_PATH))
+            .await
+            .unwrap();
+        assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
+
         let not_found = router(Arc::new(MockService::success()))
             .oneshot(request(Method::GET, "/not-a-route"))
             .await
@@ -1733,7 +1741,7 @@ mod tests {
         .unwrap();
         assert_eq!(service_error.status(), StatusCode::SERVICE_UNAVAILABLE);
 
-        for response in [&success, &not_found, &service_error] {
+        for response in [&success, &unauthorized, &not_found, &service_error] {
             let headers = response.headers();
             assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "no-store");
             assert_eq!(headers.get(PRAGMA).unwrap(), "no-cache");
