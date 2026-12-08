@@ -1715,13 +1715,25 @@ mod tests {
             .unwrap();
         assert_eq!(success.status(), StatusCode::OK);
 
-        let error = router(Arc::new(MockService::success()))
+        let not_found = router(Arc::new(MockService::success()))
             .oneshot(request(Method::GET, "/not-a-route"))
             .await
             .unwrap();
-        assert_eq!(error.status(), StatusCode::NOT_FOUND);
+        assert_eq!(not_found.status(), StatusCode::NOT_FOUND);
 
-        for response in [&success, &error] {
+        let mut service_error_request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        service_error_request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let service_error = router(Arc::new(MockService::failing(
+            OperatorServiceError::AuditUnavailable,
+        )))
+        .oneshot(service_error_request)
+        .await
+        .unwrap();
+        assert_eq!(service_error.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+        for response in [&success, &not_found, &service_error] {
             let headers = response.headers();
             assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "no-store");
             assert_eq!(headers.get(PRAGMA).unwrap(), "no-cache");
