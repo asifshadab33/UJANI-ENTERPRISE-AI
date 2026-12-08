@@ -374,3 +374,10 @@ This section records exact live GitHub evidence and corrective commits from the 
   - Control-plane lockfile: `8f103902f3d50aed326888af5f7f0149438077da`
 - The unmaintained `zbus_names`, `zvariant` and `zvariant_derive` warnings remain visible; no suppressions added. Current PR #458 head is `8f103902f3d50aed326888af5f7f0149438077da`; fresh exact-head RustSec, dependency, test, SBOM and sensitive-change checks are queued. No pass claimed.
 - The response-header change is a test/contract increment only. Issue #90 still needs customer-selected OIDC verification, a real PostgreSQL-backed service composition, protected key custody, independent rollback anchor, HTTPS deployment configuration, durable audit integration and deployment drills.
+
+
+### Latest Enterprise #458 exact-head correction — 8 December
+
+- First exact-head test workflow on `8f103902f3d50aed326888af5f7f0149438077da` failed at `cargo fmt --check` before the Rust tests ran. The finding was line wrapping and a trailing blank line in the new test, not a behavioral test failure.
+- Applied formatter-equivalent changes in `3736ed8613779d876acb98fa9e410d250d792799`. Current PR #458 head is now `3736ed8613779d876acb98fa9e410d250d792799`; fresh CI is queued. The prior dependency-audit failure from serde_json 1.0.154 is being rechecked against this updated head after lockfiles were patched to 1.0.157.
+- Keep the PR draft/unmerged until formatter, test, PostgreSQL, RustSec, dependency-audit, CodeQL, SBOM and independent review requirements pass.
