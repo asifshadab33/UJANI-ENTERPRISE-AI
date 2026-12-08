@@ -409,3 +409,12 @@ This section records exact live GitHub evidence and corrective commits from the 
 ### Enterprise #458 exact-head CI refresh — 8 December 2026
 
 - At latest refresh for `e76579bdb1cd3cc52a22b6d570657670c2dd4707`: Enterprise CI, SBOM, security-sensitive change watch, HTTP adapter tests and Rust dependency audit passed (5/6 workflows); CodeQL remained in progress. No failure observed; wait for CodeQL before calling the head fully green.
+
+
+### Integration review and merge-order constraints — Enterprise control-plane PRs, 8 December 2026
+
+- Enterprise PR #458 is fully green on exact head `e76579bdb1cd3cc52a22b6d570657670c2dd4707`: 6/6 workflows passed, including HTTP adapter test, Enterprise CI, SBOM, Rust dependency audit, CodeQL and security-sensitive change watch. This is test/deployment-boundary hardening only.
+- Reviewed migrations and CI/validator patches across PRs #447, #449 and #455. They add ordered schema steps 0022 (tenant-bound operator audit append), 0023 (runtime-role ADMIN OPTION removal) and 0024 (least-privilege OIDC membership resolver). All three touch the CI workflow; #447 and #455 both touch the customer-hosted migration validator. These are genuine integration-conflict surfaces, not duplicate feature implementations.
+- Safe integration sequence when authorized: preserve migration order 0022 → 0023 → 0024 after existing 0021 identity lookup; reconcile CI so every migration is applied before its corresponding SQL regression; reconcile the shared validator so audit-append and OIDC resolver invariants are both retained. Do not resolve conflicts by dropping either test suite or changing migration numbers. No merges were performed.
+- PR #455 exact head `986b22f29c2747a426bfd30992aa9dc216681b71` has 7/7 workflows passed in latest refresh. PR #451 and #448 remain separate transaction-boundary and authoritative-principal workstreams.
+- #90/#353 remain open for real service deployment, external OIDC provider configuration, PostgreSQL deployment, protected key custody and independent rollback protection. Remote execution remains disabled.
