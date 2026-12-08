@@ -555,3 +555,12 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Applied the two exact rustfmt line-wrap changes without changing logic in `99845978cc3647dda31a20f82f4aa8c628752dbc`.
 - Exact-head workflows on the corrected commit: security-sensitive change watch passed; HTTP adapter, Enterprise CI, RustSec, SBOM and CodeQL were in progress/queued at register refresh. No current-head test/Clippy pass is claimed yet.
 - The async port preserves the existing sync router path and introduces an opt-in async host path with bounded concurrency and a five-second timeout. It is not a concrete PostgreSQL repository or production deployment. Keep #451 draft pending exact-head checks and independent review.
+
+
+### 20.75 — Async overview route-level dispatch coverage — 8 December 2026
+
+- Added a route-level regression on PR #451 for `router_with_async_overview_service`: an authenticated same-origin GET to the operator overview must invoke the injected async service and return its bounded JSON body. This complements the timeout/drop regression.
+- Commit: `99afcbfc635b364181d3294554625aa33d34c240`.
+- Exact-head CI: security-sensitive change watch passed; SBOM and CodeQL were running; HTTP adapter, Enterprise CI and RustSec were queued at refresh. No pass is claimed for the new route test until the adapter and full CI complete on this SHA.
+- The previous formatting-corrected head `99845978cc3647dda31a20f82f4aa8c628752dbc` passed the isolated HTTP adapter test workflow; its other full CI/security workflows were still running at refresh. The new route-level test was added after that run, so it requires its own verification.
+- PR #451 remains draft. The async HTTP path is opt-in and still requires a concrete customer-hosted identity/revocation adapter and PostgreSQL transaction implementation; no production service or remote execution is claimed.
