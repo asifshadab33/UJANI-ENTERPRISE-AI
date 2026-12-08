@@ -322,3 +322,10 @@ This section records exact live GitHub evidence and corrective commits from the 
 3. Continue Public #120 with the next handler-specific denial-before-side-effect test slice, without duplicating #591's global dispatch guard or #592's privacy-minimised receipt helper.
 4. Continue Enterprise #90 by composing already-owned identity (#448/#455), transaction (#451), and readiness (#452) interfaces only where a concrete, independently testable adapter boundary can be delivered. Do not duplicate their contracts.
 5. Keep PRs unmerged until exact-head checks, reviews and all required protections are satisfied; no production deployment, customer IdP, KMS/HSM, external anchor, device verification or remote execution is claimed.
+
+
+### 8 December exact-head follow-up — OIDC resolver SQL privilege assertions
+
+- Additional test SQL and validator commits on Enterprise PR #455: `790c609a70c0eef5ca1a2db635742e45194b0c44` adds owner/SECURITY DEFINER/search_path/PUBLIC-ACL/service-EXECUTE assertions; `552a3646a219639b830e484426238e89fa207130` adds static-validator requirements; `7aa2c0c22721d638b18b8156802e758436bfed2b` removes an ambiguous catalog alias in the SQL regression; `124942dcc70a447291ca6c88ab5f7388403bfe14` aligns the validator marker with that alias.
+- Current PR #455 head is `124942dcc70a447291ca6c88ab5f7388403bfe14`. Exact-head GitHub checks have been created and are queued/in progress, including PostgreSQL 16/17 tenant-isolation, Enterprise CI, HTTP adapter, RustSec, CodeQL, SBOM and security watch. No current-head pass is claimed yet.
+- The previous `501c074b80e25eeb7481dd65e972bff7b19b903e` run's green Enterprise CI and device-authority checks are predecessor evidence only after the SQL test/validator edits. Require the current `124942dcc70a447291ca6c88ab5f7388403bfe14` checks before review or merge.
