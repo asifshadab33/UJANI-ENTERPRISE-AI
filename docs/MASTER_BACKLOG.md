@@ -1,6 +1,6 @@
 # UJANI Consolidated Master Backlog — Enterprise AI
 
-**Live reconciliation:** 27 November 2026. Default branch `main` at `da1f994843d650d61aaa6059852da7fc2dfcb453`. This is an implementation/evidence snapshot, not a production-readiness claim.
+**Live reconciliation:** 8 December 2026. Default branch `main` at `f008dbb45f2d0138cc64872cb883aac32b58fa71`. This is an implementation/evidence snapshot, not a production-readiness claim.
 
 ## Product boundary
 
