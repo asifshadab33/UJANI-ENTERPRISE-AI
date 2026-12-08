@@ -451,3 +451,10 @@ This section records exact live GitHub evidence and corrective commits from the 
 - PR #451 exact head ba9a9c41ab6b97f7fbd9bf628ae02a9869e00b79 passed all six hosted workflows. Its async tenant transaction boundary has extensive tests for begin/load/audit/commit timeouts, cancellation rollback, tenant mismatch, cross-tenant overview and commit ambiguity. It remains an adapter contract, not a production PostgreSQL implementation.
 - PR #458 exact head c081aeb6c15e76ce7c4eba2cc807f938244ad2e2 passed all six hosted workflows, including response-header tests for success, unauthorized, not-found and service-error responses.
 - PR #455 exact head d46df46160f211b84ea6669cd2730b5fdc1a4f00 passed all seven hosted workflows. OIDC production discovery/JWKS/callback/PKCE/session composition and live deployment remain unimplemented.
+
+
+### 20.65 — Enterprise patched-lockfile verification pending — 8 December 2026
+
+- Updated register PR #454 branch root and control-plane lockfiles to serde_json 1.0.157. Exact latest head is 18d59c70df64fb6e35b08e128e40ff781d421c70.
+- New exact-head workflows (Enterprise CI, HTTP adapter, RustSec, CodeQL, SBOM and security change watch) were queued/pending at refresh. The prior RustSec failure is specifically the root lockfile still pinned to 1.0.154; the lockfile fix is now committed but must be verified.
+- PR #454 remains draft and must not be merged until the fresh root and control-plane audits pass and the backlog description accurately distinguishes adapter contracts from deployed service.
