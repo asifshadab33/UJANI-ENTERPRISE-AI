@@ -418,3 +418,13 @@ This section records exact live GitHub evidence and corrective commits from the 
 - Safe integration sequence when authorized: preserve migration order 0022 → 0023 → 0024 after existing 0021 identity lookup; reconcile CI so every migration is applied before its corresponding SQL regression; reconcile the shared validator so audit-append and OIDC resolver invariants are both retained. Do not resolve conflicts by dropping either test suite or changing migration numbers. No merges were performed.
 - PR #455 exact head `986b22f29c2747a426bfd30992aa9dc216681b71` has 7/7 workflows passed in latest refresh. PR #451 and #448 remain separate transaction-boundary and authoritative-principal workstreams.
 - #90/#353 remain open for real service deployment, external OIDC provider configuration, PostgreSQL deployment, protected key custody and independent rollback protection. Remote execution remains disabled.
+
+
+
+### Enterprise response-header regression — authentication rejection, 8 December 2026
+
+- Extended PR #458's common response-header regression to include an unauthenticated `401 Unauthorized` response from the operator overview route. The test now checks protections on success, missing-route 404, unauthenticated 401 and service-failure 503 responses.
+- Commit: `c081aeb6c15e76ce7c4eba2cc807f938244ad2e2`. Exact-head CI was queued/in progress at the last refresh; no green result is claimed for this new head.
+- HSTS remains the responsibility of the trusted TLS terminator. This is adapter test coverage, not proof of a deployed HTTPS service.
+- Current integration evidence on separate Enterprise branches: PR #447 exact head `d85c1a729e49fd720d96f4db6526bae382e48271` has 8/8 workflows passed; PR #449 exact head `252435e627ea1dc8654d9fdda1539f82bf28e709` has 6/6 passed; PR #455 exact head `986b22f29c2747a426bfd30992aa9dc216681b71` has 7/7 passed. These separate green branches do not validate their combined migration/CI/validator integration.
+- Preserve ordered migrations 0022 → 0023 → 0024 and reconcile shared CI/validator files before any merge. No merges or production deployment were performed.
