@@ -499,3 +499,15 @@ All listed PRs remain unmerged/draft. Do not transfer these results to later bra
 Next P0 implementation owner: compose the verified OIDC identity resolver and bounded tenant transaction contract behind a concrete customer-hosted service boundary, then implement a PostgreSQL repository whose transaction context derives only from authenticated server identity. Keep Public independent; no shared contract change is required for this work.
 
 Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent anti-rollback anchor), #20 (trusted device/lease lifecycle), #414 (keyring dependency maintenance), and #257 (evidence-qualified operator model/task matching). Remote execution stays disabled.
+
+
+### 20.69 — Customer OIDC issuer configuration hardening — 8 December 2026
+
+- Extended existing PR #455 `apps/control-plane/src/authenticated_principal.rs` with a shared identity-policy validator. Customer IdP issuer configuration must use exact HTTPS, have a non-empty authority, and reject user-info, query/fragment components, control/whitespace and backslash characters. Audience must be non-empty, bounded and free of control characters.
+- Applied the same validation before both principal authentication and session issuance, so insecure policy configuration is rejected before invoking the identity verifier or membership repository.
+- Added focused regression tests for valid HTTPS issuer paths, HTTP issuer rejection, empty authority, user-info, query/fragment, newline, invalid audience and fail-before-adapter behavior.
+- Commits on PR #455: `c2698b4ace152feee7ee14b652a6022fcab26ef4` (implementation/tests) and `b94fdf31802622e139cf81050f416a987ef3151b` (corrected regression literals).
+- Exact-head hosted CI on `b94fdf31802622e139cf81050f416a987ef3151b` was pending/in progress at refresh. Do not carry forward the seven passing workflows on predecessor `d2ba99c4...`; the new source/test change requires its own complete checks.
+- This is configuration-input hardening only. It is not an OIDC discovery/JWKS verifier, callback/state/nonce/PKCE implementation, concrete PostgreSQL membership repository, deployable service or customer IdP integration.
+- PR #458 response-security-header regression and PR #452 customer-lab evidence manifest each had six reported workflows green on their recorded heads. They remain draft and unmerged.
+- Keep #90/#353/#20/#356 open; remote execution and worker dispatch remain disabled pending a real authenticated service, tenant-scoped durable transaction, trust/consent/lease lifecycle, independent rollback anchor and independent review.
