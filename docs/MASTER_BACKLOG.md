@@ -336,3 +336,10 @@ This section records exact live GitHub evidence and corrective commits from the 
 - Current Enterprise PR #455 head is `124942dcc70a447291ca6c88ab5f7388403bfe14`. Exact-head checks are running after the SQL privilege assertions and matching static validator were finalized.
 - At latest poll: Enterprise Linux tests, PostgreSQL 17 tenant-isolation, PostgreSQL 16 authority/lease regressions, and the SQL test suite passed; macOS policy tests passed; Windows policy tests, PostgreSQL 16 tenant isolation, RustSec, dependency audit, SBOM and CodeQL remained in progress. Security-sensitive change watch passed.
 - The exact-head PostgreSQL 16/17 checks are the evidence for the new resolver privilege test; the overall PR remains pending until every applicable workflow completes. No production OIDC verifier, live PostgreSQL adapter, service listener or deployment is implied.
+
+
+### 8 December exact-head SQL correction — Enterprise PR #455
+
+- The ownership hardening run on predecessor head `5758a167bd4396dc6ac03ce8d1aa88ecd3471088` found a concrete SQL error: `SELECT oid` was ambiguous after joining `pg_proc` and `pg_namespace` in the migration's single-purpose-owner postcondition.
+- Corrected the query to `SELECT p.oid` in migration commit `97bb30d4351a185b02335fa21ad32f3d2c18070b`; static regression now requires the qualified lookup in `986b22f29c2747a426bfd30992aa9dc216681b71`.
+- Current PR #455 head: `986b22f29c2747a426bfd30992aa9dc216681b71`. Fresh exact-head checks are queued/in progress for PostgreSQL 16/17, policy tests, migration validator, RustSec, dependency audit, CodeQL, SBOM and security watch. The earlier SQL failure remains recorded as predecessor evidence; no resolution claim until the current checks pass.
