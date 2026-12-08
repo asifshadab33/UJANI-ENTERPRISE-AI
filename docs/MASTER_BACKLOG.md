@@ -305,3 +305,20 @@ This section records exact live GitHub evidence and corrective commits from the 
 2. Continue #90 only with production-service composition work that does not duplicate #448 identity, #450 anchor timeout or #451 transaction contract.
 3. Preserve #353 authenticated DB identity and #356 external monotonic anchor as independent release blockers.
 4. Keep remote execution disabled pending the full end-to-end trust/consent/isolation/receipt/recovery chain.
+
+
+## 8 December 2026 — identity resolver privilege hardening
+
+- PR #448 head `c0e398c23f7d077acdd9dce787b86ba9f17d6bd2`: all six exact-head workflows passed — Enterprise CI, RustSec, CodeQL, SBOM, security-sensitive change watch and customer-hosted HTTP adapter. The async membership port and timeout/revalidation tests are CI-verified; no concrete PostgreSQL repository or OIDC verifier is implied.
+- PR #452 head `94b6474868d155e53ca07fe4f7282f3ec86a4ba3`: all six exact-head workflows passed, including PostgreSQL 16/17, Enterprise CI, RustSec, CodeQL, SBOM and security watch. The manifest remains a structural/evidence-verification gate; no real customer evidence is independently authenticated by this CI run.
+- PR #455 adds a narrow pre-tenant resolver for exact immutable OIDC issuer+subject lookup. Extended its SQL regression test to verify the function is owned by the isolated NOLOGIN resolver role, is SECURITY DEFINER with pinned safe search_path, denies PUBLIC EXECUTE and grants EXECUTE to the service login only. Extended the static migration validator to require those privilege assertions. Corrected docs from migration 0022 to the actual migration 0024.
+- PR #455 new exact head after these changes: `501c074b80e25eeb7481dd65e972bff7b19b903e`. CI is running; no pass is claimed yet. The predecessor run's macOS job was cancelled, not a code failure; current exact-head CI remains authoritative.
+- The resolver remains a database integration foundation only. OIDC discovery/JWKS validation, callback/state/nonce/PKCE storage, concrete async PostgreSQL adapter, session-cookie endpoints, protected session keys and deployable listener remain unimplemented. Customer issuer/client configuration and real Keycloak/Entra test tenants are external dependencies.
+- No Enterprise PR merged; main remains `f008dbb45f2d0138cc64872cb883aac32b58fa71`. Remote worker execution and Collective Defence remain disabled; no production service or customer deployment is claimed.
+
+### Next sequence
+1. Complete exact-head CI on #455, fix any actual test/SQL defects, and rerun any cancelled platform job.
+2. Retry Public #592 Android APK assembly after Maven Central HTTP 429; keep this isolated from source-code regressions.
+3. Continue Public #120 with the next handler-specific denial-before-side-effect test slice, without duplicating #591's global dispatch guard or #592's privacy-minimised receipt helper.
+4. Continue Enterprise #90 by composing already-owned identity (#448/#455), transaction (#451), and readiness (#452) interfaces only where a concrete, independently testable adapter boundary can be delivered. Do not duplicate their contracts.
+5. Keep PRs unmerged until exact-head checks, reviews and all required protections are satisfied; no production deployment, customer IdP, KMS/HSM, external anchor, device verification or remote execution is claimed.
