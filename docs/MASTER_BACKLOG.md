@@ -547,3 +547,11 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - PR #451 commit: `e0ba9426016212c5e5d88d7a233775e471a4eff5`. At the latest refresh, security watch passed; HTTP adapter, RustSec, SBOM, CodeQL and Enterprise CI remained running/queued. No exact-head pass is claimed yet.
 - The new async HTTP port is an injection seam, not a concrete PostgreSQL pool/repository, session verifier, OIDC callback or deployable service. #90/#353 remain open. No remote execution or lease dispatch is enabled.
 - PR #454 register-only exact head `7594caa5702ad3b63e3a26341e0aa41573a41196`: all six reported workflows passed, including HTTP adapter, Enterprise CI, RustSec, CodeQL, SBOM and security watch.
+
+
+### 20.74 — Async overview HTTP port exact-head formatting correction — 8 December 2026
+
+- PR #451 first async HTTP port commit `e0ba9426016212c5e5d88d7a233775e471a4eff5` failed the adapter workflow at `cargo fmt --check` only; the new async service future-drop test and handler did not run on that head. RustSec audit passed.
+- Applied the two exact rustfmt line-wrap changes without changing logic in `99845978cc3647dda31a20f82f4aa8c628752dbc`.
+- Exact-head workflows on the corrected commit: security-sensitive change watch passed; HTTP adapter, Enterprise CI, RustSec, SBOM and CodeQL were in progress/queued at register refresh. No current-head test/Clippy pass is claimed yet.
+- The async port preserves the existing sync router path and introduces an opt-in async host path with bounded concurrency and a five-second timeout. It is not a concrete PostgreSQL repository or production deployment. Keep #451 draft pending exact-head checks and independent review.
