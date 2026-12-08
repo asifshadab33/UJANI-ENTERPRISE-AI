@@ -350,3 +350,17 @@ This section records exact live GitHub evidence and corrective commits from the 
 - At head `986b22f29c2747a426bfd30992aa9dc216681b71`: PostgreSQL 17 tenant-isolation/membership-resolver test, PostgreSQL 16 authority-and-lease regression, macOS policy tests, Enterprise test suite, SBOM and security-sensitive change watch have passed. PostgreSQL 16 tenant-isolation/resolver test and Ubuntu policy tests are queued; Windows policy tests, RustSec, dependency audit and Rust analysis remain in progress.
 - The PostgreSQL 16 authority-and-lease workflow now passes after the qualified catalog OID correction. This does not replace the separate PostgreSQL 16 tenant-isolation/resolver test, which is still pending.
 - No full green claim; keep PR draft/unmerged until every applicable current-head check and independent review pass.
+
+
+### 8 December follow-on P1 — HTTP adapter response-security regression
+
+- Opened draft PR #458 from `test/control-plane-response-security-headers-20261208`, commit `bcd7dbd4751bc46fc4f671cc06fea928f80f8b6e`, based on main `f008dbb45f2d0138cc64872cb883aac32b58fa71`.
+- Adds a regression proving the existing middleware applies no-store/no-cache, nosniff, no-referrer, restrictive CSP/frame-ancestors and `Vary: Cookie` to both successful and fallback error responses. Documents why HSTS belongs at the actual trusted TLS terminator, not an adapter that may run behind a proxy or in local tests.
+- Current exact-head checks for #458 are queued; no pass claimed. This is an adapter test/deployment-boundary clarification under issue #90, not a production listener, OIDC provider, database adapter, TLS terminator or deployed service.
+
+### Current Enterprise exact-head CI refresh — 8 December
+
+- PR #455 head `986b22f29c2747a426bfd30992aa9dc216681b71`: all 13 recorded exact-head checks completed successfully, including PostgreSQL 16/17 tenant-isolation resolver tests, PostgreSQL 16 authority/lease regression, Linux/macOS/Windows policy tests, Enterprise tests, RustSec, dependency audit, Rust analysis, CodeQL, SBOM and security-sensitive change watch.
+- PR #448 head `c0e398c23f7d077acdd9dce787b86ba9f17d6bd2` and PR #451 head `ba9a9c41ab6b97f7fbd9bf628ae02a9869e00b79` also have all recorded platform, PostgreSQL 16/17, dependency, RustSec, CodeQL and SBOM checks passing.
+- PR #447 remains the tenant-bound operator audit append implementation; its recorded platform/PostgreSQL/security checks pass. It is ready for independent review, not self-merged.
+- #455 remains draft/unmerged pending independent security review. #458 is new and awaits exact-head CI. These test results do not provide a production OIDC callback/JWKS verifier, real PostgreSQL service repository, deployed listener, production key custody or independent external anchor.
