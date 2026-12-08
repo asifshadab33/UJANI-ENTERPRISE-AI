@@ -1817,12 +1817,11 @@ mod tests {
         let _ = request
             .headers_mut()
             .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
-        let response = router_with_async_overview_service(std::sync::Arc::new(
-            StaticAsyncOverviewService,
-        ))
-        .oneshot(request)
-        .await
-        .unwrap();
+        let response =
+            router_with_async_overview_service(std::sync::Arc::new(StaticAsyncOverviewService))
+                .oneshot(request)
+                .await
+                .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let body = to_bytes(response.into_body(), MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES)
             .await
