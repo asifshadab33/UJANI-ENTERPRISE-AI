@@ -1706,10 +1706,9 @@ mod tests {
     #[tokio::test]
     async fn security_headers_cover_success_and_error_responses() {
         let mut success_request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
-        success_request.headers_mut().insert(
-            COOKIE,
-            HeaderValue::from_str(&valid_cookie()).unwrap(),
-        );
+        success_request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
         let success = router(Arc::new(MockService::success()))
             .oneshot(success_request)
             .await
@@ -1735,5 +1734,4 @@ mod tests {
             assert_eq!(headers.get(VARY).unwrap(), "Cookie");
         }
     }
-
 }
