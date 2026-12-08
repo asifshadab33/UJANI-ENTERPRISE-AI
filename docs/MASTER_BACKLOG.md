@@ -428,3 +428,14 @@ This section records exact live GitHub evidence and corrective commits from the 
 - HSTS remains the responsibility of the trusted TLS terminator. This is adapter test coverage, not proof of a deployed HTTPS service.
 - Current integration evidence on separate Enterprise branches: PR #447 exact head `d85c1a729e49fd720d96f4db6526bae382e48271` has 8/8 workflows passed; PR #449 exact head `252435e627ea1dc8654d9fdda1539f82bf28e709` has 6/6 passed; PR #455 exact head `986b22f29c2747a426bfd30992aa9dc216681b71` has 7/7 passed. These separate green branches do not validate their combined migration/CI/validator integration.
 - Preserve ordered migrations 0022 → 0023 → 0024 and reconcile shared CI/validator files before any merge. No merges or production deployment were performed.
+
+
+### Enterprise OIDC resolver byte-bound correction — 8 December 2026
+
+- PR #455 migration 0024 previously used PostgreSQL length(text), which counts characters rather than UTF-8 bytes. The documented 512-byte issuer/subject boundary was therefore not enforced for multibyte input.
+- Changed both checks to octet_length(...) in commit d22e7a15aa7cce1e61575b1e148a60514512cd14.
+- Added SQL negative tests for 257-character multibyte issuer and subject values (514 UTF-8 bytes), commit c505188f46d77cdd3cbcbba5b076b9926efa5de5.
+- Extended scripts/validate_customer_hosted_migration.py to require the byte-bound checks, commit d46df46160f211b84ea6669cd2730b5fdc1a4f00.
+- Latest PR #455 head is d46df46160f211b84ea6669cd2730b5fdc1a4f00. Exact-head Enterprise CI, RustSec, CodeQL, SBOM and PostgreSQL integration checks are pending/in progress. Earlier-head green results do not validate these edits.
+- This is a hardening of the authoritative membership resolver, not a production OIDC login implementation. Discovery/JWKS verification, callback/state/nonce/PKCE, concrete async PostgreSQL repository, session issuance and deployed service remain P0 gaps.
+- Migration order remains 0022 → 0023 → 0024. Keep the branch unmerged until the combined migration chain and all exact-head checks pass.
