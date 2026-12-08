@@ -564,3 +564,11 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Exact-head CI: security-sensitive change watch passed; SBOM and CodeQL were running; HTTP adapter, Enterprise CI and RustSec were queued at refresh. No pass is claimed for the new route test until the adapter and full CI complete on this SHA.
 - The previous formatting-corrected head `99845978cc3647dda31a20f82f4aa8c628752dbc` passed the isolated HTTP adapter test workflow; its other full CI/security workflows were still running at refresh. The new route-level test was added after that run, so it requires its own verification.
 - PR #451 remains draft. The async HTTP path is opt-in and still requires a concrete customer-hosted identity/revocation adapter and PostgreSQL transaction implementation; no production service or remote execution is claimed.
+
+
+### 20.76 — Async overview route test formatting correction — 8 December 2026
+
+- PR #451 route-level async overview test commit `99afcbfc635b364181d3294554625aa33d34c240` failed the HTTP adapter workflow at `cargo fmt --check` only. The new route-level test did not execute on that SHA.
+- Applied the exact rustfmt line-wrap correction without behavior changes in `4e1a6137b28606113661f559897113babf7aa1f7`.
+- New exact-head CI was queued at first refresh; no test/Clippy result is claimed for the new route-level test until this corrected SHA completes. The earlier `998459...` adapter success validates the async timeout/drop test but predates the route-level test.
+- PR #451 remains draft. The async route is an opt-in host interface only; no PostgreSQL adapter, session revocation service, OIDC callback, customer deployment or remote execution is claimed.
