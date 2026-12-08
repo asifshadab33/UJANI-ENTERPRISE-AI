@@ -458,3 +458,12 @@ This section records exact live GitHub evidence and corrective commits from the 
 - Updated register PR #454 branch root and control-plane lockfiles to serde_json 1.0.157. Exact latest head is 18d59c70df64fb6e35b08e128e40ff781d421c70.
 - New exact-head workflows (Enterprise CI, HTTP adapter, RustSec, CodeQL, SBOM and security change watch) were queued/pending at refresh. The prior RustSec failure is specifically the root lockfile still pinned to 1.0.154; the lockfile fix is now committed but must be verified.
 - PR #454 remains draft and must not be merged until the fresh root and control-plane audits pass and the backlog description accurately distinguishes adapter contracts from deployed service.
+
+
+### Enterprise identity resolver exact-head verification — 8 December 2026
+
+- PR #455 latest head `d46df46160f211b84ea6669cd2730b5fdc1a4f00` completed all seven hosted workflows successfully: Enterprise CI (including the PostgreSQL migration/SQL regression path), HTTP adapter, Rust dependency audit, CodeQL, SBOM, security-sensitive change watch and device-authority lease revocation.
+- The change enforces UTF-8 byte bounds for OIDC issuer/subject inputs in migration 0024, adds multibyte negative SQL tests and validates the byte-bound contract in the migration checker.
+- PR #454 latest head `ad6c14963cbdd9c156fa3e4c06c7acfe0d09a999` completed all six reported workflows successfully, including root/control-plane Rust dependency audit, Enterprise CI, HTTP adapter, CodeQL, SBOM and security watch. The serde_json 1.0.157 lockfile correction is therefore hosted-CI verified at this exact head. Older unmaintained zbus_names/zvariant/zvariant_derive advisories remain; success does not mean a clean dependency graph.
+- PR #451 latest inspected head `ba9a9c41ab6b97f7fbd9bf628ae02a9869e00b79` completed all six hosted workflows successfully. It remains a provider-neutral transaction contract with fake-backed tests, not a production PostgreSQL pool/repository.
+- All PRs remain unmerged. Production OIDC discovery/JWKS/callback/PKCE, a concrete PostgreSQL repository/transaction composition, deployable authenticated service, production key custody and independent anchor remain P0 blockers. No remote execution is enabled.
