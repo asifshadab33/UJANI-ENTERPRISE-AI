@@ -623,6 +623,10 @@ async fn not_found() -> Response {
     json_response(StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#)
 }
 
+/// Apply response protections to every route, including errors and fallback responses.
+/// HSTS is intentionally configured by the trusted TLS terminator, not here: this
+/// adapter may also run behind a reverse proxy or in local integration tests, and
+/// must not claim transport security before the host has actually enforced HTTPS.
 async fn security_headers(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
@@ -1698,4 +1702,38 @@ mod tests {
         let response = router(service).oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
+
+    #[tokio::test]
+    async fn security_headers_cover_success_and_error_responses() {
+        let mut success_request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        success_request.headers_mut().insert(
+            COOKIE,
+            HeaderValue::from_str(&valid_cookie()).unwrap(),
+        );
+        let success = router(Arc::new(MockService::success()))
+            .oneshot(success_request)
+            .await
+            .unwrap();
+        assert_eq!(success.status(), StatusCode::OK);
+
+        let error = router(Arc::new(MockService::success()))
+            .oneshot(request(Method::GET, "/not-a-route"))
+            .await
+            .unwrap();
+        assert_eq!(error.status(), StatusCode::NOT_FOUND);
+
+        for response in [&success, &error] {
+            let headers = response.headers();
+            assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "no-store");
+            assert_eq!(headers.get(PRAGMA).unwrap(), "no-cache");
+            assert_eq!(headers.get("x-content-type-options").unwrap(), "nosniff");
+            assert_eq!(headers.get("referrer-policy").unwrap(), "no-referrer");
+            assert_eq!(
+                headers.get("content-security-policy").unwrap(),
+                "default-src 'none'; frame-ancestors 'none'"
+            );
+            assert_eq!(headers.get(VARY).unwrap(), "Cookie");
+        }
+    }
+
 }
