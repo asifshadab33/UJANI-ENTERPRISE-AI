@@ -404,3 +404,8 @@ This section records exact live GitHub evidence and corrective commits from the 
 - Latest head: `e76579bdb1cd3cc52a22b6d570657670c2dd4707`; added response-header assertions for the authenticated service-failure (503) path as well as success and 404 fallback.
 - Current exact-head workflow snapshot: Enterprise CI, SBOM and security-sensitive change watch passed (3/6 workflows); HTTP adapter test, RustSec dependency audit and CodeQL remain in progress. No full-green claim until all six finish.
 - #90 and #353 remain open; this change does not create the production customer-hosted service or satisfy real OIDC/PostgreSQL/key-custody/rollback deployment gates.
+
+
+### Enterprise #458 exact-head CI refresh — 8 December 2026
+
+- At latest refresh for `e76579bdb1cd3cc52a22b6d570657670c2dd4707`: Enterprise CI, SBOM, security-sensitive change watch, HTTP adapter tests and Rust dependency audit passed (5/6 workflows); CodeQL remained in progress. No failure observed; wait for CodeQL before calling the head fully green.
