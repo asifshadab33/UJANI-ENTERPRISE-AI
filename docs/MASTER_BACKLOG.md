@@ -329,3 +329,10 @@ This section records exact live GitHub evidence and corrective commits from the 
 - Additional test SQL and validator commits on Enterprise PR #455: `790c609a70c0eef5ca1a2db635742e45194b0c44` adds owner/SECURITY DEFINER/search_path/PUBLIC-ACL/service-EXECUTE assertions; `552a3646a219639b830e484426238e89fa207130` adds static-validator requirements; `7aa2c0c22721d638b18b8156802e758436bfed2b` removes an ambiguous catalog alias in the SQL regression; `124942dcc70a447291ca6c88ab5f7388403bfe14` aligns the validator marker with that alias.
 - Current PR #455 head is `124942dcc70a447291ca6c88ab5f7388403bfe14`. Exact-head GitHub checks have been created and are queued/in progress, including PostgreSQL 16/17 tenant-isolation, Enterprise CI, HTTP adapter, RustSec, CodeQL, SBOM and security watch. No current-head pass is claimed yet.
 - The previous `501c074b80e25eeb7481dd65e972bff7b19b903e` run's green Enterprise CI and device-authority checks are predecessor evidence only after the SQL test/validator edits. Require the current `124942dcc70a447291ca6c88ab5f7388403bfe14` checks before review or merge.
+
+
+### 8 December follow-up — current OIDC resolver validation status
+
+- Current Enterprise PR #455 head is `124942dcc70a447291ca6c88ab5f7388403bfe14`. Exact-head checks are running after the SQL privilege assertions and matching static validator were finalized.
+- At latest poll: Enterprise Linux tests, PostgreSQL 17 tenant-isolation, PostgreSQL 16 authority/lease regressions, and the SQL test suite passed; macOS policy tests passed; Windows policy tests, PostgreSQL 16 tenant isolation, RustSec, dependency audit, SBOM and CodeQL remained in progress. Security-sensitive change watch passed.
+- The exact-head PostgreSQL 16/17 checks are the evidence for the new resolver privilege test; the overall PR remains pending until every applicable workflow completes. No production OIDC verifier, live PostgreSQL adapter, service listener or deployment is implied.
