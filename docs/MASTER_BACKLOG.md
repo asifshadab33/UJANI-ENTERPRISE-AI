@@ -483,3 +483,19 @@ This section records exact live GitHub evidence and corrective commits from the 
 - Preceding exact head `90aa6cf6f5185ad178360b19d4bf99501f167557` completed all seven hosted workflows successfully, including PostgreSQL migration regression, device-authority lease revocation, HTTP adapter, RustSec, CodeQL, SBOM and security watch.
 - New exact head `d2ba99c4d84becb8ff7ffe1308c7423cd08c751c`: all seven workflows have been triggered and were queued at refresh. No result is claimed for the new SQL assertions until PostgreSQL 16/17 and full Enterprise CI complete.
 - This is database privilege regression coverage only. The concrete OIDC verifier/callback and PostgreSQL membership repository/service composition remain unimplemented. PR #455 remains draft.
+
+
+## 20.68 — Parallel-workstream evidence refresh — 8 December 2026
+
+Current default branch baseline rechecked: Enterprise `main` = `f008dbb45f2d0138cc64872cb883aac32b58fa71`; Public `main` = `f300f2510810e1abfa34c1a5a4a7f59c4a72fe8c`.
+
+- PR #451 transaction boundary: exact head `a61255675b886d92d6779ca428f9177b22fd86e5`; all six reported hosted workflows completed successfully. Its five-second bounded begin/read/audit/commit contract and fake-backed timeout/cancellation/ambiguous-commit tests are CI-verified on that SHA. It is not a concrete SQLx/PostgreSQL adapter or deployable host.
+- PR #455 OIDC membership resolver: exact head `d2ba99c4d84becb8ff7ffe1308c7423cd08c751c`; all seven reported hosted workflows completed successfully, including PostgreSQL migration/privilege regression, Enterprise CI, HTTP adapter, RustSec, CodeQL, SBOM and security watch. Migration 0024 enforces byte limits and least-privilege role boundaries. Production discovery/JWKS verification, state/nonce/PKCE callback, session issuance and repository composition remain absent.
+- PR #457 inventory validator parity: exact head `960c390c82ba6c7c3383072b0f197e6a2b140802`; all six reported hosted workflows completed successfully. This aligns semantic validation only; no authenticated live inventory ingestion or operator projection is established.
+- PR #454 backlog/lockfile reconciliation: exact head `ad6c14963cbdd9c156fa3e4c06c7acfe0d09a999`; all six reported hosted workflows completed successfully after updating root and control-plane serde_json lockfiles to 1.0.157. Remaining unmaintained zbus_names/zvariant/zvariant_derive warnings are not remediated by this patch.
+
+All listed PRs remain unmerged/draft. Do not transfer these results to later branch heads. No independent review, live customer OIDC, production PostgreSQL service, physical-device enrollment, or remote execution is claimed.
+
+Next P0 implementation owner: compose the verified OIDC identity resolver and bounded tenant transaction contract behind a concrete customer-hosted service boundary, then implement a PostgreSQL repository whose transaction context derives only from authenticated server identity. Keep Public independent; no shared contract change is required for this work.
+
+Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent anti-rollback anchor), #20 (trusted device/lease lifecycle), #414 (keyring dependency maintenance), and #257 (evidence-qualified operator model/task matching). Remote execution stays disabled.
