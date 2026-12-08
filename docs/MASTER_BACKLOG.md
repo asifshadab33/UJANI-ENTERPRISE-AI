@@ -388,3 +388,12 @@ This section records exact live GitHub evidence and corrective commits from the 
 - Passed at this poll: security-sensitive change watch only. Ubuntu/macOS/Windows policy tests, PostgreSQL 16/17 tenant isolation, Enterprise tests, Rust analysis, RustSec, dependency audit and SBOM are queued/in progress.
 - The predecessor `8f103902f3d50aed326888af5f7f0149438077da` failed formatting before tests ran; corrected by `3736ed8613779d876acb98fa9e410d250d792799`. The predecessor dependency audit also found serde_json 1.0.154; both lockfiles are now patched to 1.0.157, but fresh exact-head RustSec/dependency-audit checks are still required.
 - No current-head failure observed at this poll, but no full green claim. Keep #458 draft/unmerged.
+
+
+### 8 December 2026 — Enterprise #90 HTTP response failure-path hardening
+
+- Enterprise PR #458 adds an additional regression case for an authenticated operator overview request whose service layer fails with `AuditUnavailable` (HTTP 503). The test now checks that no-store/no-cache, nosniff, no-referrer, restrictive CSP/frame-ancestors and `Vary: Cookie` are applied to success, 404 fallback and service-failure responses.
+- HSTS remains a trusted TLS-termination/deployment responsibility; the adapter does not assert HTTPS when it may run behind a reverse proxy or local tests.
+- Commit: `e76579bdb1cd3cc52a22b6d570657670c2dd4707`; current PR #458 head: `e76579bdb1cd3cc52a22b6d570657670c2dd4707`.
+- Exact-head CI snapshot: security-sensitive change watch passed; HTTP adapter, Enterprise CI, RustSec, CodeQL and SBOM in progress. No full-green claim.
+- Issue #90 remains open: this is adapter regression coverage, not a deployed HTTP service, real customer OIDC provider, PostgreSQL deployment, TLS termination, production key custody or external rollback anchor.
