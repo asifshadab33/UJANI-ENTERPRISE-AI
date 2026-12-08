@@ -343,3 +343,10 @@ This section records exact live GitHub evidence and corrective commits from the 
 - The ownership hardening run on predecessor head `5758a167bd4396dc6ac03ce8d1aa88ecd3471088` found a concrete SQL error: `SELECT oid` was ambiguous after joining `pg_proc` and `pg_namespace` in the migration's single-purpose-owner postcondition.
 - Corrected the query to `SELECT p.oid` in migration commit `97bb30d4351a185b02335fa21ad32f3d2c18070b`; static regression now requires the qualified lookup in `986b22f29c2747a426bfd30992aa9dc216681b71`.
 - Current PR #455 head: `986b22f29c2747a426bfd30992aa9dc216681b71`. Fresh exact-head checks are queued/in progress for PostgreSQL 16/17, policy tests, migration validator, RustSec, dependency audit, CodeQL, SBOM and security watch. The earlier SQL failure remains recorded as predecessor evidence; no resolution claim until the current checks pass.
+
+
+### Current exact-head CI snapshot — Enterprise #455
+
+- At head `986b22f29c2747a426bfd30992aa9dc216681b71`: PostgreSQL 17 tenant-isolation/membership-resolver test, PostgreSQL 16 authority-and-lease regression, and macOS policy tests have passed. PostgreSQL 16 tenant-isolation/resolver test, Windows/Ubuntu policy tests, RustSec, dependency audit, SBOM and Rust analysis remain queued/in progress.
+- The PostgreSQL 16 authority-and-lease workflow now passes after the qualified catalog OID correction. This does not replace the separate PostgreSQL 16 tenant-isolation/resolver test, which is still pending.
+- No full green claim; keep PR draft/unmerged until every applicable current-head check and independent review pass.
