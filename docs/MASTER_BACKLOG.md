@@ -347,6 +347,6 @@ This section records exact live GitHub evidence and corrective commits from the 
 
 ### Current exact-head CI snapshot — Enterprise #455
 
-- At head `986b22f29c2747a426bfd30992aa9dc216681b71`: PostgreSQL 17 tenant-isolation/membership-resolver test, PostgreSQL 16 authority-and-lease regression, and macOS policy tests have passed. PostgreSQL 16 tenant-isolation/resolver test, Windows/Ubuntu policy tests, RustSec, dependency audit, SBOM and Rust analysis remain queued/in progress.
+- At head `986b22f29c2747a426bfd30992aa9dc216681b71`: PostgreSQL 17 tenant-isolation/membership-resolver test, PostgreSQL 16 authority-and-lease regression, macOS policy tests, Enterprise test suite, SBOM and security-sensitive change watch have passed. PostgreSQL 16 tenant-isolation/resolver test and Ubuntu policy tests are queued; Windows policy tests, RustSec, dependency audit and Rust analysis remain in progress.
 - The PostgreSQL 16 authority-and-lease workflow now passes after the qualified catalog OID correction. This does not replace the separate PostgreSQL 16 tenant-isolation/resolver test, which is still pending.
 - No full green claim; keep PR draft/unmerged until every applicable current-head check and independent review pass.
