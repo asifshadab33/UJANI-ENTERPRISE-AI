@@ -17,6 +17,7 @@ use ujani_enterprise_policy::operator_control_plane::{
 };
 
 use crate::authenticated_principal::{OperatorRole as IdentityRole, VerifiedPrincipal};
+use crate::{AsyncOperatorOverviewService, OperatorServiceError};
 
 pub type TransactionFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -84,6 +85,77 @@ pub trait TenantOverviewTransactionFactory: Send + Sync {
         'a,
         Result<Box<dyn TenantOverviewTransaction + 'a>, TenantTransactionError>,
     >;
+}
+
+/// Async authentication port for the HTTP overview composition. A customer host
+/// must validate the signed session and durable revocation state here; request
+/// headers, query parameters and JSON must never supply tenant or role authority.
+pub trait AsyncOperatorPrincipalVerifier: Send + Sync {
+    fn verify_current_principal<'a>(
+        &'a self,
+        session_token: &'a str,
+        now_unix_ms: u64,
+    ) -> TransactionFuture<'a, Result<VerifiedPrincipal, OperatorServiceError>>;
+}
+
+/// Composes verified session identity with the same-transaction overview/audit
+/// boundary and exposes it through the async HTTP service port. The principal
+/// verifier and transaction factory remain customer-hosted dependencies.
+pub struct TenantOverviewHttpService<P, F> {
+    principal_verifier: P,
+    transaction_factory: F,
+}
+
+impl<P, F> TenantOverviewHttpService<P, F> {
+    pub fn new(principal_verifier: P, transaction_factory: F) -> Self {
+        Self {
+            principal_verifier,
+            transaction_factory,
+        }
+    }
+}
+
+impl<P, F> AsyncOperatorOverviewService for TenantOverviewHttpService<P, F>
+where
+    P: AsyncOperatorPrincipalVerifier + 'static,
+    F: TenantOverviewTransactionFactory + Send + Sync + 'static,
+{
+    fn get_overview_json<'a>(
+        &'a self,
+        session_token: &'a str,
+        now_unix_ms: u64,
+    ) -> TransactionFuture<'a, Result<String, OperatorServiceError>> {
+        Box::pin(async move {
+            let principal = self
+                .principal_verifier
+                .verify_current_principal(session_token, now_unix_ms)
+                .await?;
+            let overview =
+                read_audited_tenant_overview(&self.transaction_factory, &principal, now_unix_ms)
+                    .await
+                    .map_err(map_transaction_boundary_error)?;
+            Ok(overview.to_json())
+        })
+    }
+}
+
+fn map_transaction_boundary_error(
+    error: TenantTransactionBoundaryError,
+) -> OperatorServiceError {
+    match error {
+        TenantTransactionBoundaryError::PrincipalExpired => OperatorServiceError::Unauthorized,
+        TenantTransactionBoundaryError::TenantContextMismatch => {
+            OperatorServiceError::InvalidTenantBoundary
+        }
+        TenantTransactionBoundaryError::InvalidOverview => OperatorServiceError::InvalidOverview,
+        TenantTransactionBoundaryError::AuditUnavailable => OperatorServiceError::AuditUnavailable,
+        TenantTransactionBoundaryError::RepositoryUnavailable
+        | TenantTransactionBoundaryError::CommitFailed
+        | TenantTransactionBoundaryError::OperationTimedOut
+        | TenantTransactionBoundaryError::CommitOutcomeUnknown => {
+            OperatorServiceError::RepositoryUnavailable
+        }
+    }
 }
 
 /// Read, validate and audit an operator overview in one transaction.
@@ -389,6 +461,63 @@ mod tests {
             events: Arc::new(Mutex::new(Vec::new())),
             committed: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    struct FakePrincipalVerifier {
+        deny: bool,
+    }
+
+    impl AsyncOperatorPrincipalVerifier for FakePrincipalVerifier {
+        fn verify_current_principal<'a>(
+            &'a self,
+            _session_token: &'a str,
+            _now_unix_ms: u64,
+        ) -> TransactionFuture<'a, Result<VerifiedPrincipal, OperatorServiceError>> {
+            let deny = self.deny;
+            Box::pin(async move {
+                if deny {
+                    Err(OperatorServiceError::Unauthorized)
+                } else {
+                    Ok(principal())
+                }
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn async_http_service_commits_audited_overview_before_returning_json() {
+        let f = factory("tenant-a", Ok(valid_overview()), false);
+        let events = f.events.clone();
+        let service = TenantOverviewHttpService::new(
+            FakePrincipalVerifier { deny: false },
+            f,
+        );
+        let body = service
+            .get_overview_json("verified-session", 1_000)
+            .await
+            .unwrap();
+        assert!(body.contains("tenant-a"));
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["load", "audit", "commit"]
+        );
+    }
+
+    #[tokio::test]
+    async fn async_http_service_rejects_invalid_session_before_beginning_transaction() {
+        let f = factory("tenant-a", Ok(valid_overview()), false);
+        let events = f.events.clone();
+        let service = TenantOverviewHttpService::new(
+            FakePrincipalVerifier { deny: true },
+            f,
+        );
+        assert_eq!(
+            service
+                .get_overview_json("invalid-session", 1_000)
+                .await,
+            Err(OperatorServiceError::Unauthorized)
+        );
+        assert!(events.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
