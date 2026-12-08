@@ -436,6 +436,6 @@ This section records exact live GitHub evidence and corrective commits from the 
 - Changed both checks to octet_length(...) in commit d22e7a15aa7cce1e61575b1e148a60514512cd14.
 - Added SQL negative tests for 257-character multibyte issuer and subject values (514 UTF-8 bytes), commit c505188f46d77cdd3cbcbba5b076b9926efa5de5.
 - Extended scripts/validate_customer_hosted_migration.py to require the byte-bound checks, commit d46df46160f211b84ea6669cd2730b5fdc1a4f00.
-- Latest PR #455 head is d46df46160f211b84ea6669cd2730b5fdc1a4f00. Exact-head Enterprise CI, RustSec, CodeQL, SBOM and PostgreSQL integration checks are pending/in progress. Earlier-head green results do not validate these edits.
+- Latest PR #455 head d46df46160f211b84ea6669cd2730b5fdc1a4f00: all seven exact-head hosted workflows completed successfully, including Enterprise CI (which runs the PostgreSQL migration/SQL regression job), RustSec, CodeQL, SBOM, HTTP adapter and lease-revocation checks. This verifies the committed SQL/test/validator change in hosted CI, not a customer deployment or production OIDC login. The PR remains draft.
 - This is a hardening of the authoritative membership resolver, not a production OIDC login implementation. Discovery/JWKS verification, callback/state/nonce/PKCE, concrete async PostgreSQL repository, session issuance and deployed service remain P0 gaps.
 - Migration order remains 0022 → 0023 → 0024. Keep the branch unmerged until the combined migration chain and all exact-head checks pass.
