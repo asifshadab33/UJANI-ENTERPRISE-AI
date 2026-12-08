@@ -603,3 +603,11 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Applied a narrow formatting-only change on the same PR branch in commit `b505e1b0d173bd7d07a8d6cdf51e86ade0d15106`: inserted the missing blank line between adjacent async transaction regression tests. No behavior or assertions changed.
 - Exact-head HTTP adapter, Enterprise CI, RustSec, CodeQL, SBOM and security-watch runs were queued at the latest poll. No formatting/test/Clippy pass is claimed until these runs complete on `b505e1b0d173bd7d07a8d6cdf51e86ade0d15106`.
 - The async identity→transaction→HTTP composition remains provider-injected. Concrete OIDC/JWKS session validation, PostgreSQL pool/transaction/repository implementation, production key custody, independent rollback anchor, listener/deployment and customer integration remain open under #90/#353/#356. Remote execution remains disabled.
+
+
+### 20.80 — Public exact-head CI attribution correction and register status — 8 December 2026
+
+- Cross-project register PR #588 correction: Public PR #595 at `71a7baa54dbb832d66d557be3a5928460e19c6d2` passed all eight applicable workflows; the RustSec failure/macOS installer cancellation previously attributed to #595 actually belonged to register PR #588 head `7307a967df8e1b633db7d898dfca7592c37785e0`.
+- Public PR #591 at `d4d44a4ff812d5ac153df41cd446752dd2962c3c` has UJANI CI, Android, CodeQL, SBOM, filesystem handle-race, IPC parity and security watch passed. Windows/macOS installer jobs passed; Ubuntu installer-size rerun is in progress. #120 remains open for complete runtime per-handler authorization/consent/receipt coverage.
+- Latest Public canonical register head is being refreshed on its existing PR branch; Enterprise backlog latest commit `9cc363079f14faf5855b6d0edd759615432955ad` records the #451 formatting correction. Exact-head CI for the register/backlog commits remains pending/queued.
+- No change to product safety posture: Enterprise remote execution remains disabled; Public remains pre-release.
