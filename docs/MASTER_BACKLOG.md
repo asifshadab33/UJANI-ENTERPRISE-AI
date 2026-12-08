@@ -290,3 +290,18 @@ This section records exact live GitHub evidence and corrective commits from the 
 - Confirmed both Enterprise lockfiles on PR #457 now resolve `serde_json 1.0.157`: root `Cargo.lock` and `apps/control-plane/Cargo.lock`. This is the patched version specified by both RustSec advisories found on the predecessor head.
 - Current Enterprise PR #457 head: `960c390c82ba6c7c3383072b0f197e6a2b140802`. Exact-head CI is still queued/in progress: SBOM and security watch passed; CI, RustSec, CodeQL and HTTP adapter remain pending/in progress at latest poll. No green claim.
 - Public PR #591 now includes a further test-only extension at head `8cc03fdb41277c4d0ad3e8e69f0953b90e7a96a2`; its exact-head workflows are queued/pending. See the Public register for details.
+
+
+## 8 December Enterprise dependency and CI follow-up
+
+- PR #457 exact head `960c390c82ba6c7c3383072b0f197e6a2b140802`: all six recorded exact-head workflows succeeded — Enterprise CI, RustSec, CodeQL, SBOM, security-sensitive change watch and customer-hosted HTTP adapter. The validator fixture is byte-identical to Public's local-only inventory vector; both Enterprise lockfiles resolve serde_json 1.0.157. This is schema/validator and CI evidence, not production ingestion.
+- PR #451 exact head `ba9a9c41ab6b97f7fbd9bf628ae02a9869e00b79`: all six recorded workflows succeeded, including PostgreSQL 16/17 tenant-isolation and HTTP adapter contract tests. Still a transaction-boundary contract, not deployed service composition.
+- Follow-up inspection found PR #448 (async authoritative membership boundary) and PR #452 (canonical customer-lab evidence manifest) had stale lockfiles at serde_json 1.0.154; their prior RustSec and HTTP dependency-audit workflows failed on RUSTSEC-2026-0650 / RUSTSEC-2026-0649. Reused the already-verified minimal lockfile patch from #457 rather than introducing a different dependency resolution. PR #448 root/control-plane lockfile commits: `50ad53581cabe1a9b4ae3185d39a3561ac0b1c28`, `c0e398c23f7d077acdd9dce787b86ba9f17d6bd2`. PR #452 commits: `7eb86a14be1c6f7923118399a53c695055bff5ca`, `94b6474868d155e53ca07fe4f7282f3ec86a4ba3`. All four lockfiles now resolve 1.0.157. New exact-head workflows are running; do not transfer old failures or #457 success to these heads.
+- PR #450 exact head `14c15868893d3506ea16233b9b83bfe2de40751a`: six recorded workflows succeeded for bounded anti-rollback provider timeout/cancellation. This remains an injected provider contract, not proof of an independently administered production anchor.
+- PR #448 and #452 remain draft. No merge, deployment, OIDC customer integration, KMS/HSM validation or worker execution is claimed. Three unmaintained zbus/zvariant warnings remain allowed and visible.
+
+### Next sequence
+1. Verify fresh RustSec and adapter CI on updated #448 and #452 heads.
+2. Continue #90 only with production-service composition work that does not duplicate #448 identity, #450 anchor timeout or #451 transaction contract.
+3. Preserve #353 authenticated DB identity and #356 external monotonic anchor as independent release blockers.
+4. Keep remote execution disabled pending the full end-to-end trust/consent/isolation/receipt/recovery chain.
