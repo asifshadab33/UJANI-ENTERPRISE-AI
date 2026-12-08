@@ -572,3 +572,13 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Applied the exact rustfmt line-wrap correction without behavior changes in `4e1a6137b28606113661f559897113babf7aa1f7`.
 - New exact-head CI was queued at first refresh; no test/Clippy result is claimed for the new route-level test until this corrected SHA completes. The earlier `998459...` adapter success validates the async timeout/drop test but predates the route-level test.
 - PR #451 remains draft. The async route is an opt-in host interface only; no PostgreSQL adapter, session revocation service, OIDC callback, customer deployment or remote execution is claimed.
+
+
+### 20.77 — Async principal-to-transaction-to-HTTP composition adapter — 8 December 2026
+
+- Extended PR #451 with `AsyncOperatorPrincipalVerifier`, an injected customer-hosted boundary for asynchronous signed-session and durable-revocation verification.
+- Added `TenantOverviewHttpService`, composing the verified principal with `read_audited_tenant_overview` and implementing the async HTTP overview service. The composition derives tenant/role only from verified session authority and maps principal expiry, tenant mismatch, repository, audit, timeout and ambiguous-commit errors to fail-closed service errors.
+- Added regressions proving invalid session denial occurs before transaction begin and successful JSON is returned only after load → audit → commit.
+- Commit: `33b3f4fcbefa97ea76b7163b48d8dfa7124b3e17`.
+- Exact-head CI: security watch queued; RustSec, HTTP adapter, SBOM, CodeQL and Enterprise CI pending/queued at refresh. No formatting/test/Clippy or full CI result is claimed for this new composition code yet.
+- This reduces the missing glue between identity, transaction contract and HTTP adapter, but remains provider-injected. No concrete OIDC/JWKS/session verifier, PostgreSQL pool/transaction factory/repository, listener/deployment, production key custody or independent rollback anchor is implemented. #90/#353/#356 remain open; no remote execution is enabled.
