@@ -474,3 +474,12 @@ This section records exact live GitHub evidence and corrective commits from the 
 - Extended the SQL regression in PR #455 to assert the dedicated `ujani_identity_resolver` role remains NOLOGIN, NOINHERIT, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOREPLICATION and NOBYPASSRLS. The migration already establishes these attributes; the test now detects accidental privilege drift.
 - Commit: `90aa6cf6f5185ad178360b19d4bf99501f167557` on the existing OIDC resolver PR #455.
 - This is a focused PostgreSQL regression addition. Exact-head hosted CI must pass before this additional test is considered verified; the earlier seven green workflows on d46df461... do not validate this new head.
+
+
+### Enterprise resolver service/runtime privilege regression — 8 December 2026
+
+- Extended the PostgreSQL 0024 regression in existing PR #455 to assert that `ujani_service` remains LOGIN, NOINHERIT and non-superuser/non-BYPASSRLS/non-role-admin, and that `ujani_runtime` cannot execute the pre-tenant OIDC membership resolver.
+- Commit: `d2ba99c4d84becb8ff7ffe1308c7423cd08c751c`.
+- Preceding exact head `90aa6cf6f5185ad178360b19d4bf99501f167557` completed all seven hosted workflows successfully, including PostgreSQL migration regression, device-authority lease revocation, HTTP adapter, RustSec, CodeQL, SBOM and security watch.
+- New exact head `d2ba99c4d84becb8ff7ffe1308c7423cd08c751c`: all seven workflows have been triggered and were queued at refresh. No result is claimed for the new SQL assertions until PostgreSQL 16/17 and full Enterprise CI complete.
+- This is database privilege regression coverage only. The concrete OIDC verifier/callback and PostgreSQL membership repository/service composition remain unimplemented. PR #455 remains draft.
