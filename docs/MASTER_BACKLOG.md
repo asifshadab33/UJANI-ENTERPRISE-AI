@@ -247,3 +247,38 @@ Next sequence: (1) confirm Public #593 exact-head Rust tests and solve the serde
 - These tests execute through the restricted service role and do not grant direct table SELECT or relax tenant RLS. The existing test also binds tenant context before fixture membership writes.
 - Fresh exact-head workflows for this commit were queued/pending at the latest poll (Enterprise CI, HTTP adapter, RustSec, CodeQL, SBOM, security watch and lease-revocation regression). No pass is claimed until they complete.
 - Both root and `apps/control-plane/Cargo.lock` are updated to `serde_json 1.0.157`; the earlier RustSec failure on head `1a93bc57ed28ebe53cff383fb12fd1c906971818` still scanned the old nested control-plane lockfile. The new exact-head audit must confirm that both advisory findings are gone. Three separate allowed unmaintained-crate warnings remain visible pending a future maintained dependency path.
+
+
+## Daily cross-repository execution refresh — 8 December 2026 (IST)
+
+This section records exact live GitHub evidence and corrective commits from the 8 December integration pass. It does not replace prior entries or imply production readiness.
+
+### Current default branches
+- Enterprise `main`: `f008dbb45f2d0138cc64872cb883aac32b58fa71`.
+- Public `main`: `f300f2510810e1abfa34c1a5a4a7f59c4a72fe8c`.
+
+### PR #457 validator parity correction
+- Original exact head `7bfc3679c133e04b3ea1cea1e224982ad4dc8a92` failed Linux and Windows policy tests because `scripts/validate_model_runtime_inventory_schema.py` attempted to load `schemas/test-vectors/model-runtime-inventory-v2-public-local.json`, which was not present in this repository. The test was correctly exercising Public's personal-local-only descriptor; the repository was missing the fixture.
+- The same head's root and `apps/control-plane/Cargo.lock` still pinned `serde_json 1.0.154`, and RustSec identified RUSTSEC-2026-0650 and RUSTSEC-2026-0649. Patched release is 1.0.157.
+- Corrective commits on `fix/model-inventory-validator-parity-20261207`: exact Public reference vector `bc906cf1fa3bb9eccc7698b2952fd2b4cd83e2e1`; root lock `0e125037bb14c8ae12edc5d9a0cc77d8aed0bf49`; control-plane lock `960c390c82ba6c7c3383072b0f197e6a2b140802`. The two lockfile changes were compared against PR #451 and differ only in serde_json version/checksum lines.
+- New head requires fresh CI and RustSec. Prior CodeQL, SBOM, security watch and PostgreSQL 16/17 success remain evidence for the prior head only; Linux/Windows validator checks failed and macOS was cancelled.
+- Three allowed unmaintained dependency warnings remain for `zbus_names`, `zvariant` and `zvariant_derive`; no fixed upgrade was available in the recorded audit. Do not suppress or describe these as remediated.
+
+### Public cross-repository findings
+- Public #591's exact-head Rust core test failed because its expected classification for `list_task_history` remained `ScopedLocalRead`, while implementation correctly classifies it as `LocalMutation` due to bounded migration/retention writes. The fixture correction is commit `6da017c7f62bee0c868a1cfd83b14498b89f5e0b`; new exact-head checks pending.
+- Public #593 Linux/Windows handle-race and installer jobs passed, but macOS jobs were cancelled; workflows reported failure. Retry macOS before claiming complete platform verification.
+- Public #594 and #590 recorded successful hosted workflows as described in the Public register; no physical-device verification is implied.
+- Public issue #120 remains open and distinct from the global dispatch gate in #591.
+
+### Enterprise P0/P1 ownership and gates
+1. #90 remains the single owner for deployable customer-hosted service composition: production listener/configuration, OIDC/JWKS verification, async PostgreSQL adapter/pool, migration/runtime roles, transaction-local tenant context, health/readiness and recovery. Do not duplicate the transaction boundary in #451.
+2. #353 owns tenant DB context bound to authenticated server identity; do not treat client GUCs as identity.
+3. #356 owns independently administered anti-rollback checkpoint authority; local hash/HMAC alone is not an external rollback anchor.
+4. #20 owns authenticated device trust, owner/admin consent, replay-resistant telemetry and lease lifecycle. Execution remains disabled.
+5. #257 owns evidence-qualified model/task matching; inventory is advisory and must not grant dispatch authority.
+6. PR #452 remains the single canonical customer-lab readiness evidence manifest; superseded #439/#440 are not separate readiness authorities.
+
+### Status discipline
+- PR #451 exact head `ba9a9c41ab6b97f7fbd9bf628ae02a9869e00b79` had six passing workflows including PostgreSQL 16/17 tenant-isolation and customer-hosted HTTP adapter contract tests. It is still a provider-neutral transaction boundary, not a real production service.
+- No PR merged in this pass. No deployment, customer IdP, customer PostgreSQL, KMS/HSM, external anchor, physical-device, signing or remote-worker execution test was available.
+- Next: verify exact-head CI/RustSec for #457; continue #90 using only safe code-owned steps; preserve #353/#356/#20 as independent security gates; keep remote execution disabled.
