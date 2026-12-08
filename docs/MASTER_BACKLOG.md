@@ -611,3 +611,11 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Public PR #591 at `d4d44a4ff812d5ac153df41cd446752dd2962c3c` has UJANI CI, Android, CodeQL, SBOM, filesystem handle-race, IPC parity and security watch passed. Windows/macOS installer jobs passed; Ubuntu installer-size rerun is in progress. #120 remains open for complete runtime per-handler authorization/consent/receipt coverage.
 - Latest Public canonical register head is being refreshed on its existing PR branch; Enterprise backlog latest commit `9cc363079f14faf5855b6d0edd759615432955ad` records the #451 formatting correction. Exact-head CI for the register/backlog commits remains pending/queued.
 - No change to product safety posture: Enterprise remote execution remains disabled; Public remains pre-release.
+
+
+### 20.81 — Exact rustfmt output applied to Enterprise transaction adapter — 8 December 2026
+
+- The first style-only follow-up `b505e1b0d173bd7d07a8d6cdf51e86ade0d15106` still failed `cargo fmt --check`. Retrieved the exact failed GitHub Actions job log; it identified five formatter differences in `apps/control-plane/src/tenant_transaction.rs`.
+- Applied all five exact line-wrap changes without changing behavior or assertions in commit `b67654a9d0be34bb40e29469654d7320032a69cd`.
+- Exact-head HTTP adapter, Enterprise CI, RustSec, CodeQL, SBOM and security-watch workflows were queued/pending at latest poll. No formatter, test, Clippy or full-CI pass is claimed yet.
+- This is still the provider-neutral async adapter seam; production OIDC/JWKS, PostgreSQL pool/repository, service listener, production key custody and external rollback authority remain blockers. No remote execution is enabled.
