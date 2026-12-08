@@ -364,3 +364,13 @@ This section records exact live GitHub evidence and corrective commits from the 
 - PR #448 head `c0e398c23f7d077acdd9dce787b86ba9f17d6bd2` and PR #451 head `ba9a9c41ab6b97f7fbd9bf628ae02a9869e00b79` also have all recorded platform, PostgreSQL 16/17, dependency, RustSec, CodeQL and SBOM checks passing.
 - PR #447 remains the tenant-bound operator audit append implementation; its recorded platform/PostgreSQL/security checks pass. It is ready for independent review, not self-merged.
 - #455 remains draft/unmerged pending independent security review. #458 is new and awaits exact-head CI. These test results do not provide a production OIDC callback/JWKS verifier, real PostgreSQL service repository, deployed listener, production key custody or independent external anchor.
+
+
+### 8 December HTTP adapter regression — dependency correction on Enterprise #458
+
+- Draft PR #458 (`test/control-plane-response-security-headers-20261208`) adds success/error response-security-header coverage and clarifies that HSTS must be set at the trusted HTTPS terminator. Initial test commit: `bcd7dbd4751bc46fc4f671cc06fea928f80f8b6e`.
+- Its first exact-head dependency audit exposed inherited vulnerable `serde_json 1.0.154` in both the root workspace and standalone HTTP adapter lockfiles (RUSTSEC-2026-0649 and RUSTSEC-2026-0650). Corrected using the same minimal, already validated patch from #455:
+  - Root lockfile: `c0fb1ad222cc4a47ba0620005b29c74b29ec73e8`
+  - Control-plane lockfile: `8f103902f3d50aed326888af5f7f0149438077da`
+- The unmaintained `zbus_names`, `zvariant` and `zvariant_derive` warnings remain visible; no suppressions added. Current PR #458 head is `8f103902f3d50aed326888af5f7f0149438077da`; fresh exact-head RustSec, dependency, test, SBOM and sensitive-change checks are queued. No pass claimed.
+- The response-header change is a test/contract increment only. Issue #90 still needs customer-selected OIDC verification, a real PostgreSQL-backed service composition, protected key custody, independent rollback anchor, HTTPS deployment configuration, durable audit integration and deployment drills.
