@@ -381,3 +381,10 @@ This section records exact live GitHub evidence and corrective commits from the 
 - First exact-head test workflow on `8f103902f3d50aed326888af5f7f0149438077da` failed at `cargo fmt --check` before the Rust tests ran. The finding was line wrapping and a trailing blank line in the new test, not a behavioral test failure.
 - Applied formatter-equivalent changes in `3736ed8613779d876acb98fa9e410d250d792799`. Current PR #458 head is now `3736ed8613779d876acb98fa9e410d250d792799`; fresh CI is queued. The prior dependency-audit failure from serde_json 1.0.154 is being rechecked against this updated head after lockfiles were patched to 1.0.157.
 - Keep the PR draft/unmerged until formatter, test, PostgreSQL, RustSec, dependency-audit, CodeQL, SBOM and independent review requirements pass.
+
+
+### Final poll for this work session — Enterprise #458 head `3736ed8613779d876acb98fa9e410d250d792799`
+
+- Passed at this poll: security-sensitive change watch only. Ubuntu/macOS/Windows policy tests, PostgreSQL 16/17 tenant isolation, Enterprise tests, Rust analysis, RustSec, dependency audit and SBOM are queued/in progress.
+- The predecessor `8f103902f3d50aed326888af5f7f0149438077da` failed formatting before tests ran; corrected by `3736ed8613779d876acb98fa9e410d250d792799`. The predecessor dependency audit also found serde_json 1.0.154; both lockfiles are now patched to 1.0.157, but fresh exact-head RustSec/dependency-audit checks are still required.
+- No current-head failure observed at this poll, but no full green claim. Keep #458 draft/unmerged.
