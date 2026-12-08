@@ -595,3 +595,11 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Enterprise issue #90 remains P0: the repository still lacks a deployable composition root/listener, production OIDC/JWKS session verifier, concrete PostgreSQL pool/transaction/repository adapter, production key custody and external rollback anchor. Keep remote execution disabled.
 - Shared task-contract v1 and model/runtime inventory v2 artifacts remain byte-identical with Public; no schema change is justified. Legacy envelope adapters, real authenticated ingestion, atomic dual-consent/replay/resource admission and receipt v2 binding remain integration tasks.
 - No merge, release, deployment, physical-device validation or remote execution was performed. This register update is evidence bookkeeping only; it does not change Enterprise's pre-alpha status.
+
+
+### 20.79 — Enterprise async adapter formatting follow-up — 8 December 2026
+
+- PR #451 exact head before correction `33b3f4fcbefa97ea76b7163b48d8dfa7124b3e17` failed only at `cargo fmt --check` in the customer-hosted HTTP adapter workflow; adapter tests and Clippy were skipped. Enterprise CI, RustSec, CodeQL, SBOM and security watch passed on that SHA.
+- Applied a narrow formatting-only change on the same PR branch in commit `b505e1b0d173bd7d07a8d6cdf51e86ade0d15106`: inserted the missing blank line between adjacent async transaction regression tests. No behavior or assertions changed.
+- Exact-head HTTP adapter, Enterprise CI, RustSec, CodeQL, SBOM and security-watch runs were queued at the latest poll. No formatting/test/Clippy pass is claimed until these runs complete on `b505e1b0d173bd7d07a8d6cdf51e86ade0d15106`.
+- The async identity→transaction→HTTP composition remains provider-injected. Concrete OIDC/JWKS session validation, PostgreSQL pool/transaction/repository implementation, production key custody, independent rollback anchor, listener/deployment and customer integration remain open under #90/#353/#356. Remote execution remains disabled.
