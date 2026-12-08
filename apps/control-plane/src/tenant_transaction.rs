@@ -675,6 +675,7 @@ mod tests {
         );
         assert_eq!(*f.events.lock().unwrap(), vec!["rollback"]);
     }
+
     #[tokio::test]
     async fn expired_principal_is_rejected_before_opening_a_transaction() {
         let f = factory("tenant-a", Ok(valid_overview()), false);
