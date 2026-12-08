@@ -467,3 +467,10 @@ This section records exact live GitHub evidence and corrective commits from the 
 - PR #454 latest head `ad6c14963cbdd9c156fa3e4c06c7acfe0d09a999` completed all six reported workflows successfully, including root/control-plane Rust dependency audit, Enterprise CI, HTTP adapter, CodeQL, SBOM and security watch. The serde_json 1.0.157 lockfile correction is therefore hosted-CI verified at this exact head. Older unmaintained zbus_names/zvariant/zvariant_derive advisories remain; success does not mean a clean dependency graph.
 - PR #451 latest inspected head `ba9a9c41ab6b97f7fbd9bf628ae02a9869e00b79` completed all six hosted workflows successfully. It remains a provider-neutral transaction contract with fake-backed tests, not a production PostgreSQL pool/repository.
 - All PRs remain unmerged. Production OIDC discovery/JWKS/callback/PKCE, a concrete PostgreSQL repository/transaction composition, deployable authenticated service, production key custody and independent anchor remain P0 blockers. No remote execution is enabled.
+
+
+### Enterprise resolver-role privilege regression — 8 December 2026
+
+- Extended the SQL regression in PR #455 to assert the dedicated `ujani_identity_resolver` role remains NOLOGIN, NOINHERIT, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOREPLICATION and NOBYPASSRLS. The migration already establishes these attributes; the test now detects accidental privilege drift.
+- Commit: `90aa6cf6f5185ad178360b19d4bf99501f167557` on the existing OIDC resolver PR #455.
+- This is a focused PostgreSQL regression addition. Exact-head hosted CI must pass before this additional test is considered verified; the earlier seven green workflows on d46df461... do not validate this new head.
