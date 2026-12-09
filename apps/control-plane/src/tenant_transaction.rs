@@ -724,6 +724,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cancellation_during_audit_append_rolls_back_before_returning() {
+        let mut f = factory("tenant-a", Ok(valid_overview()), false);
+        f.audit_pending = true;
+        let events = f.events.clone();
+        let task = tokio::spawn(async move {
+            read_audited_tenant_overview(&f, &principal(), 1_000).await
+        });
+
+        tokio::time::timeout(Duration::from_secs(1), async {
+            loop {
+                if events.lock().unwrap().contains(&"audit") {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("audit append must begin before cancellation");
+
+        task.abort();
+        let _ = task.await;
+        assert_eq!(*events.lock().unwrap(), vec!["load", "audit", "rollback"]);
+    }
+
+    #[tokio::test]
+    async fn cancellation_during_commit_drops_transaction_without_claiming_success() {
+        let mut f = factory("tenant-a", Ok(valid_overview()), false);
+        f.commit_pending = true;
+        let events = f.events.clone();
+        let task = tokio::spawn(async move {
+            read_audited_tenant_overview(&f, &principal(), 1_000).await
+        });
+
+        tokio::time::timeout(Duration::from_secs(1), async {
+            loop {
+                if events.lock().unwrap().contains(&"commit") {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("commit must begin before cancellation");
+
+        task.abort();
+        let _ = task.await;
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["load", "audit", "commit", "rollback"]
+        );
+    }
+
+    #[tokio::test]
     async fn mismatched_transaction_tenant_is_rejected_before_query() {
         let f = factory("tenant-b", Ok(valid_overview()), false);
         let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
