@@ -619,3 +619,14 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Applied all five exact line-wrap changes without changing behavior or assertions in commit `b67654a9d0be34bb40e29469654d7320032a69cd`.
 - Exact-head HTTP adapter, Enterprise CI, RustSec, CodeQL, SBOM and security-watch workflows were queued/pending at latest poll. No formatter, test, Clippy or full-CI pass is claimed yet.
 - This is still the provider-neutral async adapter seam; production OIDC/JWKS, PostgreSQL pool/repository, service listener, production key custody and external rollback authority remain blockers. No remote execution is enabled.
+
+
+### 20.82 — 9 December exact-head status and issuer validation follow-up
+
+- Enterprise `main` remains `f008dbb45f2d0138cc64872cb883aac32b58fa71`. Scheduled CI `48200542874` passed on this exact main SHA; CodeQL `48176826204` passed; scheduled RustSec `48081570789` failed. No production readiness inference is made from CI success.
+- PR #451 head `b67654a9d0be34bb40e29469654d7320032a69cd`: the earlier cancelled macOS job was rerun; latest full Enterprise CI now has Ubuntu, Windows, macOS and PostgreSQL 16/17 jobs passed. HTTP adapter format/tests/Clippy, CodeQL, RustSec, SBOM and security watch also passed on this head. This is still a provider-injected async contract, not a concrete PostgreSQL service.
+- PR #455 head `5297388d75f22596628eb2e37f61848a8c18ddba`: hardened configured OIDC issuer authority parsing (strict DNS labels, IPv4/IPv6 syntax and numeric port bounds) and added negative tests for malformed hosts/ports. Exact-head Enterprise CI, HTTP adapter, device-authority lease revocation, RustSec, CodeQL and SBOM were in progress at last poll; security-change watch passed. Wait for this exact SHA before marking unit-tested/CI-verified.
+- PR #455 and #457 both include the same `serde_json 1.0.157` lockfile remediation. Prefer #455 as the P0 identity/membership path if its review and exact-head gates pass; after it reaches main, rebase #457 and remove its redundant lockfile hunks while preserving the independent model-inventory validator change.
+- PR #457 exact head `960c390c82ba6c7c3383072b0f197e6a2b140802` passed all six applicable workflows, including CodeQL, RustSec, SBOM, HTTP adapter and Enterprise CI. No live model-inventory service or remote dispatch is implied.
+- PR #454 exact-head Linux/Windows and PostgreSQL 16/17 jobs passed; macOS rerun was in progress. Its RustSec failure reflects the current main dependency baseline, not a new runtime regression.
+- No merge or release. Remote worker execution and Collective Defence mutation remain disabled.
