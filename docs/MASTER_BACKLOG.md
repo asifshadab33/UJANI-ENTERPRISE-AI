@@ -724,3 +724,10 @@ PR #455 now has all seven reported exact-head workflows passing, but it remains 
 - This strengthens the fail-closed test matrix at the boundary before any tenant-scoped query. Existing tests also cover invalid principal, tenant mismatch, repository failure, audit failure, timeout, cancellation, commit ambiguity and successful commit-before-response.
 - Commit: `0b146a08295c6b81b7714e06325651b75484971b` on draft PR #451. Exact-head Enterprise CI, CodeQL, SBOM, security watch, HTTP adapter and Rust dependency audit were queued at register update; no pass claimed.
 - This remains a provider-neutral transaction contract with fake-backed tests, not a PostgreSQL adapter or production transaction pool.
+
+
+#### Enterprise PR #451 test-fixture correction — 9 December 2026
+
+- The first test-only commit `0b146a08295c6b81b7714e06325651b75484971b` placed the injected `begin_fails` flag on the wrong fake type. Before treating the change as verified, corrected the fixture ownership: `begin_fails` now belongs to `FakeFactory`, while `FakeTransaction` remains unchanged.
+- Corrected current PR #451 head: `1243a94b50f9414d90ea76266ce31437ead20749`.
+- The regression test remains: begin failure maps to `RepositoryUnavailable` and produces no load or audit events. Exact-head CI was newly queued/pending at this update; no test pass is claimed yet.
