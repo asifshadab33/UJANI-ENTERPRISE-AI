@@ -177,3 +177,31 @@ No merge is authorised by this documentation update. Remote execution, worker di
 - Enterprise PR #450 latest head `842a5c5b7b1234f088fc58c1474e1f528b2540e8` has a code-only diff in `consent_anchor.rs`; outdated backlog text was removed from its diff. Fresh exact-head CI is queued/in progress.
 - Enterprise PR #458 latest head `e7d808de205906b0eccaae337ca6916d6aa77fcd` is synchronized with current main; its response-header regression diff is isolated to the HTTP adapter source. Fresh exact-head CI is queued/in progress.
 - All three PRs remain unmerged. Do not reuse previous-head green checks after these branch refresh commits.
+
+
+## Implementation continuation — 9 December 2026 (19:18 IST)
+
+### Integrated change
+- Enterprise PR #451 merged successfully as `0a208447f121de7c785bde2bfe08471314944eb1`. Its exact head was `ed4d137d27bde2d8471594401da67e4b266021f3`; all 13 observed checks passed, including Enterprise CI, PostgreSQL 16/17 tenant-isolation, customer-hosted HTTP adapter, CodeQL, RustSec, SBOM and security-sensitive change watch. The merged code is a provider-neutral async tenant transaction boundary with fake-backed cancellation/rollback tests, not a production PostgreSQL driver or deployed service.
+- Enterprise `main` is now `0a208447f121de7c785bde2bfe08471314944eb1`. Current root Cargo.lock contains serde_json 1.0.157. The default-branch RustSec audit on this exact main SHA (run `48316881569`) passed, resolving the prior serde_json 1.0.154 finding on the current main. Historical failure remains in the audit trail only.
+
+### Active implementation branches
+- Enterprise PR #453 was refreshed onto current main without creating a second PR for the same fix. New head `ccc43ad9e70b5fe9581c57b0ec8995e3d558a2f1` adds a hard maximum to caller-selected model inventory freshness windows and tests the exact 15-minute boundary plus one-millisecond widening rejection. At this update, Enterprise CI and HTTP adapter passed; SBOM passed; CodeQL and RustSec were still running. Do not call it fully verified until every required exact-head check completes.
+- Enterprise PR #455 was rebased onto current main after #451 merged, preserving its existing PR. New head `a560245e7a7d88e1fa350e8f9a4ed49bfb6817d6`; it retains the provider-neutral authoritative OIDC membership resolver, narrow pre-tenant PostgreSQL SECURITY DEFINER resolver, role/privilege restrictions, byte-bounded identity inputs and PostgreSQL regression tests. Exact-head CI was queued/in progress at this update. Previous-head green checks do not verify the new SHA.
+
+### Remaining service boundary
+- PostgreSQL lease lifecycle and telemetry SQL migrations/tests already exist, including transactional admission, renewal, release, expiry and concurrency/replay/consent guards. The missing end-to-end layer is a deployed customer-hosted service adapter that composes authenticated device requests, SQL transactions, telemetry/lease functions, audit and identity providers. Do not describe the SQL migrations or fake-backed transaction contract as a deployed service.
+- The operator console is already a read-only preview with live endpoint contracts, bounded model/runtime inventory rendering and advisory model/task matching. It explicitly shows unavailable state until a real authenticated service is injected; demo data is labelled synthetic. The next UI work should connect to real service data, not add duplicate display widgets.
+- No remote worker dispatch, model download, autonomous containment or firewall changes are enabled.
+
+### Cross-repository Public work
+- Public PR #599 new head `0c925ee0b9ee1200a87e94f6e6df79e28f5c3dde` adds a cancellation re-check after document graph planning and immediately before the lazy dispatch gate, plus a source-order regression requirement. Hosted CI was still running. Its first Android APK attempt failed because Maven Central returned HTTP 429 while resolving Kotlin 2.3.21 artifacts; the Android job was re-run. This is an external rate-limit failure, not an application compile diagnosis.
+- Public main `0b6307ec8c9a80da4cabc4b501c31bd71ca4f02a` now contains serde_json 1.0.157. The older Public RustSec failure on 1.0.154 is therefore not evidence of a current vulnerable lockfile; require a fresh current-main audit before marking it CI-verified.
+
+### Next shared order
+1. Complete exact-head CI for Enterprise #453 and #455; integrate only after all required checks pass.
+2. Complete Public #599 exact-head CI, including Android retry; resolve persistent 429 with bounded retries already developed in the separate Public Android reliability PR rather than masking deterministic build errors.
+3. Continue Public #120 command-by-command behavioral denial-before-side-effect coverage, avoiding duplication of #597/#599/#591.
+4. Build the real customer-hosted service adapter that composes existing SQL admission/lease/telemetry functions with the authenticated HTTP and operator service ports; choose and verify the Postgres client/pool/TLS implementation before calling it production-ready.
+5. Connect the existing operator console to authenticated service-backed inventory, reservation, lease, approval, receipt and health data.
+6. Validate deployment-specific protected key custody and independently administered anti-rollback provider. Keep external provider credentials/customer deployment configuration as explicit blockers.
