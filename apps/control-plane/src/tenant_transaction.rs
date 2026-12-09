@@ -623,12 +623,21 @@ mod tests {
     #[tokio::test]
     async fn repository_failure_is_audited_and_committed_before_error() {
         let f = factory("tenant-a", Err(TenantTransactionError::Unavailable), false);
-        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        let audit_events = f.audit_events.clone();
+        let verified_principal = principal();
+        let result =
+            read_audited_tenant_overview(&f, &verified_principal, 1_000).await;
         assert_eq!(
             result,
             Err(TenantTransactionBoundaryError::RepositoryUnavailable)
         );
         assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "commit"]);
+
+        let recorded = audit_events.lock().unwrap();
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0].tenant_id, verified_principal.tenant_id());
+        assert_eq!(recorded[0].subject_id, verified_principal.subject_id());
+        assert_eq!(recorded[0].outcome, OperatorAuditOutcome::RepositoryDenied);
     }
 
     #[tokio::test]
@@ -742,9 +751,19 @@ mod tests {
         let mut overview = valid_overview();
         overview.tenant_id = "tenant-b".into();
         let f = factory("tenant-a", Ok(overview), false);
-        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        let audit_events = f.audit_events.clone();
+        let verified_principal = principal();
+        let result =
+            read_audited_tenant_overview(&f, &verified_principal, 1_000).await;
         assert_eq!(result, Err(TenantTransactionBoundaryError::InvalidOverview));
         assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "commit"]);
+
+        let recorded = audit_events.lock().unwrap();
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0].tenant_id, verified_principal.tenant_id());
+        assert_eq!(recorded[0].subject_id, verified_principal.subject_id());
+        assert_eq!(recorded[0].occurred_at_unix_ms, 1_000);
+        assert_eq!(recorded[0].outcome, OperatorAuditOutcome::InvalidOverview);
     }
 
     #[tokio::test]
