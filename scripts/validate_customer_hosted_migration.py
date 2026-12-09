@@ -31,6 +31,8 @@ AUTHENTICATED_TELEMETRY_V3_CONCURRENCY_PATH = ROOT / "scripts" / "test_authentic
 TENANT_TEST_SQL_PATH = ROOT / "scripts" / "test_customer_hosted_migration.sql"
 OPERATOR_IDENTITY_LOOKUP_SQL_PATH = ROOT / "migrations" / "0021_operator_subject_identity_lookup.sql"
 OPERATOR_IDENTITY_LOOKUP_TEST_PATH = ROOT / "scripts" / "test_operator_subject_identity_lookup.sql"
+OIDC_MEMBERSHIP_RESOLVER_SQL_PATH = ROOT / "migrations" / "0024_oidc_authoritative_membership_resolver.sql"
+OIDC_MEMBERSHIP_RESOLVER_TEST_PATH = ROOT / "scripts" / "test_oidc_authoritative_membership_resolver.sql"
 
 
 def main() -> None:
@@ -335,7 +337,7 @@ def main() -> None:
     telemetry_v2_body = atomic_sql[telemetry_v2_start:telemetry_v2_end]
     if telemetry_v2_body.index("FOR UPDATE") > telemetry_v2_body.index("INSERT INTO ujani_control.request_replays"):
         raise SystemExit("telemetry v2 must lock the device before claiming a replay identifier")
-    if "DO $\\n" in atomic_test or "END $;" in atomic_test:
+    if "DO $\n" in atomic_test or "END $;" in atomic_test:
         raise SystemExit("atomic admission PostgreSQL test contains a malformed dollar-quoted block")
     telemetry_v2_test = TELEMETRY_V2_TEST_PATH.read_text(encoding="utf-8")
     for required in (
@@ -633,7 +635,71 @@ def main() -> None:
     ):
         raise SystemExit("operator identity lookup regression must run after runtime-role boundary migration")
 
-    print("Customer-hosted, task-contract, Self-Evolution approval replay, monotonic telemetry, atomic lease admission, model inventory v2, authenticated telemetry v3 and operator identity lookup checks passed.")
+    oidc_resolver_sql = OIDC_MEMBERSHIP_RESOLVER_SQL_PATH.read_text(encoding="utf-8")
+    for required in (
+        "CREATE OR REPLACE FUNCTION ujani_control.resolve_operator_membership",
+        "octet_length(p_issuer) NOT BETWEEN 1 AND 512",
+        "octet_length(p_idp_subject) NOT BETWEEN 1 AND 512",
+        "SECURITY DEFINER",
+        "SET search_path = pg_catalog, ujani_control",
+        "NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+        "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA ujani_control FROM ujani_identity_resolver",
+        "REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA ujani_control FROM ujani_identity_resolver",
+        "REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA ujani_control FROM ujani_identity_resolver",
+        "SELECT p.oid INTO resolver_function_oid",
+        "ujani_identity_resolver must own only resolve_operator_membership",
+        "CREATE POLICY operator_subjects_identity_resolver",
+        "FOR SELECT TO ujani_identity_resolver",
+        "USING (current_user = 'ujani_identity_resolver')",
+        "LIMIT 2",
+        "'not_found'",
+        "'ambiguous'",
+        "'unique'",
+        "REVOKE ALL ON FUNCTION ujani_control.resolve_operator_membership(text, text) FROM PUBLIC",
+        "GRANT EXECUTE ON FUNCTION ujani_control.resolve_operator_membership(text, text) TO ujani_service",
+    ):
+        if required not in oidc_resolver_sql:
+            raise SystemExit("OIDC membership resolver is missing invariant: " + required)
+    if "GRANT SELECT ON TABLE ujani_control.operator_subjects TO ujani_service" in oidc_resolver_sql:
+        raise SystemExit("OIDC service login must not receive direct cross-tenant membership SELECT")
+    oidc_resolver_test_sql = OIDC_MEMBERSHIP_RESOLVER_TEST_PATH.read_text(encoding="utf-8")
+    for required in (
+        "function_owner IS DISTINCT FROM 'ujani_identity_resolver'",
+        "p.prosecdef",
+        "search_path=pg_catalog, ujani_control",
+        "PUBLIC must not execute the OIDC membership resolver",
+        "trusted service login must retain resolver EXECUTE",
+    ):
+        if required not in oidc_resolver_test_sql:
+            raise SystemExit("OIDC resolver privilege regression is missing: " + required)
+    oidc_resolver_test = oidc_resolver_test_sql
+
+    # Membership cardinality and returned identity fields must come from one
+    # aggregate statement, avoiding a second indexed membership lookup.
+    if "SELECT count(*)," not in oidc_resolver_sql or "min(candidates.tenant_id)" not in oidc_resolver_sql:
+        raise SystemExit("OIDC resolver must select cardinality and identity values from one statement snapshot")
+    if "INTO match_count, matched_tenant_id, matched_subject_id, matched_role\n FROM (" not in oidc_resolver_sql:
+        raise SystemExit("OIDC resolver cardinality and values must share one aggregate statement")
+    if "INTO matched_tenant_id, matched_subject_id, matched_role\n FROM ujani_control.operator_subjects" in oidc_resolver_sql:
+        raise SystemExit("OIDC resolver must not perform a second membership value lookup")
+
+    for required in (
+        "service login received direct membership-table SELECT",
+        "ambiguous identity lookup disclosed or selected a tenant",
+        "unknown identity did not return a non-enumerating not_found result",
+        "disabled membership was accepted by identity resolver",
+        "unique authoritative membership was not resolved correctly",
+    ):
+        if required not in oidc_resolver_test:
+            raise SystemExit("OIDC membership resolver regression is missing: " + required)
+    if not (
+        ci_workflow.index("migrations/0021_operator_subject_identity_lookup.sql")
+        < ci_workflow.index("migrations/0024_oidc_authoritative_membership_resolver.sql")
+        < ci_workflow.index("scripts/test_oidc_authoritative_membership_resolver.sql")
+    ):
+        raise SystemExit("OIDC resolver regression must run after identity lookup index migration")
+
+    print("Customer-hosted, task-contract, Self-Evolution approval replay, monotonic telemetry, atomic lease admission, model inventory v2, authenticated telemetry v3, operator identity lookup and least-privilege OIDC resolver checks passed.")
 
 
 if __name__ == "__main__":

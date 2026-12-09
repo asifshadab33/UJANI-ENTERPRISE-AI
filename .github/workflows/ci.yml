@@ -383,3 +383,14 @@ jobs:
         run: |
           "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < scripts/test_operator_subject_identity_lookup.sql
 
+      - name: Apply narrow pre-tenant OIDC membership resolver
+        env:
+          PGPASSWORD: postgres
+        run: |
+          "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < migrations/0024_oidc_authoritative_membership_resolver.sql
+      - name: Verify service-only authoritative OIDC membership resolution
+        env:
+          PGPASSWORD: postgres
+        run: |
+          "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < scripts/test_oidc_authoritative_membership_resolver.sql
+
