@@ -702,3 +702,17 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Enterprise CI passed Linux/macOS/Windows policy test jobs and PostgreSQL 16/17 tenant-isolation jobs. The HTTP adapter workflow's test and dependency-audit jobs passed.
 - GitHub reports the PR open, unmerged, ready-for-review and mergeable. No independent SQL/RLS/security review is recorded; do not merge on CI alone.
 - The single-aggregate membership resolver is code-present and exact-head CI-verified. It is still not a live customer OIDC/JWKS service, production PostgreSQL membership adapter/pool, HTTPS composition root or customer deployment. Remote execution remains disabled.
+
+
+### 9 December 2026 — active Enterprise PR integration overlap matrix
+
+The independently green branches are not yet a verified combined target branch. No merge is authorised by this entry.
+
+| PRs | Shared paths / overlap | Integration rule |
+|---|---|---|
+| #451, #458 | `apps/control-plane/src/lib.rs` | Reconcile async transaction router/service changes with response-header middleware/tests; rerun HTTP adapter and full CI on the combined tree. |
+| #451, #454 | `docs/MASTER_BACKLOG.md` | Consolidate the implementation-gate and live backlog updates; retain both evidence sets and do not overwrite newer entries. |
+| #451, #455, #457, #458 | root and control-plane Cargo lockfiles | Consolidate the patched `serde_json` version once, then rebase/revalidate all dependent branches. |
+| #455, #451 | control-plane identity/transaction architecture (logical dependency; separate source files) | Review the identity resolver and verified-principal boundary together before any production composition; the resolver does not supply OIDC discovery/JWKS or a production pool. |
+
+PR #455 now has all seven reported exact-head workflows passing, but it remains unmerged pending independent SQL/RLS/security review. PR #451/#458/#457 remain separate branches and their individual green checks do not verify combined integration. Keep remote execution and Collective Defence disabled.
