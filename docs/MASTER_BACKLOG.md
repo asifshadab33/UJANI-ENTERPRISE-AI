@@ -687,3 +687,10 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Exact-head status at this refresh: device-authority lease-revocation and security-change-watch passed; Enterprise CI, customer-hosted HTTP adapter, CodeQL, RustSec and SBOM remained in progress. Do not reuse the earlier intermediate checker failure or prior-head green checks as evidence for the current SHA.
 - The first checker implementation produced a false positive by matching the SELECT inside the aggregate subquery; its matcher and newline literal were corrected. No full CI pass is yet asserted for the current head.
 - PR #455 remains unmerged and requires independent SQL/RLS/security review. It does not implement OIDC discovery/JWKS, callback/state/nonce/PKCE persistence, a production PostgreSQL pool/repository, deployed composition or customer IdP integration. Remote execution remains disabled.
+
+
+### 9 December 2026 — PR #455 exact-head verification refresh
+
+- Current head `61b6e55800190f4086affe1b0609b61b5e9dc60c`: Enterprise CI passed on Linux/macOS/Windows; PostgreSQL 16 and 17 isolation jobs passed; customer-hosted HTTP adapter tests and dependency audit passed; RustSec, SBOM, device-authority lease revocation and security-change watch passed.
+- CodeQL remained in progress at this poll. Treat all other checks as exact-head evidence only; do not call the entire workflow set green until CodeQL completes.
+- PR remains unmerged pending complete checks and independent SQL/RLS/security review. No customer-hosted production service or OIDC integration is claimed.
