@@ -109,3 +109,39 @@ Post-merge Public main CI `46034270356` and CodeQL `46034270571` were still queu
 6. Use real service data in the Control Plane; label fixtures and simulations.
 
 **Current safety decision:** UJANI Enterprise remains a pre-alpha policy/control-plane prototype, not production-ready for remote worker execution. No job dispatch, remote execution, autonomous containment or endpoint-control actions are enabled.
+
+
+## Live evidence refresh — 9 December 2026 (late run)
+
+This update supersedes the 27 November snapshot above where the live repository has advanced. It is evidence tracking, not a production-readiness declaration.
+
+### Current baseline
+
+- Enterprise main: c5ba8056d1aee7160c74d1fbcd72ec84fcf3ec8a.
+- Public AI main: 0b6307ec8c9a80da4cabc4b501c31bd71ca4f02a.
+- Enterprise main push CI, customer-hosted HTTP adapter, SBOM, CodeQL and RustSec passed on the exact main SHA. Public main push CI, SBOM, IPC policy/manifest parity and CodeQL passed on its exact main SHA.
+- Shared task-contract v1 and model/runtime inventory v2 remain byte-identical across both main branches (see canonical Public docs/ENGINEERING-AUDIT-REGISTER.md); no shared schema change is required by this refresh.
+
+### Enterprise PR status
+
+| PR | Exact head | Evidence / disposition |
+|---|---|---|
+| #453 | ad0ef205684d55ae341f2b48bd6b2d2593a4741d | Base matches current main and GitHub reports mergeable; exact-head CI could not be retrieved in this refresh. Not marked CI-verified here. |
+| #458 | e7d808de205906b0eccaae337ca6916d6aa77fcd | Enterprise CI, customer-hosted HTTP adapter, SBOM, CodeQL, RustSec and security watch passed on this head. Base is stale versus current main; rebase/revalidate. |
+| #460 | 40126b589ef114a8438d409cc54b9098eca8a9cc | Added audit-append and commit-cancellation rollback regressions in apps/control-plane/src/tenant_transaction.rs. HTTP adapter, SBOM, CodeQL, RustSec and security watch passed. Enterprise CI's macOS policy-test job was cancelled; failed-job rerun was accepted and queued. Not green until completed. Draft; no submitted review recorded. |
+
+PR #451 is closed/merged; its tenant-scoped async transaction boundary is provider-neutral. It does not supply a live PostgreSQL pool/transaction adapter or production service composition. PR #455's membership resolver is merged, but does not prove a complete OIDC discovery/JWKS/login/session lifecycle.
+
+### Remaining P0/P1 — ordered
+
+1. P0 #353: implement a production customer-hosted identity adapter and service composition that derives tenant/role only from verified server-side identity, then binds the principal to one service-owned PostgreSQL transaction. Customer IdP selection and deployment configuration are external inputs; use a disposable test IdP for automated conformance only.
+2. P0 #356: implement an independently administered monotonic compare-and-append checkpoint provider, receipt verification and rollback/recovery tests. A local hash chain or KMS/HSM alone is not an independent anti-rollback anchor.
+3. P0 admission/leases: integrate authenticated device trust, individual owner consent AND administrator approval, replay-resistant telemetry, capacity reservation, lease lifecycle, expiry/revocation, cancellation and durable receipts atomically. Preserve fail-closed behavior.
+4. P1 model inventory: complete authenticated enrolled-device-only v2 intake and tenant-scoped operator read projection; expose only privacy-minimised metadata with evidence source/confidence/freshness. No prompts, private files or employee activity.
+5. P1 operations: customer-hosted migrations, backup/restore, crash/power-loss recovery, observability and operator UI backed by live service data. Continue labeling demos/simulations honestly.
+
+### Safety and status
+
+- Remote worker execution, model distribution and Collective Defence actions remain disabled.
+- No production OIDC provider, independently administered anchor, production key custody, OS worker isolation or customer deployment/recovery test is verified.
+- CI evidence is exact-head only. No PR merge, branch deletion or release publication occurred in this refresh.
