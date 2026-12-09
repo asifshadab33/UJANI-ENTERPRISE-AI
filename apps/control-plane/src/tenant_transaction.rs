@@ -130,11 +130,11 @@ where
                 .principal_verifier
                 .verify_current_principal(session_token, now_unix_ms)
                 .await?;
-            let overview =
+            let response_json =
                 read_audited_tenant_overview(&self.transaction_factory, &principal, now_unix_ms)
                     .await
                     .map_err(map_transaction_boundary_error)?;
-            Ok(overview.to_json())
+            Ok(response_json)
         })
     }
 }
@@ -166,7 +166,7 @@ pub async fn read_audited_tenant_overview<F>(
     factory: &F,
     principal: &VerifiedPrincipal,
     now_unix_ms: u64,
-) -> Result<OperatorOverview, TenantTransactionBoundaryError>
+) -> Result<String, TenantTransactionBoundaryError>
 where
     F: TenantOverviewTransactionFactory,
 {
@@ -205,10 +205,15 @@ where
         }
     };
 
-    let response_json = overview.to_json();
-    let valid = overview.tenant_id == principal.tenant_id()
-        && validate_operator_overview(&overview, now_unix_ms)
-        && !response_json.contains("overview_exceeds_response_budget");
+    // Validate tenant identity and all collection/field bounds before building JSON.
+    // OperatorOverview::to_json is intentionally a serializer for validated data;
+    // calling it first would let a faulty repository force large allocations.
+    let structurally_valid = overview.tenant_id == principal.tenant_id()
+        && validate_operator_overview(&overview, now_unix_ms);
+    let response_json = structurally_valid.then(|| overview.to_json());
+    let valid = response_json
+        .as_ref()
+        .is_some_and(|json| !json.contains("overview_exceeds_response_budget"));
     let outcome = if valid {
         OperatorAuditOutcome::ReadSucceeded
     } else {
@@ -221,7 +226,7 @@ where
     if !valid {
         return Err(TenantTransactionBoundaryError::InvalidOverview);
     }
-    Ok(overview)
+    response_json.ok_or(TenantTransactionBoundaryError::InvalidOverview)
 }
 
 async fn append_audit(
@@ -490,6 +495,29 @@ mod tests {
                 }
             })
         }
+    }
+
+    #[test]
+    fn overview_validation_precedes_serialization() {
+        let source = include_str!("tenant_transaction.rs");
+        let start = source
+            .find("pub async fn read_audited_tenant_overview")
+            .expect("audited overview boundary exists");
+        let end = source[start..]
+            .find("\nasync fn append_audit")
+            .map(|offset| start + offset)
+            .expect("audited overview boundary has an end");
+        let body = &source[start..end];
+        let validation = body
+            .find("validate_operator_overview(&overview, now_unix_ms)")
+            .expect("structural validation is required");
+        let serialization = body
+            .find("overview.to_json()")
+            .expect("bounded JSON serialization is required");
+        assert!(
+            validation < serialization,
+            "tenant and resource validation must happen before JSON serialization"
+        );
     }
 
     #[tokio::test]
