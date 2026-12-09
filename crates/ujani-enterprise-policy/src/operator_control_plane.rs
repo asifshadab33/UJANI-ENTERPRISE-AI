@@ -1892,6 +1892,13 @@ fn downgrade_stale_model_inventory_evidence_to_unknown(overview: &mut OperatorOv
     }
 }
 
+/// Validate a tenant overview using the same bounds as the synchronous policy service.
+/// The async customer-hosted transaction adapter uses this before it can commit
+/// an audited response, so malformed or cross-tenant rows never escape the boundary.
+pub fn validate_operator_overview(overview: &OperatorOverview, now: u64) -> bool {
+    validate_overview(overview, now).is_ok()
+}
+
 fn validate_overview(overview: &OperatorOverview, now: u64) -> Result<(), ()> {
     let total_model_rows = overview
         .model_inventory

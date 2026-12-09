@@ -52,6 +52,8 @@ use ujani_enterprise_policy::operator_session_revocation::{
 
 /// Pending-to-anchored consent authority coordinator.
 pub mod consent_authority;
+/// Async tenant-scoped transaction contract for customer-hosted persistence.
+pub mod tenant_transaction;
 
 pub const OPERATOR_OVERVIEW_PATH: &str = "/api/v1/operator/overview";
 pub const OPERATOR_MODEL_TASK_MATCH_PATH: &str = "/api/v1/operator/model-task-match";
@@ -78,6 +80,35 @@ pub trait OperatorOverviewService: Send + Sync + 'static {
         session_token: &str,
         now_unix_ms: u64,
     ) -> Result<String, OperatorServiceError>;
+}
+
+/// Async customer-hosted overview service. Implementations must verify the
+/// signed session and durable revocation state, derive tenant scope only from
+/// that verified principal, and read+append the audit record in one transaction.
+/// The future must be cancellation-safe: dropping it on timeout must roll back
+/// any uncommitted transaction before its connection is reused.
+pub trait AsyncOperatorOverviewService: Send + Sync + 'static {
+    fn get_overview_json<'a>(
+        &'a self,
+        session_token: &'a str,
+        now_unix_ms: u64,
+    ) -> Pin<Box<dyn Future<Output = Result<String, OperatorServiceError>> + Send + 'a>>;
+}
+
+const ASYNC_OPERATOR_OVERVIEW_TIMEOUT: Duration = Duration::from_secs(5);
+
+async fn call_async_operator_overview(
+    service: &dyn AsyncOperatorOverviewService,
+    session_token: &str,
+    now_unix_ms: u64,
+    timeout: Duration,
+) -> Result<Result<String, OperatorServiceError>, ()> {
+    tokio::time::timeout(
+        timeout,
+        service.get_overview_json(session_token, now_unix_ms),
+    )
+    .await
+    .map_err(|_| ())
 }
 
 impl<V, S, R, A> OperatorOverviewService
@@ -176,7 +207,8 @@ pub trait DeviceTelemetryIngestService: Send + Sync + 'static {
 
 #[derive(Clone)]
 struct AppState {
-    service: Arc<dyn OperatorOverviewService>,
+    service: Option<Arc<dyn OperatorOverviewService>>,
+    async_service: Option<Arc<dyn AsyncOperatorOverviewService>>,
     telemetry: Option<Arc<dyn DeviceTelemetryIngestService>>,
     model_task_match: Option<Arc<dyn OperatorModelTaskMatchService>>,
     overview_slots: Arc<Semaphore>,
@@ -190,7 +222,27 @@ struct AppState {
 pub fn router(service: Arc<dyn OperatorOverviewService>) -> Router {
     build_router(
         AppState {
-            service,
+            service: Some(service),
+            async_service: None,
+            telemetry: None,
+            model_task_match: None,
+            overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
+            telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
+            model_task_match_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS)),
+        },
+        false,
+    )
+}
+
+/// Build an overview router backed by an async, cancellation-safe service.
+/// This is the preferred host port for a real async PostgreSQL transaction adapter.
+pub fn router_with_async_overview_service(
+    service: Arc<dyn AsyncOperatorOverviewService>,
+) -> Router {
+    build_router(
+        AppState {
+            service: None,
+            async_service: Some(service),
             telemetry: None,
             model_task_match: None,
             overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
@@ -211,7 +263,8 @@ pub fn router_with_device_telemetry(
 ) -> Router {
     build_router(
         AppState {
-            service,
+            service: Some(service),
+            async_service: None,
             telemetry: Some(telemetry),
             model_task_match: None,
             overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
@@ -244,7 +297,8 @@ pub fn router_with_model_task_match(
     model_task_match: Arc<dyn OperatorModelTaskMatchService>,
 ) -> Router {
     let state = AppState {
-        service,
+        service: Some(service),
+        async_service: None,
         telemetry: None,
         model_task_match: Some(model_task_match),
         overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
@@ -262,7 +316,8 @@ pub fn router_with_device_telemetry_and_model_task_match(
     model_task_match: Arc<dyn OperatorModelTaskMatchService>,
 ) -> Router {
     let state = AppState {
-        service,
+        service: Some(service),
+        async_service: None,
         telemetry: Some(telemetry),
         model_task_match: Some(model_task_match),
         overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
@@ -347,9 +402,38 @@ async fn operator_overview(
             );
         }
     };
-    let service = Arc::clone(&state.service);
     let session_token = session_token.to_owned();
 
+    if let Some(service) = state.async_service.as_ref().cloned() {
+        let result = call_async_operator_overview(
+            service.as_ref(),
+            &session_token,
+            now_unix_ms,
+            ASYNC_OPERATOR_OVERVIEW_TIMEOUT,
+        )
+        .await;
+        drop(permit);
+        return match result {
+            Ok(Ok(body)) if body.len() <= MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES => {
+                json_response(StatusCode::OK, body)
+            }
+            Ok(Ok(_)) => json_response(StatusCode::BAD_GATEWAY, r#"{"error":"invalid_response"}"#),
+            Ok(Err(OperatorServiceError::Unauthorized)) => {
+                json_response(StatusCode::UNAUTHORIZED, r#"{"error":"unauthorized"}"#)
+            }
+            Ok(Err(_)) | Err(_) => json_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                r#"{"error":"service_unavailable"}"#,
+            ),
+        };
+    }
+
+    let Some(service) = state.service.as_ref().cloned() else {
+        return json_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            r#"{"error":"service_unavailable"}"#,
+        );
+    };
     match tokio::task::spawn_blocking(move || {
         let _permit: OwnedSemaphorePermit = permit;
         service.get_overview_json(&session_token, now_unix_ms)
@@ -1405,7 +1489,8 @@ mod tests {
             release: Arc::clone(&release),
         });
         let state = AppState {
-            service: service.clone(),
+            service: Some(service.clone()),
+            async_service: None,
             telemetry: None,
             model_task_match: None,
             telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
@@ -1454,7 +1539,8 @@ mod tests {
     async fn saturated_overview_admission_rejects_before_service_dispatch() {
         let service = Arc::new(MockService::success());
         let state = AppState {
-            service: service.clone(),
+            service: Some(service.clone()),
+            async_service: None,
             telemetry: None,
             model_task_match: None,
             telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
@@ -1479,7 +1565,8 @@ mod tests {
     #[tokio::test]
     async fn oversized_overview_response_is_rejected_with_a_generic_error() {
         let state = AppState {
-            service: Arc::new(OversizedOverviewService),
+            service: Some(Arc::new(OversizedOverviewService)),
+            async_service: None,
             telemetry: None,
             model_task_match: None,
             telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
@@ -1505,7 +1592,8 @@ mod tests {
             calls: AtomicUsize::new(0),
         });
         let state = AppState {
-            service: service.clone(),
+            service: Some(service.clone()),
+            async_service: None,
             telemetry: None,
             model_task_match: None,
             telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
@@ -1686,6 +1774,77 @@ mod tests {
         let response = router(service.clone()).oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert_eq!(service.calls.load(Ordering::SeqCst), 0);
+    }
+
+    struct AsyncPendingDropGuard(std::sync::Arc<std::sync::atomic::AtomicBool>);
+    impl Drop for AsyncPendingDropGuard {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    struct PendingAsyncOverviewService(std::sync::Arc<std::sync::atomic::AtomicBool>);
+    impl AsyncOperatorOverviewService for PendingAsyncOverviewService {
+        fn get_overview_json<'a>(
+            &'a self,
+            _session_token: &'a str,
+            _now_unix_ms: u64,
+        ) -> Pin<Box<dyn Future<Output = Result<String, OperatorServiceError>> + Send + 'a>>
+        {
+            let guard = AsyncPendingDropGuard(self.0.clone());
+            Box::pin(async move {
+                let _guard = guard;
+                std::future::pending::<Result<String, OperatorServiceError>>().await
+            })
+        }
+    }
+
+    struct StaticAsyncOverviewService;
+    impl AsyncOperatorOverviewService for StaticAsyncOverviewService {
+        fn get_overview_json<'a>(
+            &'a self,
+            _session_token: &'a str,
+            _now_unix_ms: u64,
+        ) -> Pin<Box<dyn Future<Output = Result<String, OperatorServiceError>> + Send + 'a>>
+        {
+            Box::pin(async { Ok(r#"{"ok":true}"#.to_owned()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn async_overview_router_dispatches_to_the_injected_service() {
+        let mut request = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+        let _ = request
+            .headers_mut()
+            .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+        let response =
+            router_with_async_overview_service(std::sync::Arc::new(StaticAsyncOverviewService))
+                .oneshot(request)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES)
+            .await
+            .unwrap();
+        assert_eq!(std::str::from_utf8(&body).unwrap(), r#"{"ok":true}"#);
+    }
+
+    #[tokio::test]
+    async fn async_overview_timeout_drops_the_service_future() {
+        let dropped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let service = PendingAsyncOverviewService(dropped.clone());
+        let result = call_async_operator_overview(
+            &service,
+            "valid-session-token",
+            1_000,
+            Duration::from_millis(1),
+        )
+        .await;
+        assert!(result.is_err(), "a stalled async overview must time out");
+        assert!(
+            dropped.load(std::sync::atomic::Ordering::SeqCst),
+            "timeout must drop the service future so its transaction can roll back"
+        );
     }
 
     #[tokio::test]
