@@ -669,3 +669,12 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Current #455 head is `c9d5f9720719f5cff4f25b8d0aa7a0ff3a3009d1`. The preceding `c31538b83599fc426eaf8e02c8a181a65cc3f2ee` run failed only at rustfmt before the adapter tests; the requested one-line formatting correction is committed at the current head.
 - On the current head, Enterprise CI, the customer-hosted HTTP adapter test job, device-authority lease-revocation check, SBOM and security-change watch have completed successfully. RustSec, CodeQL and the HTTP-adapter workflow's dependency-audit job were still running at the latest poll. Do not mark #455 fully green until those complete.
 - No independent SQL/RLS/security review is recorded. Keep #455 draft/unmerged. It remains a membership resolver and migration foundation, not a live OIDC service or production deployment.
+
+
+### Release gate refresh — 9 December 2026 (second verification pass)
+
+- Enterprise #455 exact head `c9d5f9720719f5cff4f25b8d0aa7a0ff3a3009d1` now has all seven reported workflows completed successfully: Enterprise CI, customer-hosted HTTP adapter, RustSec, CodeQL, SBOM, device-authority revocation and security-change watch. Prior-head rustfmt failure is superseded by this exact-head run.
+- #455 has been moved to ready-for-review for independent SQL/RLS/security review. No review submission is present and no merge is performed.
+- #455 is still not a production login service: OIDC discovery/JWKS, callback/state/nonce/PKCE persistence, concrete PostgreSQL membership repository/pool, session endpoints, deployable composition and customer IdP integration remain outstanding. Remote execution remains disabled.
+- #457/#458 remain draft pending #455 sequencing and duplicate lockfile reconciliation; their earlier 12/12 CI results do not establish post-rebase compatibility.
+- No Enterprise default-branch changes or release artifacts were made.
