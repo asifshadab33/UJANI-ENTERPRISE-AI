@@ -335,6 +335,7 @@ mod tests {
         tenant_id: String,
         overview: Result<OperatorOverview, TenantTransactionError>,
         audit_fails: bool,
+        begin_fails: bool,
         load_pending: bool,
         audit_pending: bool,
         commit_pending: bool,
@@ -428,6 +429,11 @@ mod tests {
             'a,
             Result<Box<dyn TenantOverviewTransaction + 'a>, TenantTransactionError>,
         > {
+            if self.begin_fails {
+                return Box::pin(async {
+                    Err(TenantTransactionError::Unavailable)
+                });
+            }
             let transaction: Box<dyn TenantOverviewTransaction + 'a> = Box::new(FakeTransaction {
                 tenant_id: self.tenant_id.clone(),
                 overview: self.overview.clone(),
@@ -452,6 +458,7 @@ mod tests {
             tenant_id: tenant_id.into(),
             overview,
             audit_fails,
+            begin_fails: false,
             load_pending: false,
             audit_pending: false,
             commit_pending: false,
@@ -546,6 +553,21 @@ mod tests {
         assert!(
             dropped.load(Ordering::SeqCst),
             "timed-out begin future must be dropped"
+        );
+    }
+
+    #[tokio::test]
+    async fn transaction_begin_failure_fails_closed_without_loading_or_auditing() {
+        let mut f = factory("tenant-a", Ok(valid_overview()), false);
+        f.begin_fails = true;
+        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        assert_eq!(
+            result,
+            Err(TenantTransactionBoundaryError::RepositoryUnavailable)
+        );
+        assert!(
+            f.events.lock().unwrap().is_empty(),
+            "a failed transaction begin must not load tenant data or append an audit event"
         );
     }
 
