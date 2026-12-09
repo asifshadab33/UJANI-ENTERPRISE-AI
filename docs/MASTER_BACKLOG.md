@@ -109,3 +109,30 @@ Post-merge Public main CI `46034270356` and CodeQL `46034270571` were still queu
 6. Use real service data in the Control Plane; label fixtures and simulations.
 
 **Current safety decision:** UJANI Enterprise remains a pre-alpha policy/control-plane prototype, not production-ready for remote worker execution. No job dispatch, remote execution, autonomous containment or endpoint-control actions are enabled.
+
+
+## Live engineering reconciliation — 9 December 2026 (16:47 IST)
+
+This update supersedes earlier backlog snapshots where they conflict with live GitHub state. Current Enterprise `main` is `f008dbb45f2d0138cc64872cb883aac32b58fa71` (15 open PRs, 32 open issues); Public AI `main` is `f300f2510810e1abfa34c1a5a4a7f59c4a72fe8c` (18 open PRs, 38 open issues). No application code or shared protocol changed in this documentation-only batch.
+
+### Enterprise P0 — exact-head verification correction
+- [PR #451](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/451) current head `104d8f45692d2280582eb50225fe5d7bcbb30d0d` contains the async tenant-scoped overview transaction contract and regression tests. The current customer-hosted HTTP adapter workflow [48258098106](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/actions/runs/48258098106) failed at `cargo fmt --check`; HTTP tests and Clippy did not run on this SHA. Its dependency audit passed. Enterprise CI, SBOM, CodeQL and security watch passed at this SHA.
+- Earlier head `501f876c2b97d3f1c88b35d659c897822592a1bd` had passed the adapter workflow and all other listed checks, but is predecessor evidence only. Correct rustfmt on the current branch and require complete exact-head CI before treating #451 as verified. Keep it draft/unmerged.
+- The PR is still a provider-neutral async contract/composition seam. It does not contain a production PostgreSQL driver/pool/repository, deployable listener, customer OIDC/JWKS verifier, production key custody or independent rollback provider.
+- [PR #455](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/455) head `61b6e55800190f4086affe1b0609b61b5e9dc60c` adds the least-privilege authoritative membership resolver boundary. This is not a deployed customer identity service. [#457](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/457) inventory validator parity and [#458](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/458) response-header tests remain drafts and require exact-current-head refresh.
+
+### Public AI — issue #120 coordination
+- [Public PR #597](https://github.com/asifshadab33/UJANI-PUBLIC-AI-/pull/597), exact head `60f834686cffdcc05c01b254c8730ead852472e1`, is open and exact-head hosted CI passed: UJANI CI, policy-manifest parity, filesystem handle-race regression, Android compatibility, CodeQL, installer-size audit, SBOM and security watch. Unsigned preview installers were skipped by design.
+- #597 adds command-specific audit provenance for five peer/device identity handlers, a negative/positive specificity guard and verified serde_json 1.0.157 lockfile updates. Issue #120 remains open: complete handler-level authorization and denial-before-side-effect behavior is not yet proven. Do not duplicate #597's mappings.
+
+### Shared next-priority order
+1. P0: correct Enterprise #451 rustfmt and rerun all required exact-head checks; do not reuse predecessor green checks.
+2. P0: finish Public #120 behavioral authorization/denial-before-side-effect coverage for remaining sensitive commands.
+3. P0: implement Enterprise production service composition for authenticated telemetry, trusted tenant binding, monotonic generation/sequence validation, dual consent and durable admission.
+4. P0: implement/test transactional reservation and lease create/renew/release/expiry/reconciliation under concurrency, rollback, cancellation and restart.
+5. P0: define deployment-appropriate protected key-provider interface and independently administered anti-rollback authority; do not substitute local HMAC/checksum for external anti-rollback.
+6. P1: connect the existing bounded model/runtime inventory contract to authenticated device evidence and service-backed operator views; preserve owner control of local model selection and privacy of prompts/files.
+7. P1: finish durable ledger migration, encryption/integrity, retention, backup/restore and crash recovery; improve operator workflows without representing fixtures as live data.
+8. Public P1: continue PDF worker/navigation/recovery automation and dependency remediation; mark physical-device cases NOT RUN until a real device is available.
+
+No merge is authorised by this documentation update. Remote execution, worker dispatch and autonomous containment remain disabled. Hosted CI, schemas, fake-backed tests and operator prototypes must not be labelled production or end-to-end verification.
