@@ -662,3 +662,10 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Enterprise #457 exact head `960c390c82ba6c7c3383072b0f197e6a2b140802` and #458 exact head `c081aeb6c15e76ce7c4eba2cc807f938244ad2e2` retain their previously observed 12/12 successful checks each. They remain drafts/unreviewed and their duplicate lockfile hunks must be reconciled after #455 sequencing.
 - Enterprise #451 exact head `b67654a9d0be34bb40e29469654d7320032a69cd` and #452 exact head `94b6474868d155e53ca07fe4f7282f3ec86a4ba3` retain successful CI, adapter, RustSec, CodeQL, SBOM and security-watch workflows from the last exact-head poll; they do not establish a deployed production service.
 - No Enterprise PR was merged and remote execution remains disabled. Customer OIDC discovery/JWKS verification, callback/state/nonce/PKCE persistence, concrete PostgreSQL membership adapter/pool, production composition/deployment, customer IdP integration, KMS/HSM custody, OS isolation and operational recovery remain release gates for production execution.
+
+
+### Release-readiness correction — Enterprise #455 exact-head rerun
+
+- Current #455 head is `c9d5f9720719f5cff4f25b8d0aa7a0ff3a3009d1`. The preceding `c31538b83599fc426eaf8e02c8a181a65cc3f2ee` run failed only at rustfmt before the adapter tests; the requested one-line formatting correction is committed at the current head.
+- On the current head, Enterprise CI, the customer-hosted HTTP adapter test job, device-authority lease-revocation check, SBOM and security-change watch have completed successfully. RustSec, CodeQL and the HTTP-adapter workflow's dependency-audit job were still running at the latest poll. Do not mark #455 fully green until those complete.
+- No independent SQL/RLS/security review is recorded. Keep #455 draft/unmerged. It remains a membership resolver and migration foundation, not a live OIDC service or production deployment.
