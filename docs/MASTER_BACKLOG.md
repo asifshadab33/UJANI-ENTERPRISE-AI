@@ -205,3 +205,15 @@ No merge is authorised by this documentation update. Remote execution, worker di
 4. Build the real customer-hosted service adapter that composes existing SQL admission/lease/telemetry functions with the authenticated HTTP and operator service ports; choose and verify the Postgres client/pool/TLS implementation before calling it production-ready.
 5. Connect the existing operator console to authenticated service-backed inventory, reservation, lease, approval, receipt and health data.
 6. Validate deployment-specific protected key custody and independently administered anti-rollback provider. Keep external provider credentials/customer deployment configuration as explicit blockers.
+
+
+## Follow-on integration update — 9 December 2026 (19:22 IST)
+
+- Enterprise PR #455 merged successfully as `c5ba8056d1aee7160c74d1fbcd72ec84fcf3ec8a`. Its rebased exact head was `a560245e7a7d88e1fa350e8f9a4ed49bfb6817d6`; all seven observed exact-head workflows passed: Enterprise CI, PostgreSQL/customer-hosted HTTP adapter, device-authority lease revocation, RustSec, CodeQL, SBOM and security-sensitive change watch. The merged scope is a provider-neutral authoritative OIDC membership resolver plus a restricted PostgreSQL pre-tenant lookup migration and tests. It does not implement a complete OIDC callback/JWKS client or deployed login service.
+- Enterprise `main` is now `c5ba8056d1aee7160c74d1fbcd72ec84fcf3ec8a`. PR #453's freshness-ceiling fix was rebased onto this mainline (without opening a duplicate PR); new head `ad0ef205684d55ae341f2b48bd6b2d2593a4741d`. The prior #453 head `ccc43ad...` had all six checks pass, but those checks do not verify the new rebased SHA. Fresh CI is queued.
+- #453 remains draft until all checks on `ad0ef205...` pass. No merge yet.
+- The Enterprise default-branch RustSec audit passed after #451 merge on `0a208447...`; the current main after #455 has a new full CI/RustSec/CodeQL/adapter run queued. Keep that new main evidence separate from the already-green predecessor main SHA.
+
+### Remaining critical integration
+- The current architecture already includes PostgreSQL migrations for authenticated telemetry admission, dual consent, generation/sequence replay checks, transactional lease admission/renew/release/expiry, reservation revisions and concurrency tests. The outstanding end-to-end P0 is a real customer-hosted runtime adapter that composes those existing SQL primitives with signed device authentication, bounded HTTP ingress, authenticated tenant context, transaction rollback, audit and operator data queries.
+- No PostgreSQL driver/pool/TLS runtime has yet been added to the HTTP adapter crate; do not claim that #451 or #455 supplied it. A real service deployment still needs customer database connectivity/TLS credentials, customer OIDC issuer/client/redirect configuration, and a deployment-appropriate protected key provider.
