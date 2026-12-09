@@ -340,6 +340,7 @@ mod tests {
         commit_pending: bool,
         commit_outcome: Result<(), TenantTransactionError>,
         events: Arc<Mutex<Vec<&'static str>>>,
+        audit_events: Arc<Mutex<Vec<OperatorAuditEvent>>>,
         committed: Arc<AtomicBool>,
     }
 
@@ -373,8 +374,9 @@ mod tests {
 
         fn append_audit<'a>(
             &'a mut self,
-            _event: OperatorAuditEvent,
+            event: OperatorAuditEvent,
         ) -> TransactionFuture<'a, Result<(), TenantTransactionError>> {
+            self.audit_events.lock().unwrap().push(event);
             self.events.lock().unwrap().push("audit");
             let fails = self.audit_fails;
             let pending = self.audit_pending;
@@ -418,6 +420,7 @@ mod tests {
         commit_pending: bool,
         commit_outcome: Result<(), TenantTransactionError>,
         events: Arc<Mutex<Vec<&'static str>>>,
+        audit_events: Arc<Mutex<Vec<OperatorAuditEvent>>>,
         committed: Arc<AtomicBool>,
     }
 
@@ -441,6 +444,7 @@ mod tests {
                 commit_pending: self.commit_pending,
                 commit_outcome: self.commit_outcome,
                 events: self.events.clone(),
+                audit_events: self.audit_events.clone(),
                 committed: self.committed.clone(),
             });
             Box::pin(async move { Ok(transaction) })
@@ -462,6 +466,7 @@ mod tests {
             commit_pending: false,
             commit_outcome: Ok(()),
             events: Arc::new(Mutex::new(Vec::new())),
+            audit_events: Arc::new(Mutex::new(Vec::new())),
             committed: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -572,9 +577,19 @@ mod tests {
     #[tokio::test]
     async fn successful_read_is_audited_and_committed_before_return() {
         let f = factory("tenant-a", Ok(valid_overview()), false);
-        let result = read_audited_tenant_overview(&f, &principal(), 1_000).await;
+        let audit_events = f.audit_events.clone();
+        let verified_principal = principal();
+        let result = read_audited_tenant_overview(&f, &verified_principal, 1_000).await;
         assert!(result.is_ok());
         assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "commit"]);
+
+        let recorded = audit_events.lock().unwrap();
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0].tenant_id, verified_principal.tenant_id());
+        assert_eq!(recorded[0].subject_id, verified_principal.subject_id());
+        assert_eq!(recorded[0].role, PolicyRole::Administrator);
+        assert_eq!(recorded[0].occurred_at_unix_ms, 1_000);
+        assert_eq!(recorded[0].outcome, OperatorAuditOutcome::ReadSucceeded);
     }
 
     #[tokio::test]
