@@ -136,3 +136,9 @@ This update supersedes earlier backlog snapshots where they conflict with live G
 8. Public P1: continue PDF worker/navigation/recovery automation and dependency remediation; mark physical-device cases NOT RUN until a real device is available.
 
 No merge is authorised by this documentation update. Remote execution, worker dispatch and autonomous containment remain disabled. Hosted CI, schemas, fake-backed tests and operator prototypes must not be labelled production or end-to-end verification.
+
+
+### Scheduled main CI reconciliation — 9 December 2026
+- Enterprise current main `f008dbb45f2d0138cc64872cb883aac32b58fa71`: scheduled CI run `48200542874` passed, including PostgreSQL 16 and 17 tenant-isolation plus Ubuntu/macOS/Windows policy tests. Scheduled CodeQL run `48250335535` passed. RustSec run `48081570789` failed at “Audit root dependency lockfile”; the summary did not expose the advisory details, so do not guess the package or suppress the finding. Obtain the exact audit log and remediate via generated lockfile/dependency changes on a feature branch.
+- Public current main `f300f2510810e1abfa34c1a5a4a7f59c4a72fe8c`: scheduled parser fuzz smoke `48233813772` and CodeQL `48230559625` passed. Full UJANI CI run `48066788416` failed only at Rust locked-dependency audit; frontend audit, build, workflow lint, Rust lint/tests and Tauri native tests on Ubuntu/macOS/Windows passed. Keep the cross-repository dependency remediation tracked independently; do not conflate this with Public #597's PR-level green audit.
+- These default-branch audit failures are unresolved P0/P1 dependency hygiene items. A successful audit on a different PR SHA does not clear the main-branch failure. No application source was changed by this documentation reconciliation.
