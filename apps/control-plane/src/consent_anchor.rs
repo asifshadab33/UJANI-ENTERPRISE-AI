@@ -8,11 +8,15 @@
 
 use std::future::Future;
 use std::pin::Pin;
+use std::time::Duration;
 
 pub const CHECKPOINT_SCHEMA_VERSION: u16 = 1;
 pub const MAX_TENANT_ID_BYTES: usize = 128;
 pub const MAX_IDEMPOTENCY_KEY_BYTES: usize = 128;
 pub const MAX_PROVIDER_KEY_ID_BYTES: usize = 128;
+/// Maximum time the control plane waits for a customer-operated anti-rollback provider.
+/// A timeout is fail-closed: no local consent transition is authorised by it.
+pub const ANCHOR_PROVIDER_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Position of the currently accepted checkpoint in one tenant namespace.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -126,6 +130,20 @@ impl VerifiedAnchorReceipt {
 /// receipt verification. A structurally matching response alone is insufficient.
 /// Callers may use the returned proof in a separate committing DB transaction;
 /// this function itself never changes local consent or lease authority.
+async fn await_anchor_provider<T>(
+    operation: impl Future<Output = Result<T, AnchorError>>,
+    timeout: Duration,
+) -> Result<T, AnchorError> {
+    tokio::time::timeout(timeout, operation)
+        .await
+        .map_err(|_| AnchorError::Unavailable)?
+}
+
+/// Append a checkpoint and return trusted evidence only after cryptographic
+/// receipt verification. Provider I/O is bounded; timing out drops the in-flight
+/// future so cancellation-aware adapters can release sockets and DB resources.
+/// A provider may have committed before a timeout, so retries MUST use the same
+/// tenant/idempotency key and identical checkpoint to obtain the original receipt.
 pub async fn append_and_verify_anchor<A, V>(
     anchor: &A,
     verifier: &V,
@@ -137,9 +155,11 @@ where
     V: AnchorReceiptVerifier,
 {
     checkpoint.validate()?;
-    let receipt = anchor
-        .compare_and_append(expected_previous, checkpoint.clone())
-        .await?;
+    let receipt = await_anchor_provider(
+        anchor.compare_and_append(expected_previous, checkpoint.clone()),
+        ANCHOR_PROVIDER_TIMEOUT,
+    )
+    .await?;
     validate_anchor_receipt(&checkpoint, &receipt)?;
     verifier.verify(&receipt)?;
     Ok(VerifiedAnchorReceipt { receipt })
@@ -283,6 +303,35 @@ mod tests {
             Poll::Ready(value) => value,
             Poll::Pending => panic!("fake anchor future unexpectedly pending"),
         }
+    }
+
+    #[tokio::test]
+    async fn anchor_provider_timeout_cancels_inflight_operation_and_fails_closed() {
+        use std::future::pending;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        struct DropFlag(Arc<AtomicBool>);
+        impl Drop for DropFlag {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+
+        let dropped = Arc::new(AtomicBool::new(false));
+        let guard = DropFlag(Arc::clone(&dropped));
+        let operation = async move {
+            let _guard = guard;
+            pending::<()>().await;
+            Ok::<(), AnchorError>(())
+        };
+
+        let result = await_anchor_provider(operation, Duration::from_millis(5)).await;
+        assert_eq!(result, Err(AnchorError::Unavailable));
+        assert!(
+            dropped.load(Ordering::SeqCst),
+            "timed-out provider future must be dropped"
+        );
     }
 
     #[test]
