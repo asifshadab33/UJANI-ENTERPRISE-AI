@@ -678,3 +678,12 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - #455 is still not a production login service: OIDC discovery/JWKS, callback/state/nonce/PKCE persistence, concrete PostgreSQL membership repository/pool, session endpoints, deployable composition and customer IdP integration remain outstanding. Remote execution remains disabled.
 - #457/#458 remain draft pending #455 sequencing and duplicate lockfile reconciliation; their earlier 12/12 CI results do not establish post-rebase compatibility.
 - No Enterprise default-branch changes or release artifacts were made.
+
+
+### 9 December 2026 — OIDC membership resolver query consolidation
+
+- Enterprise PR #455 current head: `61b6e55800190f4086affe1b0609b61b5e9dc60c`.
+- Migration 0024 now obtains membership cardinality and tenant-local identity fields through one aggregate statement, avoiding a second indexed membership lookup. The static migration validator guards the aggregate shape and rejects the previous separate assignment query.
+- Exact-head status at this refresh: device-authority lease-revocation and security-change-watch passed; Enterprise CI, customer-hosted HTTP adapter, CodeQL, RustSec and SBOM remained in progress. Do not reuse the earlier intermediate checker failure or prior-head green checks as evidence for the current SHA.
+- The first checker implementation produced a false positive by matching the SELECT inside the aggregate subquery; its matcher and newline literal were corrected. No full CI pass is yet asserted for the current head.
+- PR #455 remains unmerged and requires independent SQL/RLS/security review. It does not implement OIDC discovery/JWKS, callback/state/nonce/PKCE persistence, a production PostgreSQL pool/repository, deployed composition or customer IdP integration. Remote execution remains disabled.
