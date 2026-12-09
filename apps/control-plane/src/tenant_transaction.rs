@@ -430,9 +430,7 @@ mod tests {
             Result<Box<dyn TenantOverviewTransaction + 'a>, TenantTransactionError>,
         > {
             if self.begin_fails {
-                return Box::pin(async {
-                    Err(TenantTransactionError::Unavailable)
-                });
+                return Box::pin(async { Err(TenantTransactionError::Unavailable) });
             }
             let transaction: Box<dyn TenantOverviewTransaction + 'a> = Box::new(FakeTransaction {
                 tenant_id: self.tenant_id.clone(),
