@@ -625,8 +625,7 @@ mod tests {
         let f = factory("tenant-a", Err(TenantTransactionError::Unavailable), false);
         let audit_events = f.audit_events.clone();
         let verified_principal = principal();
-        let result =
-            read_audited_tenant_overview(&f, &verified_principal, 1_000).await;
+        let result = read_audited_tenant_overview(&f, &verified_principal, 1_000).await;
         assert_eq!(
             result,
             Err(TenantTransactionBoundaryError::RepositoryUnavailable)
@@ -753,8 +752,7 @@ mod tests {
         let f = factory("tenant-a", Ok(overview), false);
         let audit_events = f.audit_events.clone();
         let verified_principal = principal();
-        let result =
-            read_audited_tenant_overview(&f, &verified_principal, 1_000).await;
+        let result = read_audited_tenant_overview(&f, &verified_principal, 1_000).await;
         assert_eq!(result, Err(TenantTransactionBoundaryError::InvalidOverview));
         assert_eq!(*f.events.lock().unwrap(), vec!["load", "audit", "commit"]);
 
