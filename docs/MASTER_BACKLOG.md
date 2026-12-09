@@ -716,3 +716,11 @@ The independently green branches are not yet a verified combined target branch. 
 | #455, #451 | control-plane identity/transaction architecture (logical dependency; separate source files) | Review the identity resolver and verified-principal boundary together before any production composition; the resolver does not supply OIDC discovery/JWKS or a production pool. |
 
 PR #455 now has all seven reported exact-head workflows passing, but it remains unmerged pending independent SQL/RLS/security review. PR #451/#458/#457 remain separate branches and their individual green checks do not verify combined integration. Keep remote execution and Collective Defence disabled.
+
+
+### 9 December 2026 — async tenant transaction failure-path regression (Enterprise PR #451)
+
+- Added a fake-factory begin-failure case to `apps/control-plane/src/tenant_transaction.rs`. It asserts that a failed transaction begin maps to `RepositoryUnavailable` and does not load tenant data or append an audit event.
+- This strengthens the fail-closed test matrix at the boundary before any tenant-scoped query. Existing tests also cover invalid principal, tenant mismatch, repository failure, audit failure, timeout, cancellation, commit ambiguity and successful commit-before-response.
+- Commit: `0b146a08295c6b81b7714e06325651b75484971b` on draft PR #451. Exact-head Enterprise CI, CodeQL, SBOM, security watch, HTTP adapter and Rust dependency audit were queued at register update; no pass claimed.
+- This remains a provider-neutral transaction contract with fake-backed tests, not a PostgreSQL adapter or production transaction pool.
