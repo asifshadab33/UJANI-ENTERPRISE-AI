@@ -109,3 +109,58 @@ Post-merge Public main CI `46034270356` and CodeQL `46034270571` were still queu
 6. Use real service data in the Control Plane; label fixtures and simulations.
 
 **Current safety decision:** UJANI Enterprise remains a pre-alpha policy/control-plane prototype, not production-ready for remote worker execution. No job dispatch, remote execution, autonomous containment or endpoint-control actions are enabled.
+
+
+## Live engineering reconciliation — 9 December 2026 (16:47 IST)
+
+This update supersedes earlier backlog snapshots where they conflict with live GitHub state. Current Enterprise `main` is `f008dbb45f2d0138cc64872cb883aac32b58fa71` (15 open PRs, 32 open issues); Public AI `main` is `f300f2510810e1abfa34c1a5a4a7f59c4a72fe8c` (18 open PRs, 38 open issues). No application code or shared protocol changed in this documentation-only batch.
+
+### Enterprise P0 — exact-head verification correction
+- [PR #451](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/451) current head `104d8f45692d2280582eb50225fe5d7bcbb30d0d` contains the async tenant-scoped overview transaction contract and regression tests. The current customer-hosted HTTP adapter workflow [48258098106](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/actions/runs/48258098106) failed at `cargo fmt --check`; HTTP tests and Clippy did not run on this SHA. Its dependency audit passed. Enterprise CI, SBOM, CodeQL and security watch passed at this SHA.
+- Earlier head `501f876c2b97d3f1c88b35d659c897822592a1bd` had passed the adapter workflow and all other listed checks, but is predecessor evidence only. Correct rustfmt on the current branch and require complete exact-head CI before treating #451 as verified. Keep it draft/unmerged.
+- The PR is still a provider-neutral async contract/composition seam. It does not contain a production PostgreSQL driver/pool/repository, deployable listener, customer OIDC/JWKS verifier, production key custody or independent rollback provider.
+- [PR #455](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/455) head `61b6e55800190f4086affe1b0609b61b5e9dc60c` adds the least-privilege authoritative membership resolver boundary. This is not a deployed customer identity service. [#457](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/457) inventory validator parity and [#458](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/458) response-header tests remain drafts and require exact-current-head refresh.
+
+### Public AI — issue #120 coordination
+- [Public PR #597](https://github.com/asifshadab33/UJANI-PUBLIC-AI-/pull/597), exact head `60f834686cffdcc05c01b254c8730ead852472e1`, is open and exact-head hosted CI passed: UJANI CI, policy-manifest parity, filesystem handle-race regression, Android compatibility, CodeQL, installer-size audit, SBOM and security watch. Unsigned preview installers were skipped by design.
+- #597 adds command-specific audit provenance for five peer/device identity handlers, a negative/positive specificity guard and verified serde_json 1.0.157 lockfile updates. Issue #120 remains open: complete handler-level authorization and denial-before-side-effect behavior is not yet proven. Do not duplicate #597's mappings.
+
+### Shared next-priority order
+1. P0: correct Enterprise #451 rustfmt and rerun all required exact-head checks; do not reuse predecessor green checks.
+2. P0: finish Public #120 behavioral authorization/denial-before-side-effect coverage for remaining sensitive commands.
+3. P0: implement Enterprise production service composition for authenticated telemetry, trusted tenant binding, monotonic generation/sequence validation, dual consent and durable admission.
+4. P0: implement/test transactional reservation and lease create/renew/release/expiry/reconciliation under concurrency, rollback, cancellation and restart.
+5. P0: define deployment-appropriate protected key-provider interface and independently administered anti-rollback authority; do not substitute local HMAC/checksum for external anti-rollback.
+6. P1: connect the existing bounded model/runtime inventory contract to authenticated device evidence and service-backed operator views; preserve owner control of local model selection and privacy of prompts/files.
+7. P1: finish durable ledger migration, encryption/integrity, retention, backup/restore and crash recovery; improve operator workflows without representing fixtures as live data.
+8. Public P1: continue PDF worker/navigation/recovery automation and dependency remediation; mark physical-device cases NOT RUN until a real device is available.
+
+No merge is authorised by this documentation update. Remote execution, worker dispatch and autonomous containment remain disabled. Hosted CI, schemas, fake-backed tests and operator prototypes must not be labelled production or end-to-end verification.
+
+
+### Scheduled main CI reconciliation — 9 December 2026
+- Enterprise current main `f008dbb45f2d0138cc64872cb883aac32b58fa71`: scheduled CI run `48200542874` passed, including PostgreSQL 16 and 17 tenant-isolation plus Ubuntu/macOS/Windows policy tests. Scheduled CodeQL run `48250335535` passed. RustSec run `48081570789` failed at “Audit root dependency lockfile”; the summary did not expose the advisory details, so do not guess the package or suppress the finding. Obtain the exact audit log and remediate via generated lockfile/dependency changes on a feature branch.
+- Public current main `f300f2510810e1abfa34c1a5a4a7f59c4a72fe8c`: scheduled parser fuzz smoke `48233813772` and CodeQL `48230559625` passed. Full UJANI CI run `48066788416` failed only at Rust locked-dependency audit; frontend audit, build, workflow lint, Rust lint/tests and Tauri native tests on Ubuntu/macOS/Windows passed. Keep the cross-repository dependency remediation tracked independently; do not conflate this with Public #597's PR-level green audit.
+- These default-branch audit failures are unresolved P0/P1 dependency hygiene items. A successful audit on a different PR SHA does not clear the main-branch failure. No application source was changed by this documentation reconciliation.
+
+
+### Implementation continuation — 9 December 2026 (later refresh)
+- Enterprise PR [#451](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/451) exact current head is `793b69d778636e891e015bd870be0cda25843bb3`. Retrieved failed workflow log for predecessor `104d8f45692d2280582eb50225fe5d7bcbb30d0d`; rustfmt required exactly two assertion line-wrap changes in `apps/control-plane/src/tenant_transaction.rs`. Applied only those two formatting changes in commit `793b69d...`. On the new exact head, customer-hosted HTTP adapter formatting/tests/Clippy, Enterprise CI, PostgreSQL 16/17 tenant-isolation, Linux/macOS/Windows policy tests, RustSec, dependency audit, CodeQL, SBOM and security-sensitive change watch all passed. PR #451 was moved from draft to ready-for-review; it remains open/unmerged pending independent review. It is still a provider-neutral async transaction/session composition contract, not a concrete PostgreSQL driver/pool/repository, deployed listener, OIDC verifier or production service.
+- Enterprise PR [#455](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/455) head `61b6e55800190f4086affe1b0609b61b5e9dc60c` has all observed exact-head checks green, including PostgreSQL 16/17 tenant isolation, service-only OIDC membership resolver SQL tests, HTTP adapter, policy matrix, RustSec, CodeQL, SBOM and security watch. It is a customer-selected OIDC membership boundary and least-privilege pre-tenant PostgreSQL resolver migration, not OIDC discovery/JWKS, callback/PKCE/state/nonce, concrete repository/pool or a deployed service. No independent review is recorded; do not merge this security-sensitive SQL/RLS migration without that review.
+- PRs #457 (model inventory validator parity) and #458 (HTTP security headers) remain separate draft slices with green observed exact-head CI. Preserve them; do not duplicate their tests or conflate them with production operator workflows.
+- Enterprise issue #90 remains blocked on concrete customer-hosted PostgreSQL repository/pool and deployment configuration; #353 requires actual OIDC verifier/session integration; #356 requires a separately administered atomic monotonic checkpoint provider. No customer credentials or selected IdP configuration were supplied, so no production service is claimed. Keep worker dispatch disabled.
+
+
+### Cross-repository integration refresh — 9 December 2026
+- Public #597 is now merged at `0b6307ec8c9a80da4cabc4b501c31bd71ca4f02a` after exact-head CI passed on `60f834686cffdcc05c01b254c8730ead852472e1`. It adds source-grounded audit specificity for five peer/device identity commands and negative/positive tests for the static manifest guard. It does not close Public issue #120's runtime authorization/denial matrix.
+- Public #599 has been merged forward onto current main through merge commit `fcb82d84029a509d972886c3319aa263e0d1bcf8`; its feature diff remains only the document-workflow lazy-dispatch guard and its source-order CI checker. Fresh exact-head workflows are pending.
+- Public #598 was closed as a duplicate after its unique register updates were transferred to the canonical Public #596 register PR. The two products' master records remain separate and synchronized by evidence.
+- Enterprise #451 remains ready-for-review with exact-head checks all green; no merge is claimed. Independent review is still required before integrating this security-sensitive transaction boundary. Enterprise #455 likewise remains unmerged pending independent SQL/RLS review.
+
+
+### Enterprise integration continuation — 9 December 2026
+- Enterprise PR [#457](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/457) merged at `5bc5fdcc19861ea8d49c544826c498789beeb523` after its exact-head test, PostgreSQL 16/17 isolation, Linux/macOS/Windows policy, RustSec, dependency audit, CodeQL and SBOM workflows passed. It adds a Public personal-local-only inventory v2 fixture and validator assertions for owner-consent/organisation-authorisation boundaries, no Enterprise device reference, privacy flags and unknown model capabilities. This is contract/validator parity, not a live model inventory or scheduling capability. Main post-merge checks have been triggered; no full post-merge green result yet.
+- Enterprise main now contains the `serde_json 1.0.157` lockfile update through #457. This directly addresses the known 1.0.154 RustSec advisory floor; default-branch RustSec must still pass on the new main SHA before the prior audit finding is marked resolved.
+- Enterprise PR #451 was refreshed against the #457 merge without losing its transaction implementation. New merge commit/head: `0569625aac7649d1844ef5c0c27476e53782c35e`. Its diff against current main contains only the async HTTP/tenant transaction implementation, policy integration and its backlog note. New exact-head CI has been queued; the previous head's green checks are predecessor evidence only.
+- Enterprise PR #455 was refreshed against the #457 merge. New merge commit/head: `c1dcbeaccf68012774bf17ef614d146efc6c0fa6`. Its diff against current main contains the async membership resolver, migration 0024, SQL tests and OIDC deployment documentation; lockfile changes are already present on main. New exact-head PostgreSQL 16/17, policy, HTTP, RustSec, CodeQL and SBOM checks are queued. Independent SQL/RLS/security review remains required before merge.
+- Neither #451 nor #455 is merged. #451 is ready-for-review; #455 is ready-for-review. The production PostgreSQL adapter, real OIDC/JWKS callback/session service, customer IdP deployment and independent anti-rollback provider remain unimplemented.
