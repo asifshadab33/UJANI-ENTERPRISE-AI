@@ -639,3 +639,10 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Enterprise #455 current head `d3e2855818e0bd6a36f1310b2b577f71f3a55b7f`: strict HTTPS issuer authority validation remains present after branch updates; at latest poll only one success was completed, two checks were in progress and nine queued. Wait for exact-head CI, including Postgres 16/17 and RustSec, before marking verified.
 - PR #455, #457 and #458 each include the same `serde_json 1.0.157` lockfile remediation. Prefer #455 only after exact-head checks and independent review, then rebase #457/#458 and drop redundant lockfile hunks. Preserve each independent identity, inventory and response-header change.
 - Remote execution remains disabled; no production service or release readiness is asserted.
+
+
+### 20.85 — 9 December OIDC exact-head failure correction
+
+- Enterprise PR #455's previous head `d3e2855818e0bd6a36f1310b2b577f71f3a55b7f` had one exact-head failure: the `test` workflow stopped at `cargo fmt --check` because of a single rustfmt line-wrap difference in `authenticated_principal.rs`. No compilation or assertion failure was reached.
+- Applied formatting-only commit `a763a9b323e4f8cc2047d52cf15fc54b0cfa43d4`; no behavior changed. This is now the current PR #455 head. Its new exact-head CI has restarted (11 checks queued at last poll); no green status is claimed until all required checks finish.
+- Current default branch is still `f008dbb45f2d0138cc64872cb883aac32b58fa71`; no merge was performed. Keep #455 unmerged pending exact-head CI and independent review.
