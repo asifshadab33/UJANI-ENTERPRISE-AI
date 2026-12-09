@@ -731,3 +731,10 @@ PR #455 now has all seven reported exact-head workflows passing, but it remains 
 - The first test-only commit `0b146a08295c6b81b7714e06325651b75484971b` placed the injected `begin_fails` flag on the wrong fake type. Before treating the change as verified, corrected the fixture ownership: `begin_fails` now belongs to `FakeFactory`, while `FakeTransaction` remains unchanged.
 - Corrected current PR #451 head: `1243a94b50f9414d90ea76266ce31437ead20749`.
 - The regression test remains: begin failure maps to `RepositoryUnavailable` and produces no load or audit events. Exact-head CI was newly queued/pending at this update; no test pass is claimed yet.
+
+
+#### Enterprise PR #451 corrected-head CI refresh — 9 December 2026
+
+- Corrected code head `1243a94b50f9414d90ea76266ce31437ead20749`.
+- The begin-failure injection flag is now on the fake transaction factory (not the transaction object); the test verifies no tenant load or audit occurs when begin fails.
+- Exact-head Enterprise CI, CodeQL, SBOM, security-watch, customer-hosted HTTP adapter and Rust dependency audit were queued at the latest poll. No test pass is claimed yet.
