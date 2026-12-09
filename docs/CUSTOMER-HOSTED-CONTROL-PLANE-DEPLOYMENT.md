@@ -116,3 +116,14 @@ This closes the identity/session composition gap at the provider boundary, but i
 ### Identity key mapping
 
 The identity bridge distinguishes the verified external IdP subject from the tenant-local UJANI operator key. `operator_subjects.idp_issuer + idp_subject` is the lookup key; `operator_subjects.tenant_id + subject_id` identifies the internal tenant membership and is the value placed in the short-lived operator session and audit actor reference. The membership adapter must return both values and verify exact IdP-subject equality. Tenant-local identifiers follow the database's 128-byte bound; the opaque IdP subject is separately bounded to 512 bytes. IdP tenant/role claims are not authorization authority.
+
+
+## Customer-selected OIDC and pre-tenant membership resolution
+
+The recommended customer identity profile is OIDC Authorization Code Flow with PKCE S256 using a confidential server-side client. Keycloak, Microsoft Entra ID and other conforming providers use the same provider-neutral contract. Do not use implicit/password grants or trust browser-supplied tenant/role claims. Pin the exact HTTPS issuer, client/audience and redirect URI; validate discovery issuer, ID-token signature/algorithm, issuer, audience/azp, nonce, state, expiry, issued-at and customer-required authentication assurance. Unknown JWKS keys permit one bounded refresh only; provider outage or continued unknown key fails closed.
+
+Migration 0021 adds the exact issuer+subject lookup index. Migration 0024 adds the narrow pre-tenant resolver required before RLS tenant context exists. A dedicated NOLOGIN/non-inheriting/non-BYPASSRLS function-owner role owns one fixed SECURITY DEFINER function with a fixed search_path and only SELECT on operator_subjects. The trusted service login receives EXECUTE on that function, not direct cross-tenant SELECT. The function returns only not_found, unique or ambiguous; ambiguous identities never select an arbitrary tenant. The dedicated resolver function-owner role must have no memberships and no login credential.
+
+See [OIDC login and authoritative membership](OIDC-LOGIN-AND-AUTHORITATIVE-MEMBERSHIP.md) for the full protocol sequence and remaining implementation gates.
+
+**Important:** migration 0024 does not implement OIDC discovery/JWKS verification, authorization-code callback, PKCE/state/nonce storage, concrete PostgreSQL repository code, session cookie endpoints or a deployable listener. Those remain explicit P0 implementation tasks.
