@@ -738,3 +738,11 @@ PR #455 now has all seven reported exact-head workflows passing, but it remains 
 - Corrected code head `1243a94b50f9414d90ea76266ce31437ead20749`.
 - The begin-failure injection flag is now on the fake transaction factory (not the transaction object); the test verifies no tenant load or audit occurs when begin fails.
 - Exact-head Enterprise CI, CodeQL, SBOM, security-watch, customer-hosted HTTP adapter and Rust dependency audit were queued at the latest poll. No test pass is claimed yet.
+
+## 9 December 2026 — open PR and functioning audit
+
+- Live GitHub search returned 14 open pull requests in UJANI Enterprise AI at this audit; 3 are drafts. This is an open-PR count, not a merge-ready count.
+- PR #451 exact head `1243a94b50f9414d90ea76266ce31437ead20749` had Enterprise CI, CodeQL, SBOM, Rust dependency audit and security watch pass, but the customer-hosted HTTP adapter workflow failed at `cargo fmt --check`. The isolated adapter tests and Clippy were skipped because formatting failed first.
+- Applied the formatter's exact one-line correction in commit `8cf2ee025480d8af163810afcd6fe864b788e158`; new exact-head CI was triggered. At the time of this register update, the adapter formatting/test job and security workflows were in progress/queued; no pass is claimed for the corrected head yet.
+- PR #451 remains draft/unmerged. The async transaction and identity-verifier composition is provider-neutral/injected; a concrete PostgreSQL pool/repository, production OIDC/session verifier, production key/anchor providers and customer deployment remain outstanding.
+- Continue to reconcile overlaps among #451/#458 and duplicate dependency lockfile updates. No merge is authorized based on predecessor-head green checks.
