@@ -694,3 +694,11 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Current head `61b6e55800190f4086affe1b0609b61b5e9dc60c`: Enterprise CI passed on Linux/macOS/Windows; PostgreSQL 16 and 17 isolation jobs passed; customer-hosted HTTP adapter tests and dependency audit passed; RustSec, SBOM, device-authority lease revocation and security-change watch passed.
 - CodeQL remained in progress at this poll. Treat all other checks as exact-head evidence only; do not call the entire workflow set green until CodeQL completes.
 - PR remains unmerged pending complete checks and independent SQL/RLS/security review. No customer-hosted production service or OIDC integration is claimed.
+
+
+### 9 December 2026 — PR #455 final exact-head CI result
+
+- PR #455 head `61b6e55800190f4086affe1b0609b61b5e9dc60c` completed all seven reported workflows successfully: Enterprise CI, customer-hosted HTTP adapter, RustSec, CodeQL, SBOM, device-authority lease revocation and security-sensitive change watch.
+- Enterprise CI passed Linux/macOS/Windows policy test jobs and PostgreSQL 16/17 tenant-isolation jobs. The HTTP adapter workflow's test and dependency-audit jobs passed.
+- GitHub reports the PR open, unmerged, ready-for-review and mergeable. No independent SQL/RLS/security review is recorded; do not merge on CI alone.
+- The single-aggregate membership resolver is code-present and exact-head CI-verified. It is still not a live customer OIDC/JWKS service, production PostgreSQL membership adapter/pool, HTTPS composition root or customer deployment. Remote execution remains disabled.
