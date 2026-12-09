@@ -128,7 +128,7 @@ This update supersedes the 27 November snapshot above where the live repository 
 |---|---|---|
 | #453 | ad0ef205684d55ae341f2b48bd6b2d2593a4741d | Base matches current main and GitHub reports mergeable; exact-head CI could not be retrieved in this refresh. Not marked CI-verified here. |
 | #458 | e7d808de205906b0eccaae337ca6916d6aa77fcd | Enterprise CI, customer-hosted HTTP adapter, SBOM, CodeQL, RustSec and security watch passed on this head. Base is stale versus current main; rebase/revalidate. |
-| #460 | 40126b589ef114a8438d409cc54b9098eca8a9cc | Added audit-append and commit-cancellation rollback regressions in apps/control-plane/src/tenant_transaction.rs. HTTP adapter, SBOM, CodeQL, RustSec and security watch passed. Enterprise CI's macOS policy-test job was cancelled; failed-job rerun was accepted and queued. Not green until completed. Draft; no submitted review recorded. |
+| #460 | 40126b589ef114a8438d409cc54b9098eca8a9cc | Added audit-append and commit-cancellation rollback regressions in apps/control-plane/src/tenant_transaction.rs. HTTP adapter, SBOM, CodeQL, RustSec and security watch passed. The first Enterprise CI attempt had its macOS policy-test job cancelled. Failed-job rerun attempt 2 completed successfully: macOS, Ubuntu, Windows and PostgreSQL 16/17 jobs all passed. HTTP adapter, SBOM, CodeQL, RustSec and security watch also passed on this exact head. Marked ready for independent review; no submitted review recorded. |
 
 PR #451 is closed/merged; its tenant-scoped async transaction boundary is provider-neutral. It does not supply a live PostgreSQL pool/transaction adapter or production service composition. PR #455's membership resolver is merged, but does not prove a complete OIDC discovery/JWKS/login/session lifecycle.
 
