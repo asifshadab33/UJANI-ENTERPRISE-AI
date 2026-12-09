@@ -746,3 +746,10 @@ PR #455 now has all seven reported exact-head workflows passing, but it remains 
 - Applied the formatter's exact one-line correction in commit `8cf2ee025480d8af163810afcd6fe864b788e158`; new exact-head CI was triggered. At the time of this register update, the adapter formatting/test job and security workflows were in progress/queued; no pass is claimed for the corrected head yet.
 - PR #451 remains draft/unmerged. The async transaction and identity-verifier composition is provider-neutral/injected; a concrete PostgreSQL pool/repository, production OIDC/session verifier, production key/anchor providers and customer deployment remain outstanding.
 - Continue to reconcile overlaps among #451/#458 and duplicate dependency lockfile updates. No merge is authorized based on predecessor-head green checks.
+
+## 9 December 2026 — corrected-head verification complete
+
+- Enterprise PR #451 exact head `8cf2ee025480d8af163810afcd6fe864b788e158` now has all six required PR workflows passed: Enterprise CI, isolated customer-hosted HTTP adapter (formatting, tests and Clippy), Rust dependency audit, CodeQL, SBOM and security-sensitive change watch.
+- The only source change after the earlier failed head was the exact rustfmt correction in `tenant_transaction.rs`; the corrected begin-failure regression remains: failed transaction begin returns repository unavailable without loading tenant data or appending an audit event.
+- PR #451 and #458 both modify `apps/control-plane/src/lib.rs` and both lockfiles; the shown hunks are distinct (async tenant service/transaction boundary versus response headers) but still require a combined rebase/build and review before integration. Both remain draft/unmerged.
+- #451 still provides provider-neutral injected verifier/factory contracts with fake-backed tests. It does not supply a production PostgreSQL pool/repository, production session verifier, TLS listener or deployment composition. No production readiness claim.
