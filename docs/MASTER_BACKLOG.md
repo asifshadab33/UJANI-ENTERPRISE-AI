@@ -646,3 +646,11 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - Enterprise PR #455's previous head `d3e2855818e0bd6a36f1310b2b577f71f3a55b7f` had one exact-head failure: the `test` workflow stopped at `cargo fmt --check` because of a single rustfmt line-wrap difference in `authenticated_principal.rs`. No compilation or assertion failure was reached.
 - Applied formatting-only commit `a763a9b323e4f8cc2047d52cf15fc54b0cfa43d4`; no behavior changed. This is now the current PR #455 head. Its new exact-head CI has restarted (11 checks queued at last poll); no green status is claimed until all required checks finish.
 - Current default branch is still `f008dbb45f2d0138cc64872cb883aac32b58fa71`; no merge was performed. Keep #455 unmerged pending exact-head CI and independent review.
+
+
+### 20.86 — 9 December final head refresh
+
+- Enterprise PR #455 now points to `c31538b83599fc426eaf8e02c8a181a65cc3f2ee`. After the rustfmt-only correction, the authority-validator helper's documentation was clarified without changing behavior. This second commit restarted the exact-head workflow set; at latest poll all 11 checks were queued, so there is no current pass/fail conclusion for this new SHA.
+- Previous head `d3e2855818e0bd6a36f1310b2b577f71f3a55b7f` had only the identified formatting failure; that run is superseded and must not be used as the current gate.
+- Public #592 remains at `0c9f1de20bb418ed0902672b133e21cbe192574e`; latest poll had 11 successes, one neutral CodeQL result, nine in progress, one queued and one skipped. The neutral result says the Rust CodeQL configuration on base was not found for PR comparison; it is not a successful Rust security comparison. Resolve/understand this alert and wait for all exact-head checks.
+- Public #590 PDF boundary and cancellation hardening exact head `f3534c3fa22530c4b5765d5b2eeae14631624a73` has 20 successful checks and one skipped unsigned-preview matrix, but no independent review and no physical Linux PDF isolation verification.
