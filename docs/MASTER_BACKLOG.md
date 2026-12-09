@@ -630,3 +630,12 @@ Open P0/P1 blockers remain #90/#353 (service/tenant boundary), #356 (independent
 - PR #457 exact head `960c390c82ba6c7c3383072b0f197e6a2b140802` passed all six applicable workflows, including CodeQL, RustSec, SBOM, HTTP adapter and Enterprise CI. No live model-inventory service or remote dispatch is implied.
 - PR #454 exact-head Linux/Windows and PostgreSQL 16/17 jobs passed; macOS rerun was in progress. Its RustSec failure reflects the current main dependency baseline, not a new runtime regression.
 - No merge or release. Remote worker execution and Collective Defence mutation remain disabled.
+
+
+### 20.84 — 9 December cross-repository regression follow-up
+
+- Verified byte identity across current default branches: model/runtime inventory v2 schema SHA `6f1d5a6dd3b70a4b5e78203a20a67b71ed35a489`; task-contract v1 schema SHA `566a0d72babd58636a3ef40e55b5c44168776522`; shared model/runtime v2 vector SHA `7d3bc7b6990d0572547e2312a97032f5486539a8`; task-contract validator SHA `d24164e6a69912f7504043440116b2f18a2a0f0c`. No shared-schema drift is evidenced. Still pending: live authenticated Enterprise inventory ingestion, Public model selection through real inference, cross-process consent/revocation and runtime producer→consumer tests; schema parity alone does not prove those workflows.
+- Enterprise #457 head `960c390c82ba6c7c3383072b0f197e6a2b140802`: all 12 exact-head checks passed, including inventory validator parity and Public local-only vector. Enterprise #458 head `c081aeb6c15e76ce7c4eba2cc807f938244ad2e2`: all 12 exact-head checks passed, including response security header assertions for success, authentication denial, 404 and service failure. Both remain draft and no independent review is recorded.
+- Enterprise #455 current head `d3e2855818e0bd6a36f1310b2b577f71f3a55b7f`: strict HTTPS issuer authority validation remains present after branch updates; at latest poll only one success was completed, two checks were in progress and nine queued. Wait for exact-head CI, including Postgres 16/17 and RustSec, before marking verified.
+- PR #455, #457 and #458 each include the same `serde_json 1.0.157` lockfile remediation. Prefer #455 only after exact-head checks and independent review, then rebase #457/#458 and drop redundant lockfile hunks. Preserve each independent identity, inventory and response-header change.
+- Remote execution remains disabled; no production service or release readiness is asserted.
