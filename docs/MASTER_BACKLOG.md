@@ -332,3 +332,10 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Draft PR [#468](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/468), head `884e9266135959825fce1f86f862f4cf734b4571`, ports the customer-lab evidence-manifest validator, tests, example JSON and pilot-gate documentation onto current main after #466 restored migrations 0022/0023/0024. It preserves the current OIDC deployment and audit append sections and carries the invalid-clock fail-closed guard.
 - The older #465 exact-head checks passed, but that branch became stale and overlapped docs after #466. PRs #452/#464/#465 remain open temporarily until #468's exact-head CI and review complete; close them as superseded if #468 preserves all unique changes and passes.
 - Current open inventory: 13 Enterprise / 32 Public.
+
+
+### Current PR cleanup snapshot — 10 December 2026
+
+- Open PR search after closing superseded readiness branches #452/#464/#465 and stale migrations #447/#449, and merging #466/#467: **10 Enterprise open PRs**.
+- Public open PR search after closing superseded local-state/PDF branches #602–#608: **24 Public open PRs**.
+- Remaining current-main candidates: Enterprise #468 (customer evidence manifest), Public #609 (bounded local-state/cache hardening) and Public #610 (folder/updater/history/PDF operation boundaries). All remain draft pending exact-head CI and review.
