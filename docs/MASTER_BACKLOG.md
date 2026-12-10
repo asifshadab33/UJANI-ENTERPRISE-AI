@@ -164,13 +164,13 @@ PR #451 is closed/merged; its tenant-scoped async transaction boundary is provid
 | #453 | `ad0ef205684d55ae341f2b48bd6b2d2593a4741d` | Enterprise CI, customer-hosted HTTP adapter, PostgreSQL policy tests, CodeQL, SBOM, RustSec and security watch passed. | Current-main base and mergeable; no submitted independent review. Await review. |
 | #450 | `842a5c5b7b1234f088fc58c1474e1f528b2540e8` | Enterprise CI, HTTP adapter, CodeQL, SBOM, RustSec and security watch passed. | Stale base and draft; rebase/review required. |
 | #458 | `e7d808de205906b0eccaae337ca6916d6aa77fcd` | Enterprise CI, HTTP adapter, CodeQL, SBOM, RustSec and security watch passed. | Stale base and draft; rebase/review required. |
-| #460 | `40126b589ef114a8438d409cc54b9098eca8a9cc` | Enterprise CI, HTTP adapter, CodeQL, SBOM, RustSec and security watch passed on rerun attempt 2; policy tests passed macOS/Ubuntu/Windows and PostgreSQL 16/17 tenant-isolation jobs passed. | Current-main base, ready for review; no submitted independent review. |
+| #460 | `3c0c17a660b2b10ccad49bc59d22119e8b5f3eca` | Adds rollback regressions for audit-append/commit cancellation plus new begin-timeout and caller-cancellation tests proving the pending factory future is dropped. Latest six workflows are queued on this new head; predecessor `40126b5…` passed all exact-head workflows but does not validate the new tests. | Current-main base; mergeability is recalculating after the head update; no submitted independent review. |
 | #461 | `242cdf78a207c6f38a03a3e208a68ed381f2f372` | Enterprise CI, CodeQL, SBOM, RustSec and security watch passed. | Documentation-only register PR; still draft. |
 
 ### Enterprise implementation boundaries
 
 - PR #453 adds a hard maximum freshness policy so callers can tighten but not widen the inventory trust ceiling. It includes exact-boundary acceptance and widened-window rejection tests. No independent review is recorded; keep open.
-- PR #460 adds audit-append and commit-cancellation rollback regression tests. The provider-neutral transaction contract is tested; this is not a production database adapter or deployed service.
+- PR #460 now also tests timeout and caller cancellation during transaction begin, proving the service boundary drops the pending factory future. Adapter-specific connection rollback remains a provider contract and cannot be proven without the production PostgreSQL adapter. The earlier `40126b5…` head passed, but the new `3c0c17a…` head is queued for fresh CI. This is not a production database adapter or deployed service.
 - The main-branch identity boundary still uses injected verifier and membership interfaces. No customer-selected OIDC discovery/JWKS/login implementation or customer production identity deployment is present.
 - Issue #353 remains open: production authenticated service composition and DB pool/transaction boundary are not established.
 - Issue #356 remains open: no separately administered monotonic compare-and-append trust provider or restore/rollback drill is established.
