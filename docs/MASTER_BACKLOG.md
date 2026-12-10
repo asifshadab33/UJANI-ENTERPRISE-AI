@@ -325,3 +325,10 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Older PRs #447 and #449 were closed unmerged as superseded by #466; all unique migration/test/CI/validator changes were ported. PR #462 was closed as superseded by merged #467. PR #453 and #460 are also merged.
 - PR #465's current-main predecessor head passed all exact-head CI/adapter/PostgreSQL/CodeQL/dependency/SBOM/security checks, but its branch is stale and overlaps the deployment doc updated by #466. Re-port its evidence-manifest script, tests, example JSON and documentation section onto the post-#466 main before merge; keep #452/#464 open until that fresh port validates.
 - Current open PR inventory after #466 merge and #447/#449 closure: 12 Enterprise / 32 Public.
+
+
+### Post-migration current-main evidence-manifest port
+
+- Draft PR [#468](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/468), head `884e9266135959825fce1f86f862f4cf734b4571`, ports the customer-lab evidence-manifest validator, tests, example JSON and pilot-gate documentation onto current main after #466 restored migrations 0022/0023/0024. It preserves the current OIDC deployment and audit append sections and carries the invalid-clock fail-closed guard.
+- The older #465 exact-head checks passed, but that branch became stale and overlapped docs after #466. PRs #452/#464/#465 remain open temporarily until #468's exact-head CI and review complete; close them as superseded if #468 preserves all unique changes and passes.
+- Current open inventory: 13 Enterprise / 32 Public.
