@@ -271,7 +271,7 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 ### Enterprise late duplicate and stacked-branch reconciliation
 
 - Duplicate cleanup: Enterprise PR [#458](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/458) was closed unmerged as superseded by [#463](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/463). Comparing both heads against current main showed the only remaining #458 delta was the same response-security-header test in `apps/control-plane/src/lib.rs`; #463 carries it on current main and its exact-head six-workflow set passed. Older #458 lockfile/schema changes are already in current main after identity integration. No code merge occurred.
-- Open-PR inventory after duplicate cleanup: 18 Enterprise PRs and 29 Public PRs. Counts are search snapshots, not merge-ready counts.
+- Open-PR inventory after duplicate cleanup: 17 Enterprise PRs and 29 Public PRs. Counts are search snapshots, not merge-ready counts.
 - PR [#464](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/464) is based on draft PR #452's branch `feat/canonical-customer-lab-evidence-20261207`, not main. The CI workflow's pull_request target branches do not include this stacked branch, so no exact-head workflow or combined status was found for #464. Parent PR #452 head `94b6474868d155e53ca07fe4f7282f3ec86a4ba3` passed six workflows, but its branch is 3 commits behind and diverged from current main `c5ba8056d1aee7160c74d1fbcd72ec84fcf3ec8a` (8 commits ahead, 3 behind). Keep #452/#464 draft and unverified as a combined current-main candidate until the parent is reconciled and the clock fix is validated on a CI-triggering base.
 
 
@@ -287,3 +287,10 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Draft PR [#466](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/466), head `db3007d8146f7a9cdedaf9e256584e7bf2ec380f`, ports migrations 0022 and 0023 from the stale #447/#449 branches onto current main, preserves the already-merged 0024 resolver, updates CI to apply 0021 → 0022 → 0023 → 0024, and adds static validator checks for SQL invariants and step order. Exact-head CI, CodeQL, SBOM, dependency audit, HTTP adapter and security-watch workflows were queued at first poll. GitHub reports the branch mergeable against main; this is not a merge approval.
 - PRs #447 and #449 remain open until #466's exact-head PostgreSQL 16/17 CI and SQL/security review pass. Their older exact-head workflow sets passed, but they were three commits behind and diverged from current main. Do not merge either stale branch.
 - Draft PR #465 is the current-main customer-lab evidence-manifest port. Its exact-head CodeQL, dependency audit, SBOM, security watch and CI are being checked; #452/#464 remain open until the fresh-main port passes.
+
+
+### Additional verified Enterprise merges and anchor rebase
+
+- PR [#453](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/453) merged at `36a7250b7a04459cf68b61ef8063eef82398f8b6`: callers cannot widen the model-inventory freshness ceiling; exact-head CI/CodeQL/SBOM/dependency audit/adapter checks passed.
+- PR [#460](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/460) merged at `ecf3c407ea59fa922f999887dbaa54c6af00493e`: adds deterministic timeout/cancellation rollback tests around transaction begin/load/audit/commit boundaries. Production PostgreSQL transaction adapter remains unimplemented.
+- PR [#462](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/462) was not merged after the main base advanced; it is two commits behind. Its only remaining delta was `apps/control-plane/src/consent_anchor.rs`, now ported to fresh-main draft PR [#467](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/467), head `4fec4ed4c5d2e7d0b92e6021f6fcff115dccf5ed`. Exact-head workflows were not yet visible at first poll. Keep #462 open until #467 passes and then close it as superseded.
