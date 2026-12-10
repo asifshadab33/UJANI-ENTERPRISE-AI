@@ -89,6 +89,7 @@ class CustomerLabReadinessTests(unittest.TestCase):
         manifest = self.manifest()
         duplicate = dict(manifest["evidence"][0])
         duplicate["sha256"] = "not-a-digest"
+        manifest["evidence"].pop()
         manifest["evidence"].append(duplicate)
         errors = validate_evidence_manifest(manifest, self.NOW)
         self.assertTrue(any("duplicated" in error for error in errors))
@@ -97,7 +98,7 @@ class CustomerLabReadinessTests(unittest.TestCase):
     def test_future_observation_and_unknown_controls_are_rejected(self):
         manifest = self.manifest()
         manifest["evidence"][0]["observed_at_unix_ms"] = self.NOW + 1
-        manifest["evidence"].append({"control_id": "made_up", "status": "verified"})
+        manifest["evidence"][1] = {"control_id": "made_up", "status": "verified"}
         errors = validate_evidence_manifest(manifest, self.NOW)
         self.assertTrue(any("in the future" in error for error in errors))
         self.assertTrue(any("is unknown" in error for error in errors))
