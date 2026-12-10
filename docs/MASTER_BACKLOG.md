@@ -205,3 +205,11 @@ Remote worker execution, model distribution and Collective Defence mutations rem
 - Fresh-main PR [#463](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/463), head `72b4751e3955a9a2dbec53c656a272ad800e8a65`, adds response-header coverage for success, 401, 404 and service-error responses and documents HSTS at the trusted TLS terminator; SBOM and security watch passed, HTTP adapter and RustSec were in progress, Enterprise CI and CodeQL queued at latest refresh.
 - #460, #462 and #463 remain unmerged and require exact-head green checks plus independent review. Stale predecessors #450 and #458 are not merge candidates; no duplicate changes are to be merged.
 - Issues #353/#356 remain externally blocked on customer-selected OIDC/authenticated service composition, production transaction adapter, independently administered monotonic anchor provider and restore/rollback drill. Remote execution and other mutating fleet actions remain disabled.
+
+
+## 10 December 2026 — register correction after new PR runs
+
+- Enterprise #460 exact head `03b7f4d9d27cd2f2701ae5c304fadf6210a9ba95`: fresh workflows were queued/in progress after correcting the prior head's cancellation-test failure. No exact-head pass is claimed yet. Test seam now preserves production timeout and allows tests to hold begin/load/audit/commit pending with a valid server clock.
+- Enterprise #462 exact head `f51df11b490b493170f95b5061c310848683fbe9` passed all six workflows and is ready for independent review; automated full review requested. No human independent review or merge recorded.
+- Enterprise #463 latest head `176266b49032281da4d4691823b4a31d5894666d` is a formatting-only correction after the previous head failed `cargo fmt --check`; fresh exact-head workflows are queued/pending. No predecessor results carried forward.
+- Enterprise backlog refresh PR #461 carries these updates on its docs branch; its own checks were queued/in progress. The default-branch backlog has not changed until this documentation PR is reviewed and merged.
