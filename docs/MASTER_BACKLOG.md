@@ -339,3 +339,9 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Open PR search after closing superseded readiness branches #452/#464/#465 and stale migrations #447/#449, and merging #466/#467: **10 Enterprise open PRs**.
 - Public open PR search after closing superseded local-state/PDF branches #602–#608: **24 Public open PRs**.
 - Remaining current-main candidates: Enterprise #468 (customer evidence manifest), Public #609 (bounded local-state/cache hardening) and Public #610 (folder/updater/history/PDF operation boundaries). All remain draft pending exact-head CI and review.
+
+
+### Anchor branch deduplication
+
+- Older Enterprise PR #450 was closed unmerged after a full-file comparison against current main showed its `consent_anchor.rs` implementation was identical to merged #467; only four obsolete/redundant documentation lines differed. No unique code was discarded.
+- Current open inventory: 9 Enterprise / 24 Public.
