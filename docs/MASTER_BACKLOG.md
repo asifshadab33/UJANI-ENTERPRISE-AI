@@ -1,6 +1,6 @@
 # UJANI Consolidated Master Backlog — Enterprise AI
 
-**Live reconciliation:** 27 November 2026. Default branch `main` at `da1f994843d650d61aaa6059852da7fc2dfcb453`. This is an implementation/evidence snapshot, not a production-readiness claim.
+**Live reconciliation:** 10 December 2026. Default branch `main` at `222667727ffd853dfab171e7ac89e6f2dcddc108`. This is an implementation/evidence snapshot, not a production-readiness claim.
 
 ## Product boundary
 
@@ -1177,3 +1177,54 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - PRs #468 and #469 are merged at `3f1664d0e7aba7bbe8a42d5ca7270f16e3bd4ad9` and `344de4b33e45932c9566bc61f90cc97950ecd44a`; their exact-head CI, database isolation, adapter, CodeQL, dependency and SBOM checks passed before merge.
 - Remaining open PRs at this snapshot: #456 dependency update, #440 operational evidence gates, #434 shared-contract/customer-identity documentation, and #399 dependency update.
 - Issues #353/#356 remain open. Customer IdP/OIDC configuration, live PostgreSQL service composition, independent trust anchor/key custody and customer lab validation are not available from repository-only work. Remote execution remains disabled; Enterprise is still pre-alpha, not production-ready.
+
+
+## Live evidence refresh — 10 December 2026
+
+### Current repository and CI evidence
+
+- Enterprise `main`: `222667727ffd853dfab171e7ac89e6f2dcddc108`.
+- Main push workflows on this exact SHA: Enterprise CI `48527209894` passed; CodeQL `48527209776` passed; SBOM `48527209905` passed; Rust dependency security audit `48527209875` passed.
+- Public AI `main`: `ee0c4f485f553c0b2d1ed175dd7d6f5e066c9950`; exact-SHA CI `48527198248`, CodeQL `48527198288` and SBOM `48527198400` passed.
+- These main-branch checks do not establish production deployment, physical-device verification or complete user workflows.
+
+### Enterprise open-PR reconciliation
+
+| PR | Exact head | Current finding | Decision |
+|---|---|---|---|
+| [#456](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/456) | `8647cd3b4cef4ef7269da4ecb30d712383a72f37` | CI, CodeQL and SBOM passed; RustSec `47818349891` failed on two serde_json 1.0.154 advisories. The PR is 11 commits behind current main. | Do not merge. Rebase/resolve with Cargo tooling and pass exact-head RustSec first. |
+| [#440](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/440) | `e22367b45be320a83298c9b3792777a4e5d5e829` | Its own description says it is superseded by the manifest-driven readiness gate in #452. | Historical; do not merge as a second readiness authority. |
+| [#434](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/434) | `166d2efe10227736c2dd3b04dab17c011d04018d` | Documentation/contract integrity only; 15 commits behind current main. It does not implement OIDC, PostgreSQL runtime persistence or live inventory intake. | Do not merge without rebasing and fresh exact-head checks. |
+| [#399](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/399) | `edfab4adcd2b46f5c5459c7a39f5dd764e632d3d` | Draft Dependabot AES-GCM update; not a substitute for OS-keyring provider integration testing. | Keep separate; review current dependency graph and compatibility. |
+
+The dependency finding in issue [#414](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/414) has expanded: PR #456's RustSec log reports RUSTSEC-2026-0650 and RUSTSEC-2026-0649 for `serde_json 1.0.154`, both fixed in `>=1.0.157`; it also reports the three existing unmaintained D-Bus warnings and yanked `pin-project-lite 0.2.17`. Issue #414 was updated with the exact run evidence. Do not hand-edit Cargo.lock or suppress advisories.
+
+### P0 authenticated service and transaction boundary
+
+The current `apps/control-plane/src/tenant_transaction.rs` contains a provider-neutral verified-principal / transaction / audited-read composition and tests for cancellation, timeout, rollback, audit failure, commit ambiguity, tenant mismatch and expired principals. The HTTP router supports injected async service ports and bounded telemetry ingress.
+
+Still not implemented on current main:
+- Production PostgreSQL pool/repository adapter and a deployable server composition root/listener.
+- Production OIDC/JWKS verifier and authenticated identity-to-tenant deployment binding.
+- Authenticated telemetry service wired to a durable tenant-scoped transaction that verifies signatures, current trust, both consent authorities, replay/generation/sequence and commits sample plus audit atomically.
+- Production external monotonic anti-rollback provider and deployment-grade key-provider configuration.
+
+The transaction interfaces and fakes are not production PostgreSQL evidence. The HTTP router and telemetry service traits are not a deployed authenticated service. Keep issue #90 and #353 open; no worker dispatch or remote execution.
+
+### Model/runtime inventory compatibility
+
+The shared model/runtime inventory v2 JSON Schema remains byte-identical in Public and Enterprise (blob `6f1d5a6dd3b70a4b5e78203a20a67b71ed35a489`). Enterprise's current typed matcher still declares schema version 1 and lacks the v2 `collection_context`, platform evidence, hardware evidence and structured capability evidence shape. Keep the v1 matcher isolated; implement a separate v2 typed model/validator with full-schema parity and regression fixtures before connecting device intake or operator views. No prompts, model contents, user files or unnecessary activity may enter inventory.
+
+### Cross-repository work in progress
+
+Public PR #610 is the current native IPC policy/receipt hardening batch under issue #120. Its original exact head `ec9099f5ec3c64809829407ddfa904b272ef7065` failed CI, filesystem handle-race compilation and native IPC sensitive-boundary checks. Follow-up commits on its branch address the missing test import and update the source-order guards to understand the model-aware folder capability snapshot helper. New exact-head workflow evidence must be read before marking these failures resolved. No shared wire-contract change is part of this work.
+
+### Evidence labels
+
+- **Implemented:** code exists; no test claim implied.
+- **Unit-tested:** focused tests passed in a named test run.
+- **CI-verified:** required hosted checks passed on the exact current commit SHA.
+- **Integration-verified:** complete cross-component workflow passed.
+- **Device-verified:** real enrolled endpoint and protected host passed.
+- **Blocked:** required credentials, customer decisions, infrastructure or physical-device evidence is missing.
+- **Release-ready:** all applicable gates have evidence; not asserted for either product.
