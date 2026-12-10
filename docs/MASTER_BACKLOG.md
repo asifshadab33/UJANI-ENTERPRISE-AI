@@ -271,7 +271,7 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 ### Enterprise late duplicate and stacked-branch reconciliation
 
 - Duplicate cleanup: Enterprise PR [#458](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/458) was closed unmerged as superseded by [#463](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/463). Comparing both heads against current main showed the only remaining #458 delta was the same response-security-header test in `apps/control-plane/src/lib.rs`; #463 carries it on current main and its exact-head six-workflow set passed. Older #458 lockfile/schema changes are already in current main after identity integration. No code merge occurred.
-- Open-PR inventory after duplicate cleanup: 16 Enterprise PRs and 31 Public PRs. Counts are search snapshots, not merge-ready counts.
+- Open-PR inventory after duplicate cleanup: 16 Enterprise PRs and 32 Public PRs. Counts are search snapshots, not merge-ready counts.
 - PR [#464](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/464) is based on draft PR #452's branch `feat/canonical-customer-lab-evidence-20261207`, not main. The CI workflow's pull_request target branches do not include this stacked branch, so no exact-head workflow or combined status was found for #464. Parent PR #452 head `94b6474868d155e53ca07fe4f7282f3ec86a4ba3` passed six workflows, but its branch is 3 commits behind and diverged from current main `c5ba8056d1aee7160c74d1fbcd72ec84fcf3ec8a` (8 commits ahead, 3 behind). Keep #452/#464 draft and unverified as a combined current-main candidate until the parent is reconciled and the clock fix is validated on a CI-triggering base.
 
 
@@ -309,4 +309,4 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 
 - Draft PR [#467](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/467), head `4fec4ed4c5d2e7d0b92e6021f6fcff115dccf5ed`, passed exact-head Enterprise CI, customer-hosted HTTP adapter, Rust dependency audit, CodeQL, SBOM and security-sensitive change watch. It is a current-main single-file port and remains draft pending independent review.
 - Older PR #462 was closed unmerged as superseded by #467; the only current-main delta was the same `consent_anchor.rs` timeout/cancellation change. No unique code was discarded.
-- Current open inventory after this cleanup: 16 Enterprise / 31 Public.
+- Current open inventory after this cleanup: 16 Enterprise / 32 Public.
