@@ -170,11 +170,29 @@ pub async fn read_audited_tenant_overview<F>(
 where
     F: TenantOverviewTransactionFactory,
 {
+    read_audited_tenant_overview_with_timeout(
+        factory,
+        principal,
+        now_unix_ms,
+        TRANSACTION_STEP_TIMEOUT,
+    )
+    .await
+}
+
+async fn read_audited_tenant_overview_with_timeout<F>(
+    factory: &F,
+    principal: &VerifiedPrincipal,
+    now_unix_ms: u64,
+    step_timeout: Duration,
+) -> Result<String, TenantTransactionBoundaryError>
+where
+    F: TenantOverviewTransactionFactory,
+{
     if principal.expires_at_unix_ms() <= now_unix_ms {
         return Err(TenantTransactionBoundaryError::PrincipalExpired);
     }
 
-    let begin_result = tokio::time::timeout(TRANSACTION_STEP_TIMEOUT, factory.begin(principal))
+    let begin_result = tokio::time::timeout(step_timeout, factory.begin(principal))
         .await
         .map_err(|_| TenantTransactionBoundaryError::OperationTimedOut)?;
     let mut transaction =
@@ -185,7 +203,7 @@ where
     }
 
     let load_result = tokio::time::timeout(
-        TRANSACTION_STEP_TIMEOUT,
+        step_timeout,
         transaction.load_tenant_overview(now_unix_ms),
     )
     .await
@@ -198,9 +216,10 @@ where
                 principal,
                 now_unix_ms,
                 OperatorAuditOutcome::RepositoryDenied,
+                step_timeout,
             )
             .await?;
-            commit_transaction(transaction).await?;
+            commit_transaction(transaction, step_timeout).await?;
             return Err(TenantTransactionBoundaryError::RepositoryUnavailable);
         }
     };
@@ -220,8 +239,8 @@ where
         OperatorAuditOutcome::InvalidOverview
     };
 
-    append_audit(transaction.as_mut(), principal, now_unix_ms, outcome).await?;
-    commit_transaction(transaction).await?;
+    append_audit(transaction.as_mut(), principal, now_unix_ms, outcome, step_timeout).await?;
+    commit_transaction(transaction, step_timeout).await?;
 
     if !valid {
         return Err(TenantTransactionBoundaryError::InvalidOverview);
@@ -234,6 +253,7 @@ async fn append_audit(
     principal: &VerifiedPrincipal,
     now_unix_ms: u64,
     outcome: OperatorAuditOutcome,
+    step_timeout: Duration,
 ) -> Result<(), TenantTransactionBoundaryError> {
     let role = match principal.role() {
         IdentityRole::Viewer => PolicyRole::Viewer,
@@ -241,7 +261,7 @@ async fn append_audit(
         IdentityRole::Administrator => PolicyRole::Administrator,
     };
     tokio::time::timeout(
-        TRANSACTION_STEP_TIMEOUT,
+        step_timeout,
         transaction.append_audit(OperatorAuditEvent {
             tenant_id: principal.tenant_id().to_owned(),
             subject_id: principal.subject_id().to_owned(),
@@ -257,8 +277,9 @@ async fn append_audit(
 
 async fn commit_transaction(
     transaction: Box<dyn TenantOverviewTransaction + '_>,
+    step_timeout: Duration,
 ) -> Result<(), TenantTransactionBoundaryError> {
-    match tokio::time::timeout(TRANSACTION_STEP_TIMEOUT, transaction.commit()).await {
+    match tokio::time::timeout(step_timeout, transaction.commit()).await {
         Ok(Ok(())) => Ok(()),
         Ok(Err(TenantTransactionError::CommitOutcomeUnknown)) | Err(_) => {
             Err(TenantTransactionBoundaryError::CommitOutcomeUnknown)
@@ -715,9 +736,18 @@ mod tests {
         let events = f.events.clone();
         let task =
             tokio::spawn(
-                async move { read_audited_tenant_overview(&f, &principal(), 60_000).await },
+                async move { read_audited_tenant_overview_with_timeout(&f, &principal(), 1_000, Duration::from_secs(60)).await },
             );
-        tokio::task::yield_now().await;
+        tokio::time::timeout(Duration::from_secs(1), async {
+            loop {
+                if events.lock().unwrap().contains(&"load") {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("overview load must begin before cancellation");
         task.abort();
         match task.await {
             Err(error) => assert!(error.is_cancelled()),
@@ -784,7 +814,7 @@ mod tests {
         let started = Arc::clone(&factory.started);
         let dropped = Arc::clone(&factory.dropped);
         let task = tokio::spawn(async move {
-            read_audited_tenant_overview(&factory, &principal(), 60_000).await
+            read_audited_tenant_overview_with_timeout(&factory, &principal(), 1_000, Duration::from_secs(60)).await
         });
         tokio::time::timeout(Duration::from_secs(1), async {
             while !started.load(Ordering::SeqCst) {
@@ -808,7 +838,7 @@ mod tests {
         let events = f.events.clone();
         let task =
             tokio::spawn(
-                async move { read_audited_tenant_overview(&f, &principal(), 60_000).await },
+                async move { read_audited_tenant_overview_with_timeout(&f, &principal(), 1_000, Duration::from_secs(60)).await },
             );
 
         tokio::time::timeout(Duration::from_secs(1), async {
@@ -837,7 +867,7 @@ mod tests {
         let events = f.events.clone();
         let task =
             tokio::spawn(
-                async move { read_audited_tenant_overview(&f, &principal(), 60_000).await },
+                async move { read_audited_tenant_overview_with_timeout(&f, &principal(), 1_000, Duration::from_secs(60)).await },
             );
 
         tokio::time::timeout(Duration::from_secs(1), async {
