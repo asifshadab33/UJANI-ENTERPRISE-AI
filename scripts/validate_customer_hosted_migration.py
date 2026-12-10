@@ -699,7 +699,7 @@ def main() -> None:
     for required in (
         "admin_option IS DISTINCT FROM false",
         "untrusted principal unexpectedly assumed ujani_runtime",
-        "trusted service cannot assume ujani_runtime",
+        "trusted service cannot assume runtime role",
     ):
         if required not in runtime_role_admin_option_test:
             raise SystemExit("runtime-role delegation regression is missing: " + required)
