@@ -27,6 +27,7 @@ pub enum InventoryV2PreflightError {
     FutureEvidence,
     InvalidEvidenceTimestamp,
     InvalidEvidenceSemantics,
+    InvalidFreshnessPolicy,
 }
 
 /// Default freshness window for resource-planning observations. Callers may use
@@ -104,6 +105,10 @@ pub fn validate_enterprise_inventory_v2_preflight_at(
     now_unix_ms: u64,
     max_age_ms: u64,
 ) -> Result<(), InventoryV2PreflightError> {
+    // Callers may tighten this policy, but must never widen the trust-boundary ceiling.
+    if max_age_ms > MAX_MODEL_INVENTORY_OBSERVATION_AGE_MS {
+        return Err(InventoryV2PreflightError::InvalidFreshnessPolicy);
+    }
     validate_enterprise_inventory_v2_preflight(payload, authenticated_device_id)?;
     let generated_at = payload
         .get("generated_at_unix_ms")
@@ -688,6 +693,38 @@ mod inventory_v2_observation_freshness_tests {
                 MAX_MODEL_INVENTORY_OBSERVATION_AGE_MS
             ),
             Err(InventoryV2PreflightError::StaleInventory)
+        );
+    }
+
+    #[test]
+    fn accepts_inventory_and_nested_evidence_at_the_maximum_freshness_boundary() {
+        let now = 1_800_000_000_000u64;
+        let boundary = now - MAX_MODEL_INVENTORY_OBSERVATION_AGE_MS;
+        let mut value = payload(boundary);
+        value["platform"]["evidence"]["observed_at_unix_ms"] = json!(boundary);
+        assert_eq!(
+            validate_enterprise_inventory_v2_preflight_at(
+                &value,
+                "device-1",
+                now,
+                MAX_MODEL_INVENTORY_OBSERVATION_AGE_MS
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn rejects_a_caller_freshness_window_that_widens_the_policy_ceiling() {
+        let now = 1_800_000_000_000u64;
+        let stale = payload(now - MAX_MODEL_INVENTORY_OBSERVATION_AGE_MS - 1);
+        assert_eq!(
+            validate_enterprise_inventory_v2_preflight_at(
+                &stale,
+                "device-1",
+                now,
+                MAX_MODEL_INVENTORY_OBSERVATION_AGE_MS + 1
+            ),
+            Err(InventoryV2PreflightError::InvalidFreshnessPolicy)
         );
     }
 
