@@ -1158,3 +1158,12 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - **PR #468 merged** at `3f1664d0e7aba7bbe8a42d5ca7270f16e3bd4ad9` after all exact-head checks passed: Enterprise CI on Windows/macOS/Linux, PostgreSQL 16/17 tenant isolation, CodeQL, Rust dependency audit, SBOM and security watch. The earlier macOS/Windows readiness fixture failures were corrected before the passing head.
 - Stale PR #463 remains closed unmerged as superseded by #469. No production listener, customer identity provider, production PostgreSQL adapter, or independent anchor was added by these merges.
 - The merge commits did not expose a separate post-merge push workflow/status in the connector snapshot; the recorded green evidence is the exact PR-head CI immediately before merge. Continue mainline integration checks on the next code batch.
+
+
+### Duplicate Enterprise backlog branch cleanup — 10 December 2026
+
+- PR #454 was closed unmerged after its 7–9 December customer-hosted integration history was preserved in this register; its serde_json 1.0.157 lockfile changes are already on main in both root and control-plane lockfiles.
+- PR #459 was closed unmerged after verifying its public-local model/runtime fixture and validator are identical on main, the main preflight is newer, and its unique 9 December evidence section was ported here.
+- PR #461 was closed unmerged after preserving its full 9–10 December live evidence history in this register.
+- PR #463 remains closed unmerged as superseded by merged #469. PRs #468/#469 are merged at the commit SHAs above.
+- These closures remove overlapping stale register/dependency branches; no unique code, schema fixture, dependency update or historical evidence was discarded.
