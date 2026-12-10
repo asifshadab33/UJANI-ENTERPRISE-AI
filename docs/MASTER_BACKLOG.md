@@ -227,3 +227,8 @@ Remote worker execution, model distribution and Collective Defence mutations rem
 
 - Enterprise PR #460 head `e3c9b4c55937ce37853a91b5cf26ec921a011f2c` fixes the exact `cargo fmt --check` differences reported on predecessor `7153c726...` in `tenant_transaction.rs` (timeout expression and audit append formatting). Predecessor's Enterprise CI, HTTP adapter, CodeQL, SBOM, RustSec and security-watch status had passed except the HTTP adapter formatting gate. Fresh exact-head CI is required; no pass yet.
 - The earlier cancellation tests' behavioral failures on `29207890...` remain corrected by the private timeout-injected test seam and deterministic pending-future drop probes. The latest head still needs passing test execution.
+
+
+### Follow-up exact-head CI progress — 10 December 2026, 09:15 IST
+
+- Enterprise #460 head `e3c9b4c55937ce37853a91b5cf26ec921a011f2c`: HTTP adapter formatting/test job passed; its dependency audit remained in progress. In Enterprise CI, macOS and Windows policy test jobs passed; Ubuntu and PostgreSQL 16/17 tenant-isolation jobs remained in progress. SBOM, CodeQL and RustSec were in progress/queued; security watch passed. No full pass claimed.
