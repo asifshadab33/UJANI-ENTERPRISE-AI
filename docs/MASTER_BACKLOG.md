@@ -213,3 +213,11 @@ Remote worker execution, model distribution and Collective Defence mutations rem
 - Enterprise #462 exact head `f51df11b490b493170f95b5061c310848683fbe9` passed all six workflows and is ready for independent review; automated full review requested. No human independent review or merge recorded.
 - Enterprise #463 latest head `176266b49032281da4d4691823b4a31d5894666d` is a formatting-only correction after the previous head failed `cargo fmt --check`; fresh exact-head workflows are queued/pending. No predecessor results carried forward.
 - Enterprise backlog refresh PR #461 carries these updates on its docs branch; its own checks were queued/in progress. The default-branch backlog has not changed until this documentation PR is reviewed and merged.
+
+
+## 10 December 2026 — latest Enterprise CI snapshot
+
+- PR #460 latest head `7153c72698d9d7774b220d92f42fa234daa1a6f8`: RustSec and SBOM were in progress; Enterprise CI, HTTP adapter, CodeQL and security watch queued at latest refresh. Predecessor `03b7f4d...` failed only rustfmt; `29207890...` had the previously documented four cancellation-test failures. No exact-head pass claimed yet.
+- PR #462 head `f51df11b490b493170f95b5061c310848683fbe9`: all six exact-head workflows passed, including the post-ready security-watch rerun. Ready for independent review; CodeRabbit review quota reached and no independent review/merge recorded.
+- PR #463 head `176266b49032281da4d4691823b4a31d5894666d`: HTTP adapter, RustSec, SBOM and security watch passed; CodeQL in progress; Enterprise CI queued. Draft/unmerged.
+- PR #461 is the live backlog update branch; its own workflows remain queued/in progress. Default-branch backlog remains unchanged until review/merge.
