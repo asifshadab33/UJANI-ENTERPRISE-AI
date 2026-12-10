@@ -271,5 +271,12 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 ### Enterprise late duplicate and stacked-branch reconciliation
 
 - Duplicate cleanup: Enterprise PR [#458](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/458) was closed unmerged as superseded by [#463](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/463). Comparing both heads against current main showed the only remaining #458 delta was the same response-security-header test in `apps/control-plane/src/lib.rs`; #463 carries it on current main and its exact-head six-workflow set passed. Older #458 lockfile/schema changes are already in current main after identity integration. No code merge occurred.
-- Open-PR inventory after duplicate cleanup: 16 Enterprise PRs and 29 Public PRs. Counts are search snapshots, not merge-ready counts.
+- Open-PR inventory after duplicate cleanup: 17 Enterprise PRs and 29 Public PRs. Counts are search snapshots, not merge-ready counts.
 - PR [#464](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/464) is based on draft PR #452's branch `feat/canonical-customer-lab-evidence-20261207`, not main. The CI workflow's pull_request target branches do not include this stacked branch, so no exact-head workflow or combined status was found for #464. Parent PR #452 head `94b6474868d155e53ca07fe4f7282f3ec86a4ba3` passed six workflows, but its branch is 3 commits behind and diverged from current main `c5ba8056d1aee7160c74d1fbcd72ec84fcf3ec8a` (8 commits ahead, 3 behind). Keep #452/#464 draft and unverified as a combined current-main candidate until the parent is reconciled and the clock fix is validated on a CI-triggering base.
+
+
+### Fresh-main customer-lab readiness port
+
+- Draft PR [#465](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/465), head `2708694a679c54c1daf981755558c0fd7c216bc6`, ports the customer evidence-manifest validator, tests, example manifest and pilot-gate docs onto current `main`. It preserves the current main OIDC/tenant deployment section, carries forward #464's invalid-clock fail-closed guard, and omits lockfile changes because both lockfiles were byte-identical to current main.
+- Exact-head validation has started; at first poll CodeQL and Rust dependency audit were queued. No CI pass is claimed yet. Keep #465 draft pending full exact-head CI and independent review.
+- PRs #452 and #464 remain open temporarily until #465's current-main validation is complete. If #465 fully preserves their unique changes and passes, close the stale/stacked branches as superseded; do not merge them separately.
