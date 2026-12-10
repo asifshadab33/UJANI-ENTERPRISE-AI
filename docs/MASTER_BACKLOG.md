@@ -310,3 +310,10 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Draft PR [#467](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/467), head `4fec4ed4c5d2e7d0b92e6021f6fcff115dccf5ed`, passed exact-head Enterprise CI, customer-hosted HTTP adapter, Rust dependency audit, CodeQL, SBOM and security-sensitive change watch. It is a current-main single-file port and remains draft pending independent review.
 - Older PR #462 was closed unmerged as superseded by #467; the only current-main delta was the same `consent_anchor.rs` timeout/cancellation change. No unique code was discarded.
 - Current open inventory after this cleanup: 16 Enterprise / 32 Public.
+
+
+### Anchor timeout hardening merged
+
+- PR [#467](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/467) merged at `7af30026eacd32177f11530bceff2ccc0bdf9872` after all exact-head Enterprise CI, HTTP adapter, Rust dependency audit, CodeQL, SBOM and security-watch checks passed.
+- The five-second timeout cancels in-flight customer anchor futures and returns fail-closed Unavailable; exact retries must reuse the same tenant/idempotency key and identical checkpoint. It does not supply the independent provider, durable pending/anchored ledger, independent receipt verification or KMS/HSM custody.
+- Older PR #462 was already closed as superseded by #467. Current open inventory: 15 Enterprise / 32 Public.
