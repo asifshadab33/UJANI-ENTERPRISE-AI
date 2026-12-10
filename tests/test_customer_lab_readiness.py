@@ -70,6 +70,21 @@ class CustomerLabReadinessTests(unittest.TestCase):
         self.assertTrue(any("is not verified" in error for error in errors))
         self.assertFalse(operational_evidence_ready(manifest, self.NOW, lambda _record: True))
 
+    def test_evidence_manifest_record_count_is_bounded_before_verification(self):
+        manifest = self.manifest()
+        manifest["evidence"].extend([dict(manifest["evidence"][0])] * 2)
+        calls = []
+        errors = validate_evidence_manifest(manifest, self.NOW)
+        self.assertTrue(any("exceeds the maximum" in error for error in errors))
+        self.assertFalse(
+            operational_evidence_ready(
+                manifest,
+                self.NOW,
+                lambda record: calls.append(record) or True,
+            )
+        )
+        self.assertEqual(calls, [], "oversized manifests must be rejected before artifact verification")
+
     def test_duplicate_controls_and_malformed_digests_are_rejected(self):
         manifest = self.manifest()
         duplicate = dict(manifest["evidence"][0])
