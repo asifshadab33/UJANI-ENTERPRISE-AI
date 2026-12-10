@@ -723,6 +723,78 @@ mod tests {
         assert_eq!(*events.lock().unwrap(), vec!["load", "rollback"]);
     }
 
+    struct BeginFutureDropProbe(Arc<AtomicBool>);
+
+    impl Drop for BeginFutureDropProbe {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    struct PendingBeginFactory {
+        started: Arc<AtomicBool>,
+        dropped: Arc<AtomicBool>,
+    }
+
+    impl TenantOverviewTransactionFactory for PendingBeginFactory {
+        fn begin<'a>(
+            &'a self,
+            _principal: &'a VerifiedPrincipal,
+        ) -> TransactionFuture<
+            'a,
+            Result<Box<dyn TenantOverviewTransaction + 'a>, TenantTransactionError>,
+        > {
+            let started = Arc::clone(&self.started);
+            let dropped = Arc::clone(&self.dropped);
+            Box::pin(async move {
+                let _drop_probe = BeginFutureDropProbe(dropped);
+                started.store(true, Ordering::SeqCst);
+                std::future::pending::<
+                    Result<Box<dyn TenantOverviewTransaction + 'a>, TenantTransactionError>,
+                >()
+                .await
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn stalled_begin_times_out_and_drops_the_pending_factory_future() {
+        let factory = PendingBeginFactory {
+            started: Arc::new(AtomicBool::new(false)),
+            dropped: Arc::new(AtomicBool::new(false)),
+        };
+        let result = read_audited_tenant_overview(&factory, &principal(), 1_000).await;
+        assert_eq!(
+            result,
+            Err(TenantTransactionBoundaryError::OperationTimedOut)
+        );
+        assert!(factory.started.load(Ordering::SeqCst));
+        assert!(factory.dropped.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn caller_cancellation_drops_the_pending_transaction_begin_future() {
+        let factory = PendingBeginFactory {
+            started: Arc::new(AtomicBool::new(false)),
+            dropped: Arc::new(AtomicBool::new(false)),
+        };
+        let started = Arc::clone(&factory.started);
+        let dropped = Arc::clone(&factory.dropped);
+        let task = tokio::spawn(async move {
+            read_audited_tenant_overview(&factory, &principal(), 1_000).await
+        });
+        tokio::time::timeout(Duration::from_secs(1), async {
+            while !started.load(Ordering::SeqCst) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("transaction begin should start");
+        task.abort();
+        let _ = task.await;
+        assert!(dropped.load(Ordering::SeqCst));
+    }
+
     #[tokio::test]
     async fn cancellation_during_audit_append_rolls_back_before_returning() {
         let mut f = factory("tenant-a", Ok(valid_overview()), false);
