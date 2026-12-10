@@ -52,6 +52,15 @@ class CustomerLabReadinessTests(unittest.TestCase):
         self.assertFalse(operational_evidence_ready(manifest, self.NOW, lambda _record: "verified"))
         self.assertFalse(operational_evidence_ready(manifest, self.NOW, lambda _record: 1 / 0))
 
+    def test_invalid_validation_clock_fails_closed_without_raising(self):
+        manifest = self.manifest()
+        for invalid_now in (None, 0, -1, True, "2000000", 2_000_000.0):
+            with self.subTest(now_unix_ms=invalid_now):
+                self.assertTrue(validate_evidence_manifest(manifest, invalid_now))
+                self.assertFalse(
+                    operational_evidence_ready(manifest, invalid_now, lambda _record: True)
+                )
+
     def test_stale_or_unverified_evidence_blocks_readiness(self):
         manifest = self.manifest()
         manifest["evidence"][0]["expires_at_unix_ms"] = self.NOW
