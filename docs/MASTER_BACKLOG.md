@@ -165,3 +165,11 @@ Post-merge Public main CI `46034270356` and CodeQL `46034270571` were still queu
 - PR #469 is now **ready for review** at `7ce0a82019b873d1a16736f58ce01180d5b257d9`. Exact-head Enterprise CI, PostgreSQL 16/17 tenant isolation, customer-hosted HTTP adapter tests, CodeQL, Rust dependency audit, SBOM and security-sensitive change watch all passed.
 - Stale draft PR #463 was closed unmerged as superseded by #469; it was two commits ahead/four behind current main and its only unique response-header test/comment changes are in #469.
 - Neither PR was merged. They are small, independently scoped review candidates; no production deployment is implied.
+
+
+### Verified Enterprise integration — 10 December 2026
+
+- **PR #469 merged** at `344de4b33e45932c9566bc61f90cc97950ecd44a` after all exact-head checks passed: Enterprise CI on Windows/macOS/Linux, PostgreSQL 16/17 tenant isolation, customer-hosted HTTP adapter tests, CodeQL, Rust dependency audit, SBOM and security watch.
+- **PR #468 merged** at `3f1664d0e7aba7bbe8a42d5ca7270f16e3bd4ad9` after all exact-head checks passed: Enterprise CI on Windows/macOS/Linux, PostgreSQL 16/17 tenant isolation, CodeQL, Rust dependency audit, SBOM and security watch. The earlier macOS/Windows readiness fixture failures were corrected before the passing head.
+- Stale PR #463 remains closed unmerged as superseded by #469. No production listener, customer identity provider, production PostgreSQL adapter, or independent anchor was added by these merges.
+- The merge commits did not expose a separate post-merge push workflow/status in the connector snapshot; the recorded green evidence is the exact PR-head CI immediately before merge. Continue mainline integration checks on the next code batch.
