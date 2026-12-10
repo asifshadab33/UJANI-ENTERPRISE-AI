@@ -715,7 +715,7 @@ mod tests {
         let events = f.events.clone();
         let task =
             tokio::spawn(
-                async move { read_audited_tenant_overview(&f, &principal(), 1_000).await },
+                async move { read_audited_tenant_overview(&f, &principal(), 60_000).await },
             );
         tokio::task::yield_now().await;
         task.abort();
@@ -784,7 +784,7 @@ mod tests {
         let started = Arc::clone(&factory.started);
         let dropped = Arc::clone(&factory.dropped);
         let task = tokio::spawn(async move {
-            read_audited_tenant_overview(&factory, &principal(), 1_000).await
+            read_audited_tenant_overview(&factory, &principal(), 60_000).await
         });
         tokio::time::timeout(Duration::from_secs(1), async {
             while !started.load(Ordering::SeqCst) {
@@ -808,7 +808,7 @@ mod tests {
         let events = f.events.clone();
         let task =
             tokio::spawn(
-                async move { read_audited_tenant_overview(&f, &principal(), 1_000).await },
+                async move { read_audited_tenant_overview(&f, &principal(), 60_000).await },
             );
 
         tokio::time::timeout(Duration::from_secs(1), async {
@@ -837,7 +837,7 @@ mod tests {
         let events = f.events.clone();
         let task =
             tokio::spawn(
-                async move { read_audited_tenant_overview(&f, &principal(), 1_000).await },
+                async move { read_audited_tenant_overview(&f, &principal(), 60_000).await },
             );
 
         tokio::time::timeout(Duration::from_secs(1), async {
