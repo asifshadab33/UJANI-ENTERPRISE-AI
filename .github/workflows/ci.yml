@@ -383,6 +383,33 @@ jobs:
         run: |
           "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < scripts/test_operator_subject_identity_lookup.sql
 
+      - name: Apply tenant-bound operator overview audit append function
+        env:
+          PGPASSWORD: postgres
+        run: |
+          "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < migrations/0022_operator_overview_audit_append.sql
+      - name: Verify runtime operator audit append and hash-chain protections
+        env:
+          PGPASSWORD: postgres
+        run: |
+          "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < scripts/test_operator_overview_audit_append.sql
+
+      - name: Seed legacy runtime-role ADMIN OPTION for forward-migration regression
+        env:
+          PGPASSWORD: postgres
+        run: |
+          "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --command "GRANT ujani_runtime TO ujani_service WITH ADMIN OPTION"
+      - name: Remove runtime-role delegation privilege
+        env:
+          PGPASSWORD: postgres
+        run: |
+          "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < migrations/0023_runtime_role_no_admin_option.sql
+      - name: Verify runtime-role membership cannot be delegated
+        env:
+          PGPASSWORD: postgres
+        run: |
+          "$PSQL_BIN" --username postgres --dbname ujani_test --set ON_ERROR_STOP=1 --file - < scripts/test_runtime_role_login_boundary.sql
+
       - name: Apply narrow pre-tenant OIDC membership resolver
         env:
           PGPASSWORD: postgres
