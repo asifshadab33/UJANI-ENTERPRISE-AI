@@ -127,3 +127,13 @@ Migration 0021 adds the exact issuer+subject lookup index. Migration 0024 adds t
 See [OIDC login and authoritative membership](OIDC-LOGIN-AND-AUTHORITATIVE-MEMBERSHIP.md) for the full protocol sequence and remaining implementation gates.
 
 **Important:** migration 0024 does not implement OIDC discovery/JWKS verification, authorization-code callback, PKCE/state/nonce storage, concrete PostgreSQL repository code, session cookie endpoints or a deployable listener. Those remain explicit P0 implementation tasks.
+
+## Operational evidence manifest and pilot gate
+
+The repository uses `scripts/customer_lab_readiness.py` and `tests/test_customer_lab_readiness.py` as the single customer-lab readiness authority. Each required control has a separate manifest record with an opaque artifact reference, SHA-256 digest, observation/expiry times, verifier identity and verification method.
+
+The required controls include customer-controlled deployment, OIDC/JWKS and authoritative tenant membership, PostgreSQL tenant isolation and transaction rollback, durable audit and independent monotonic anchor, protected key custody and rotation, dual consent, authenticated telemetry and lease lifecycle, TLS/secrets, backup/restore, monitoring, incident response, cross-platform CI, independent review and customer sign-off. Additional explicit controls cover secure HTTP session/CSRF/origin/security headers, tenant-context cleanup before pooled connection reuse, consent-withdrawal lease revocation, operational rollback recovery, resource admission/owner opt-out, and device identity/revocation.
+
+The validator rejects duplicate/unknown controls, malformed hashes, stale/future evidence, invalid verifier identity and incomplete evidence. Its operational readiness function requires an injected trusted artifact verifier and fails closed if the verifier is absent, rejects an artifact or errors. Structural validation does not authenticate evidence by itself; independent customer/reviewer verification remains mandatory. The empty example manifest cannot pass readiness.
+
+Engineering CI and synthetic fixtures do not satisfy production OIDC, KMS/HSM, external anchor, customer deployment, backup/restore or customer sign-off. No production deployment, remote execution or Collective Defence enablement is implied.
