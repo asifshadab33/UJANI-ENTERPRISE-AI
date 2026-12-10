@@ -1912,5 +1912,4 @@ mod tests {
             assert_eq!(headers.get(VARY).unwrap(), "Cookie");
         }
     }
-
 }
