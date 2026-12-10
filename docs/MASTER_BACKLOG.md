@@ -1,6 +1,6 @@
 # UJANI Consolidated Master Backlog — Enterprise AI
 
-**Live reconciliation:** 10 December 2026. Default branch `main` at `222667727ffd853dfab171e7ac89e6f2dcddc108`. This is an implementation/evidence snapshot, not a production-readiness claim.
+**Live reconciliation:** 10 December 2026. Default branch `main` at `3ef46218dec788c442a52e487f4edb30bbcc164d`. This is an implementation/evidence snapshot, not a production-readiness claim.
 
 ## Product boundary
 
@@ -1183,8 +1183,8 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 
 ### Current repository and CI evidence
 
-- Enterprise `main`: `222667727ffd853dfab171e7ac89e6f2dcddc108`.
-- Main push workflows on this exact SHA: Enterprise CI `48527209894` passed; CodeQL `48527209776` passed; SBOM `48527209905` passed; Rust dependency security audit `48527209875` passed.
+- Enterprise `main`: `3ef46218dec788c442a52e487f4edb30bbcc164d` (PR #473 merge).
+- The parent main SHA `222667727ffd853dfab171e7ac89e6f2dcddc108` had Enterprise CI, CodeQL, SBOM and RustSec pass. Fresh push workflows on the new main SHA (`48546785646`, `48546785863`, `48546785588`, `48546785653`) were queued at this update; do not carry parent checks forward as exact-head verification.
 - Public AI `main`: `ee0c4f485f553c0b2d1ed175dd7d6f5e066c9950`; exact-SHA CI `48527198248`, CodeQL `48527198288` and SBOM `48527198400` passed.
 - These main-branch checks do not establish production deployment, physical-device verification or complete user workflows.
 
@@ -1192,14 +1192,14 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 
 | PR | Exact head | Current finding | Decision |
 |---|---|---|---|
-| [#456](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/456) | `8647cd3b4cef4ef7269da4ecb30d712383a72f37` | CI, CodeQL and SBOM passed; RustSec `47818349891` failed on two serde_json 1.0.154 advisories. The PR is 11 commits behind current main. | Do not merge. Rebase/resolve with Cargo tooling and pass exact-head RustSec first. |
+| [#456](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/456) | `04800f4cf572ce5048a419a4678f1356fc249388` | Rebased onto pre-#473 main; CI, CodeQL, SBOM, RustSec and security watch passed. After #473 merged, current main advanced to `3ef462...`; #456 needs a fresh rebase and exact-head rerun. | Do not merge until rebase and all required checks pass on the new unchanged head. |
 | [#440](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/440) | `e22367b45be320a83298c9b3792777a4e5d5e829` | Its body references #452, but #452 closed unmerged. PR #468 subsequently merged as `3f1664d0e7aba7bbe8a42d5ca7270f16e3bd4ad9` and changes the same readiness script/test/docs paths plus a sample evidence manifest. | Do not merge #440 as a second readiness authority. Its remaining unique delta versus #468 has not been proven redundant; keep open pending exact diff review. |
 | [#434](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/434) | `166d2efe10227736c2dd3b04dab17c011d04018d` | Documentation/contract integrity only; 15 commits behind current main. It does not implement OIDC, PostgreSQL runtime persistence or live inventory intake. | Do not merge without rebasing and fresh exact-head checks. |
 | [#399](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/399) | `edfab4adcd2b46f5c5459c7a39f5dd764e632d3d` | Draft Dependabot AES-GCM update; not a substitute for OS-keyring provider integration testing. | Keep separate; review current dependency graph and compatibility. |
 
-Current main dependency status: Enterprise `main` at `222667727ffd853dfab171e7ac89e6f2dcddc108` contains `serde_json 1.0.157` and `pin-project-lite 0.2.19` (Cargo.lock blob `39573b55e0132661a8be608050f9e72144b1cd3f`). PR [#456](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/456) has now been rebased to exact head `04800f4cf572ce5048a419a4678f1356fc249388`, one commit ahead and zero behind current main. Its generated lockfile has `serde_json 1.0.157`, `pin-project-lite 0.2.19` and `sha2 0.11.3`. On that exact head Enterprise CI, RustSec, SBOM and security-sensitive change watch passed; CodeQL remained in progress at the time of this register update. Do not merge until CodeQL passes and the head remains unchanged.
+Current main dependency status: Enterprise `main` at `3ef46218dec788c442a52e487f4edb30bbcc164d` inherits `serde_json 1.0.157` and `pin-project-lite 0.2.19` (Cargo.lock blob `39573b55e0132661a8be608050f9e72144b1cd3f`). PR #456's rebased head `04800f4cf572ce5048a419a4678f1356fc249388` contains those versions plus `sha2 0.11.3`; all five observed checks passed on that exact head before #473 changed main. A fresh `@dependabot rebase` has been requested onto `3ef462...`; do not reuse the previous green checks after the base advances.
 
-Current main still contains the unmaintained `zbus_names 3.0.0`, `zvariant 4.2.0` and `zvariant_derive 4.2.0` warnings in the OS keyring/Secret Service path. Issue [#414](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/414) records the exact findings. Dependabot also reported missing configured labels (`dependencies`, `rust`, `ci`) in `.github/dependabot.yml`; draft PR [#473](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/473), head `dd5edf28e09ff2667803cd9217599537f313e33b`, removes those optional label settings while preserving schedules and CodeQL grouping. Its CI, RustSec, SBOM and security watch passed; CodeQL was still in progress. Keep it separate from the #456 dependency update.
+The Dependabot label configuration correction is merged as PR #473 -> `3ef46218dec788c442a52e487f4edb30bbcc164d`. It removes optional labels that did not exist while preserving weekly schedules and CodeQL grouping. Current main still has the unmaintained `zbus_names 3.0.0`, `zvariant 4.2.0` and `zvariant_derive 4.2.0` warnings in the OS keyring/Secret Service path; these remain tracked in issue [#414](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/414).
 ### P0 authenticated service and transaction boundary
 
 The current `apps/control-plane/src/tenant_transaction.rs` contains a provider-neutral verified-principal / transaction / audited-read composition and tests for cancellation, timeout, rollback, audit failure, commit ambiguity, tenant mismatch and expired principals. The HTTP router supports injected async service ports and bounded telemetry ingress.
