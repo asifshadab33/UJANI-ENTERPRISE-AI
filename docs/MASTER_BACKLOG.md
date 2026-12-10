@@ -317,3 +317,11 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - PR [#467](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/467) merged at `7af30026eacd32177f11530bceff2ccc0bdf9872` after all exact-head Enterprise CI, HTTP adapter, Rust dependency audit, CodeQL, SBOM and security-watch checks passed.
 - The five-second timeout cancels in-flight customer anchor futures and returns fail-closed Unavailable; exact retries must reuse the same tenant/idempotency key and identical checkpoint. It does not supply the independent provider, durable pending/anchored ledger, independent receipt verification or KMS/HSM custody.
 - Older PR #462 was already closed as superseded by #467. Current open inventory: 15 Enterprise / 32 Public.
+
+
+### Migration sequence restored — current status
+
+- PR #466 merged at `1d686bb0edf25c2091cbbf1e60258cc0b52b5119`. The current main migration chain now includes 0021 identity lookup → 0022 tenant-bound audit append → 0023 runtime-role ADMIN OPTION revocation → 0024 OIDC membership resolver, with PostgreSQL 16/17 CI and static validator order checks.
+- Older PRs #447 and #449 were closed unmerged as superseded by #466; all unique migration/test/CI/validator changes were ported. PR #462 was closed as superseded by merged #467. PR #453 and #460 are also merged.
+- PR #465's current-main predecessor head passed all exact-head CI/adapter/PostgreSQL/CodeQL/dependency/SBOM/security checks, but its branch is stale and overlaps the deployment doc updated by #466. Re-port its evidence-manifest script, tests, example JSON and documentation section onto the post-#466 main before merge; keep #452/#464 open until that fresh port validates.
+- Current open PR inventory after #466 merge and #447/#449 closure: 12 Enterprise / 32 Public.
