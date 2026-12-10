@@ -1185,7 +1185,7 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 
 - Enterprise `main`: `3ef46218dec788c442a52e487f4edb30bbcc164d` (PR #473 merge).
 - The parent main SHA `222667727ffd853dfab171e7ac89e6f2dcddc108` had Enterprise CI, CodeQL, SBOM and RustSec pass. Fresh push workflows on the new main SHA (`48546785646`, `48546785863`, `48546785588`, `48546785653`) were queued at this update; do not carry parent checks forward as exact-head verification.
-- Public AI `main`: `ee0c4f485f553c0b2d1ed175dd7d6f5e066c9950`; exact-SHA CI `48527198248`, CodeQL `48527198288` and SBOM `48527198400` passed.
+- Public AI `main`: `55d039ad3d4dea46909f29482e36c4e493e4ebdf` after PR #609 merged. PR #609 exact head `330195a6854ba8cd3d7df2ff7b913759f799c29e` passed CI, CodeQL, SBOM, Android, installer-size and security watch before merge; fresh push workflows on the squash merge SHA must be read separately.
 - These main-branch checks do not establish production deployment, physical-device verification or complete user workflows.
 
 ### Enterprise open-PR reconciliation
@@ -1218,7 +1218,7 @@ The shared model/runtime inventory v2 JSON Schema remains byte-identical in Publ
 
 ### Cross-repository work in progress
 
-Public PR #610 is the current native IPC policy/receipt hardening batch under issue #120. Its original exact head `ec9099f5ec3c64809829407ddfa904b272ef7065` failed CI, filesystem handle-race compilation and native IPC sensitive-boundary checks. The current head is `b2bb4f7d118a27e97a72a1d7b442f335cb96c05c`. Follow-up commits fixed the missing test import, updated the source-order guards for the model-aware folder capability snapshot helper, added an explicit `file.analyze_text` policy check before opening the native picker and after selection before filesystem traversal, and added a negative regression for removal of the analysis gate. The latest exact-head workflows were newly triggered and remain pending/in progress; do not mark #610 verified until all required checks pass. No shared wire-contract change is part of this work.
+Public PR #610 is the current native IPC policy/receipt hardening batch under issue #120. Its original exact head `ec9099f5ec3c64809829407ddfa904b272ef7065` failed CI, filesystem handle-race compilation and native IPC sensitive-boundary checks. The current head is `434fcfe66a690f4816f9dc8dd4d5b123c7926552`. Follow-up commits fixed the missing test import, updated the source-order guards for the model-aware folder capability snapshot helper, added an explicit `file.analyze_text` policy check before opening the native picker and after selection before filesystem traversal, and added a negative regression for removal of the analysis gate. After #609 merged as `55d039ad3d4dea46909f29482e36c4e493e4ebdf`, #610 received a two-parent merge commit with current main as its second parent; comparison is zero commits behind. All prior #610 checks are superseded; fresh exact-head workflows on `434fcfe...` must pass before merge. No shared wire-contract change is part of this work.
 
 ### Evidence labels
 
