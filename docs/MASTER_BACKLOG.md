@@ -1,6 +1,6 @@
 # UJANI Consolidated Master Backlog — Enterprise AI
 
-**Live reconciliation:** 27 November 2026. Default branch `main` at `da1f994843d650d61aaa6059852da7fc2dfcb453`. This is an implementation/evidence snapshot, not a production-readiness claim.
+**Live reconciliation:** 10 December 2026. Default branch `main` at `3ef46218dec788c442a52e487f4edb30bbcc164d`. This is an implementation/evidence snapshot, not a production-readiness claim.
 
 ## Product boundary
 
@@ -1177,3 +1177,55 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - PRs #468 and #469 are merged at `3f1664d0e7aba7bbe8a42d5ca7270f16e3bd4ad9` and `344de4b33e45932c9566bc61f90cc97950ecd44a`; their exact-head CI, database isolation, adapter, CodeQL, dependency and SBOM checks passed before merge.
 - Remaining open PRs at this snapshot: #456 dependency update, #440 operational evidence gates, #434 shared-contract/customer-identity documentation, and #399 dependency update.
 - Issues #353/#356 remain open. Customer IdP/OIDC configuration, live PostgreSQL service composition, independent trust anchor/key custody and customer lab validation are not available from repository-only work. Remote execution remains disabled; Enterprise is still pre-alpha, not production-ready.
+
+
+## Live evidence refresh — 10 December 2026
+
+### Current repository and CI evidence
+
+- Enterprise `main`: `3ef46218dec788c442a52e487f4edb30bbcc164d` (PR #473 merge).
+- The parent main SHA `222667727ffd853dfab171e7ac89e6f2dcddc108` had Enterprise CI, CodeQL, SBOM and RustSec pass. Fresh push workflows on the new main SHA (`48546785646`, `48546785863`, `48546785588`, `48546785653`) were queued at this update; do not carry parent checks forward as exact-head verification.
+- Public AI `main`: `55d039ad3d4dea46909f29482e36c4e493e4ebdf` after PR #609 merged. PR #609 exact head `330195a6854ba8cd3d7df2ff7b913759f799c29e` passed CI, CodeQL, SBOM, Android, installer-size and security watch before merge; fresh push workflows on the squash merge SHA must be read separately.
+- These main-branch checks do not establish production deployment, physical-device verification or complete user workflows.
+
+### Enterprise open-PR reconciliation
+
+| PR | Exact head | Current finding | Decision |
+|---|---|---|---|
+| [#456](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/456) | `aed370c097c2a596f9c6b134a494f9a919902d84` | Two-parent merge commit includes current main `3ef462...`; two commits ahead, zero behind, only `Cargo.lock` differs. Fresh exact-head workflows queued. | Do not merge until all required checks pass on this unchanged head. |
+| [#440](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/440) | `e22367b45be320a83298c9b3792777a4e5d5e829` | Its body references #452, but #452 closed unmerged. PR #468 subsequently merged as `3f1664d0e7aba7bbe8a42d5ca7270f16e3bd4ad9` and changes the same readiness script/test/docs paths plus a sample evidence manifest. | Do not merge #440 as a second readiness authority. Its remaining unique delta versus #468 has not been proven redundant; keep open pending exact diff review. |
+| [#434](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/434) | `166d2efe10227736c2dd3b04dab17c011d04018d` | Documentation/contract integrity only; 15 commits behind current main. It does not implement OIDC, PostgreSQL runtime persistence or live inventory intake. | Do not merge without rebasing and fresh exact-head checks. |
+| [#399](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/399) | `edfab4adcd2b46f5c5459c7a39f5dd764e632d3d` | Draft Dependabot AES-GCM update; not a substitute for OS-keyring provider integration testing. | Keep separate; review current dependency graph and compatibility. |
+
+Current main dependency status: Enterprise `main` at `3ef46218dec788c442a52e487f4edb30bbcc164d` inherits `serde_json 1.0.157` and `pin-project-lite 0.2.19` (Cargo.lock blob `39573b55e0132661a8be608050f9e72144b1cd3f`). PR #456 now has a two-parent merge commit `aed370c097c2a596f9c6b134a494f9a919902d84` with current main as its second parent; its generated lockfile contains `serde_json 1.0.157`, `pin-project-lite 0.2.19` and `sha2 0.11.3`. The new exact-head CI, RustSec, SBOM and security-watch runs were newly queued, with CodeQL also queued; do not reuse prior green checks.
+
+The Dependabot configuration correction is merged as PR #473 -> `3ef46218dec788c442a52e487f4edb30bbcc164d`. It removes optional labels that did not exist while preserving weekly schedules and CodeQL grouping. Current main still has the unmaintained `zbus_names 3.0.0`, `zvariant 4.2.0` and `zvariant_derive 4.2.0` warnings in the OS keyring/Secret Service path; these remain tracked in issue [#414](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/414).
+### P0 authenticated service and transaction boundary
+
+The current `apps/control-plane/src/tenant_transaction.rs` contains a provider-neutral verified-principal / transaction / audited-read composition and tests for cancellation, timeout, rollback, audit failure, commit ambiguity, tenant mismatch and expired principals. The HTTP router supports injected async service ports and bounded telemetry ingress.
+
+Still not implemented on current main:
+- Production PostgreSQL pool/repository adapter and a deployable server composition root/listener.
+- Production OIDC/JWKS verifier and authenticated identity-to-tenant deployment binding.
+- Authenticated telemetry service wired to a durable tenant-scoped transaction that verifies signatures, current trust, both consent authorities, replay/generation/sequence and commits sample plus audit atomically.
+- Production external monotonic anti-rollback provider and deployment-grade key-provider configuration.
+
+The transaction interfaces and fakes are not production PostgreSQL evidence. The HTTP router and telemetry service traits are not a deployed authenticated service. Keep issue #90 and #353 open; no worker dispatch or remote execution.
+
+### Model/runtime inventory compatibility
+
+The shared model/runtime inventory v2 JSON Schema remains byte-identical in Public and Enterprise (blob `6f1d5a6dd3b70a4b5e78203a20a67b71ed35a489`). Enterprise has `model_inventory_v2_ingest.rs` and `model_inventory_v2_preflight.rs` on current main: they strict-parse raw JSON, authenticate the enrolled device, check current owner opt-in, enforce the Enterprise consent/privacy envelope and reject stale/future nested evidence. They explicitly do not consume replay state or persist inventory; the host service must still validate the full shared JSON Schema and atomically re-check tenant, key generation, owner-consent generation, administrator authorisation and replay while storing inventory plus audit. Enterprise's legacy typed matcher in `model_inventory.rs` still declares schema version 1 and lacks the v2 `collection_context`, platform/hardware evidence and structured capability evidence shape. Therefore v2 intake is partially implemented, not a full typed v2 consumer or complete durable service. Keep the v1 matcher isolated; implement a separate v2 typed projection/validator with full-schema parity and regression fixtures before connecting operator views. No prompts, model contents, user files or unnecessary activity may enter inventory.
+
+### Cross-repository work in progress
+
+Public PR #610 is the current native IPC policy/receipt hardening batch under issue #120. Its original exact head `ec9099f5ec3c64809829407ddfa904b272ef7065` failed CI, filesystem handle-race compilation and native IPC sensitive-boundary checks. The current head is `434fcfe66a690f4816f9dc8dd4d5b123c7926552`. Follow-up commits fixed the missing test import, updated the source-order guards for the model-aware folder capability snapshot helper, added an explicit `file.analyze_text` policy check before opening the native picker and after selection before filesystem traversal, and added a negative regression for removal of the analysis gate. After #609 merged as `55d039ad3d4dea46909f29482e36c4e493e4ebdf`, #610 received a two-parent merge commit with current main as its second parent; comparison is zero commits behind. All prior #610 checks are superseded; fresh exact-head workflows on `434fcfe...` must pass before merge. No shared wire-contract change is part of this work.
+
+### Evidence labels
+
+- **Implemented:** code exists; no test claim implied.
+- **Unit-tested:** focused tests passed in a named test run.
+- **CI-verified:** required hosted checks passed on the exact current commit SHA.
+- **Integration-verified:** complete cross-component workflow passed.
+- **Device-verified:** real enrolled endpoint and protected host passed.
+- **Blocked:** required credentials, customer decisions, infrastructure or physical-device evidence is missing.
+- **Release-ready:** all applicable gates have evidence; not asserted for either product.
