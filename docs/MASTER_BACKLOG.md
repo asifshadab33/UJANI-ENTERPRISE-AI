@@ -221,3 +221,9 @@ Remote worker execution, model distribution and Collective Defence mutations rem
 - PR #462 head `f51df11b490b493170f95b5061c310848683fbe9`: all six exact-head workflows passed, including the post-ready security-watch rerun. Ready for independent review; CodeRabbit review quota reached and no independent review/merge recorded.
 - PR #463 head `176266b49032281da4d4691823b4a31d5894666d`: HTTP adapter, RustSec, SBOM and security watch passed; CodeQL in progress; Enterprise CI queued. Draft/unmerged.
 - PR #461 is the live backlog update branch; its own workflows remain queued/in progress. Default-branch backlog remains unchanged until review/merge.
+
+
+## 10 December 2026 — transaction cancellation regression formatting correction
+
+- Enterprise PR #460 head `e3c9b4c55937ce37853a91b5cf26ec921a011f2c` fixes the exact `cargo fmt --check` differences reported on predecessor `7153c726...` in `tenant_transaction.rs` (timeout expression and audit append formatting). Predecessor's Enterprise CI, HTTP adapter, CodeQL, SBOM, RustSec and security-watch status had passed except the HTTP adapter formatting gate. Fresh exact-head CI is required; no pass yet.
+- The earlier cancellation tests' behavioral failures on `29207890...` remain corrected by the private timeout-injected test seam and deterministic pending-future drop probes. The latest head still needs passing test execution.
