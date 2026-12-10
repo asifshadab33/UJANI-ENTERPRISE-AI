@@ -1177,3 +1177,12 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - PRs #468 and #469 are merged at `3f1664d0e7aba7bbe8a42d5ca7270f16e3bd4ad9` and `344de4b33e45932c9566bc61f90cc97950ecd44a`; their exact-head CI, database isolation, adapter, CodeQL, dependency and SBOM checks passed before merge.
 - Remaining open PRs at this snapshot: #456 dependency update, #440 operational evidence gates, #434 shared-contract/customer-identity documentation, and #399 dependency update.
 - Issues #353/#356 remain open. Customer IdP/OIDC configuration, live PostgreSQL service composition, independent trust anchor/key custody and customer lab validation are not available from repository-only work. Remote execution remains disabled; Enterprise is still pre-alpha, not production-ready.
+
+
+## Dependency integration update — 10 December 2026
+
+- PR #456 (`sha2 0.11.1 → 0.11.3`) was merged by squash as `7ce04bde08a1a0c516abbf7203bde51a72256fb0`. The PR contained only the generated `Cargo.lock` update (4 additions / 4 deletions); exact-head Enterprise CI, CodeQL, Rust dependency audit, SBOM and security-sensitive change-watch workflows all passed before merge.
+- The post-merge main push workflow set is separate evidence: Enterprise CI and CodeQL were queued; SBOM and Rust dependency audit were in progress at the latest poll. Do not carry PR-head results forward as post-merge results.
+- Enterprise `main` is now exactly `7ce04bde08a1a0c516abbf7203bde51a72256fb0` at this reconciliation. The sha2 change does not resolve the separate unmaintained Secret Service/keyring dependency findings tracked by #414.
+- P0 product blockers remain unchanged: production customer OIDC/JWKS and service composition (#353), independently administered monotonic anti-rollback authority and protected key custody (#356), and a concrete customer-hosted PostgreSQL pool/transaction/audit adapter. Remote worker dispatch, lease dispatch and autonomous response remain disabled.
+- The existing draft #472 backlog refresh was based on the pre-merge main SHA `3ef46218dec788c442a52e487f4edb30bbcc164d`; this fresh-main register update supersedes its baseline. Do not merge the stale register branch without reconciling the new merge SHA and post-merge workflow results.
