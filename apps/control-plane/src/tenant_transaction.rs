@@ -202,12 +202,10 @@ where
         return Err(TenantTransactionBoundaryError::TenantContextMismatch);
     }
 
-    let load_result = tokio::time::timeout(
-        step_timeout,
-        transaction.load_tenant_overview(now_unix_ms),
-    )
-    .await
-    .map_err(|_| TenantTransactionBoundaryError::OperationTimedOut)?;
+    let load_result =
+        tokio::time::timeout(step_timeout, transaction.load_tenant_overview(now_unix_ms))
+            .await
+            .map_err(|_| TenantTransactionBoundaryError::OperationTimedOut)?;
     let overview = match load_result {
         Ok(overview) => overview,
         Err(_) => {
@@ -239,7 +237,14 @@ where
         OperatorAuditOutcome::InvalidOverview
     };
 
-    append_audit(transaction.as_mut(), principal, now_unix_ms, outcome, step_timeout).await?;
+    append_audit(
+        transaction.as_mut(),
+        principal,
+        now_unix_ms,
+        outcome,
+        step_timeout,
+    )
+    .await?;
     commit_transaction(transaction, step_timeout).await?;
 
     if !valid {
