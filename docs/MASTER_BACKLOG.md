@@ -240,3 +240,29 @@ Remote worker execution, model distribution and Collective Defence mutations rem
 - PR #463 HTTP response security-header regression: exact head `176266b49032281da4d4691823b4a31d5894666d`; all six returned exact-head workflows completed successfully (Enterprise CI, HTTP adapter, Rust dependency audit, SBOM, CodeQL and security watch). HSTS remains a trusted TLS-terminator responsibility.
 - PR #464 hardens the canonical customer-lab evidence validator: reject invalid clock inputs (including bool/float/string/zero/negative) and fail closed without raising; regression tests added. It is stacked on PR #452's branch `feat/canonical-customer-lab-evidence-20261207` to avoid duplicating that not-yet-merged feature. Head `593288c5a182f1c35c13738ccf3d34505476ca9b`; exact-head workflows had not yet appeared at this register update.
 - No production OIDC/JWKS adapter, PostgreSQL repository/pool integration, protected key custody, external monotonic anchor or customer deployment is claimed. Remote execution and Collective Defence remain disabled.
+
+
+## 10 December 2026 — late exact-head integration and dependency audit
+
+Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open-PR inventory, not a merge-ready count.
+
+### Merged foundations confirmed
+
+- Enterprise PR [#451](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/451) merged at `0a208447f121de7c785bde2bfe08471314944eb1`. It adds the asynchronous tenant-scoped operator overview transaction boundary, bounded transaction phases and fake-backed cancellation/rollback/audit/commit-outcome tests. It remains an interface/reference composition, not a production PostgreSQL repository, pool or customer-hosted service.
+- Enterprise PR [#455](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/455) merged at `c5ba8056d1aee7160c74d1fbcd72ec84fcf3ec8a`. It adds the least-privilege OIDC membership resolver and asynchronous membership repository contract with SQL/RLS regressions. It does not supply OIDC discovery/JWKS verification, callback/state/nonce/PKCE persistence, session endpoints, concrete PostgreSQL repository/pool, deployable service composition or live customer IdP integration.
+
+### Exact-head open PR evidence
+
+- PR [#460](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/460), head `e3c9b4c55937ce37853a91b5cf26ec921a011f2c`: Enterprise CI, HTTP adapter, Rust dependency audit, CodeQL, SBOM and security-sensitive change watch passed. Adds deterministic cancellation/rollback tests for audit append and transaction commit. Open, non-draft; independent review and combined-current-main validation still required.
+- PR [#462](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/462), head `f51df11b490b493170f95b5061c310848683fbe9`: Enterprise CI, HTTP adapter, Rust dependency audit, CodeQL, SBOM and security-sensitive change watch passed. Bounds anti-rollback provider wait to five seconds and fails closed on timeout. Timeout cannot determine whether a remote provider committed before response loss; retry must use the same idempotency key and identical checkpoint. No production anchor provider is supplied.
+- PR [#453](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/453), head `ad0ef205684d55ae341f2b48bd6b2d2593a4741d`: Enterprise CI, PostgreSQL/HTTP adapter checks, Rust dependency audit, CodeQL, SBOM and security-sensitive change watch passed. Prevents callers widening the model-inventory freshness ceiling.
+- PR [#463](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/463), head `176266b49032281da4d4691823b4a31d5894666d`: Enterprise CI, HTTP adapter, Rust dependency audit, CodeQL, SBOM and security-sensitive change watch passed. Draft response-header regression on current base. Older PR #458 has overlapping HTTP header tests; reconcile the patch and base relationship before retaining both.
+- PR [#464](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/464), head `593288c5a182f1c35c13738ccf3d34505476ca9b`: adds positive-integer clock validation and regression tests for invalid readiness clocks. No pull_request or push workflow runs were found for this exact head at audit time; treat as implemented but not CI-verified.
+- PR [#461](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/461), head `60f48ae2c0a6c41cf6e38b0e597fc29a09f3073d`: backlog refresh CI, CodeQL, SBOM, Rust dependency audit and security watch passed. This addendum is recorded on the documentation PR branch, not yet Enterprise main.
+
+### Enterprise blockers and integration sequence
+
+- Issue #353 remains open: customer-hosted HTTPS/OIDC service composition, verified server-side identity-to-tenant binding, concrete service-owned PostgreSQL pool/repository, cancellation-safe transaction cleanup, concurrent tenant pool reuse tests and real customer IdP/PostgreSQL deployment evidence remain absent.
+- Issue #356 remains open: separately administered monotonic compare-and-append provider, independently verifiable receipts, durable pending/anchored checkpoints, rollback/fork/outage/recovery drills and key rotation remain absent. #462 bounds wait time but does not implement the provider.
+- #460, #462 and #453 touch independent code areas and each has green exact-head hosted checks, but do not merge without independent review and current-main combined validation. Keep remote execution, lease dispatch and Collective Defence actions disabled.
+- #458/#463 HTTP security-header tests and #447/#449 older transaction/role branches require base reconciliation after #451/#455 merges. Avoid carrying stale duplicate implementations forward.
