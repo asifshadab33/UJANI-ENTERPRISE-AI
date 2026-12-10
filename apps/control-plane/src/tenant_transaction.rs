@@ -734,18 +734,15 @@ mod tests {
         let mut f = factory("tenant-a", Ok(valid_overview()), false);
         f.load_pending = true;
         let events = f.events.clone();
-        let task =
-            tokio::spawn(
-                async move {
-                    read_audited_tenant_overview_with_timeout(
-                        &f,
-                        &principal(),
-                        1_000,
-                        Duration::from_secs(60),
-                    )
-                    .await
-                },
-            );
+        let task = tokio::spawn(async move {
+            read_audited_tenant_overview_with_timeout(
+                &f,
+                &principal(),
+                1_000,
+                Duration::from_secs(60),
+            )
+            .await
+        });
         tokio::time::timeout(Duration::from_secs(1), async {
             loop {
                 if events.lock().unwrap().contains(&"load") {
@@ -850,18 +847,15 @@ mod tests {
         let mut f = factory("tenant-a", Ok(valid_overview()), false);
         f.audit_pending = true;
         let events = f.events.clone();
-        let task =
-            tokio::spawn(
-                async move {
-                    read_audited_tenant_overview_with_timeout(
-                        &f,
-                        &principal(),
-                        1_000,
-                        Duration::from_secs(60),
-                    )
-                    .await
-                },
-            );
+        let task = tokio::spawn(async move {
+            read_audited_tenant_overview_with_timeout(
+                &f,
+                &principal(),
+                1_000,
+                Duration::from_secs(60),
+            )
+            .await
+        });
 
         tokio::time::timeout(Duration::from_secs(1), async {
             loop {
@@ -887,18 +881,15 @@ mod tests {
         let mut f = factory("tenant-a", Ok(valid_overview()), false);
         f.commit_pending = true;
         let events = f.events.clone();
-        let task =
-            tokio::spawn(
-                async move {
-                    read_audited_tenant_overview_with_timeout(
-                        &f,
-                        &principal(),
-                        1_000,
-                        Duration::from_secs(60),
-                    )
-                    .await
-                },
-            );
+        let task = tokio::spawn(async move {
+            read_audited_tenant_overview_with_timeout(
+                &f,
+                &principal(),
+                1_000,
+                Duration::from_secs(60),
+            )
+            .await
+        });
 
         tokio::time::timeout(Duration::from_secs(1), async {
             loop {
