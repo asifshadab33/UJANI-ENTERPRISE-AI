@@ -232,3 +232,11 @@ Remote worker execution, model distribution and Collective Defence mutations rem
 ### Follow-up exact-head CI progress — 10 December 2026, 09:15 IST
 
 - Enterprise #460 head `e3c9b4c55937ce37853a91b5cf26ec921a011f2c`: HTTP adapter formatting/test job passed; its dependency audit remained in progress. In Enterprise CI, macOS and Windows policy test jobs passed; Ubuntu and PostgreSQL 16/17 tenant-isolation jobs remained in progress. SBOM, CodeQL and RustSec were in progress/queued; security watch passed. No full pass claimed.
+
+
+## Additional implementation evidence — 10 December 2026
+
+- PR #460 transaction cancellation/rollback tests: exact head `e3c9b4c55937ce37853a91b5cf26ec921a011f2c`; all returned exact-head workflows completed successfully, including Enterprise CI, HTTP adapter, Rust dependency audit, SBOM, CodeQL and security watch. The tests prove the provider-neutral cancellation/rollback contract, not a production PostgreSQL pool adapter.
+- PR #463 HTTP response security-header regression: exact head `176266b49032281da4d4691823b4a31d5894666d`; all six returned exact-head workflows completed successfully (Enterprise CI, HTTP adapter, Rust dependency audit, SBOM, CodeQL and security watch). HSTS remains a trusted TLS-terminator responsibility.
+- PR #464 hardens the canonical customer-lab evidence validator: reject invalid clock inputs (including bool/float/string/zero/negative) and fail closed without raising; regression tests added. It is stacked on PR #452's branch `feat/canonical-customer-lab-evidence-20261207` to avoid duplicating that not-yet-merged feature. Head `593288c5a182f1c35c13738ccf3d34505476ca9b`; exact-head workflows had not yet appeared at this register update.
+- No production OIDC/JWKS adapter, PostgreSQL repository/pool integration, protected key custody, external monotonic anchor or customer deployment is claimed. Remote execution and Collective Defence remain disabled.
