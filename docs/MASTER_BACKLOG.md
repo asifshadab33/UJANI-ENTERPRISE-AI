@@ -1167,3 +1167,13 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - PR #461 was closed unmerged after preserving its full 9–10 December live evidence history in this register.
 - PR #463 remains closed unmerged as superseded by merged #469. PRs #468/#469 are merged at the commit SHAs above.
 - These closures remove overlapping stale register/dependency branches; no unique code, schema fixture, dependency update or historical evidence was discarded.
+
+
+## Latest repository snapshot — 10 December 2026, afternoon
+
+**Enterprise main:** `5e595e0911a3db1d5b8f96c88709665043bbbc74`.
+
+- Current open-PR search: **4 open** (1 draft, 3 non-draft). This is not a merge-ready count.
+- PRs #468 and #469 are merged at `3f1664d0e7aba7bbe8a42d5ca7270f16e3bd4ad9` and `344de4b33e45932c9566bc61f90cc97950ecd44a`; their exact-head CI, database isolation, adapter, CodeQL, dependency and SBOM checks passed before merge.
+- Remaining open PRs at this snapshot: #456 dependency update, #440 operational evidence gates, #434 shared-contract/customer-identity documentation, and #399 dependency update.
+- Issues #353/#356 remain open. Customer IdP/OIDC configuration, live PostgreSQL service composition, independent trust anchor/key custody and customer lab validation are not available from repository-only work. Remote execution remains disabled; Enterprise is still pre-alpha, not production-ready.
