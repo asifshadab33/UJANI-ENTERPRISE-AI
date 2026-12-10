@@ -127,3 +127,7 @@ Migration 0021 adds the exact issuer+subject lookup index. Migration 0024 adds t
 See [OIDC login and authoritative membership](OIDC-LOGIN-AND-AUTHORITATIVE-MEMBERSHIP.md) for the full protocol sequence and remaining implementation gates.
 
 **Important:** migration 0024 does not implement OIDC discovery/JWKS verification, authorization-code callback, PKCE/state/nonce storage, concrete PostgreSQL repository code, session cookie endpoints or a deployable listener. Those remain explicit P0 implementation tasks.
+
+## Operator overview audit append boundary
+
+Migration 0022 adds a bounded SECURITY INVOKER function for the policy crate's operator overview audit event. It binds the supplied tenant to the transaction-local tenant context, accepts only viewer/operator/administrator roles and the three policy outcomes, fixes the event type, accepts a stable event UUID from the trusted sink so an uncertain commit can be retried without a duplicate, and uses the existing database-computed append-only hash chain. The regression runs as `ujani_runtime` and checks chain continuity, idempotent retry, conflicting event IDs, invalid/cross-tenant input and update/delete rejection. This provides a safe SQL call target, but the Rust `OperatorAuditSink` still needs to be implemented by the customer-hosted database driver and must return success only after the enclosing transaction commits.
