@@ -109,3 +109,38 @@ Post-merge Public main CI `46034270356` and CodeQL `46034270571` were still queu
 6. Use real service data in the Control Plane; label fixtures and simulations.
 
 **Current safety decision:** UJANI Enterprise remains a pre-alpha policy/control-plane prototype, not production-ready for remote worker execution. No job dispatch, remote execution, autonomous containment or endpoint-control actions are enabled.
+
+
+## Live engineering reconciliation — 10 December 2026 (afternoon)
+
+**Enterprise main at reconciliation:** `1d686bb0edf25c2091cbbf1e60258cc0b52b5119`.
+
+### Merged implementation
+
+- **PR #451** merged at `0a208447f121de7c785bde2bfe08471314944eb1`: async tenant-scoped audit transaction boundary. This is an injected transaction/repository contract, not a production PostgreSQL service composition.
+- **PR #455** merged at `c5ba8056d1aee7160c74d1fbcd72ec84fcf3ec8a`: least-privilege OIDC membership resolver contract. It is not live customer OIDC/JWKS deployment or authoritative production membership storage.
+- **PR #453** merged at `36a7250b7a04459cf68b61ef8063eef82398f8b6`: inventory evidence freshness ceiling.
+- **PR #460** merged at `ecf3c407ea59fa922f999887dbaa54c6af00493e`: rollback behavior under audit/commit cancellation.
+- **PR #466** merged at `1d686bb0edf25c2091cbbf1e60258cc0b52b5119`: ordered audit/runtime-role migration chain restored on current main.
+- The anti-rollback provider timeout/cancellation implementation from the closed unmerged #462 is present on current main (`apps/control-plane/src/consent_anchor.rs` contains `await_anchor_provider` and `ANCHOR_PROVIDER_TIMEOUT`). The provider remains an injected contract; no selected customer trust provider or production independent anchor is claimed.
+
+### Current draft PRs and exact-head evidence
+
+- **PR #468** remains draft/open, current head `034a880bee862129860a918bca039deb311b4966`, six commits ahead of main and zero behind. It ports the customer-lab evidence manifest validator onto post-migration main, carries the invalid-clock fail-closed guard, and now caps evidence records at the number of required controls before verifier calls. The new cap has a negative regression test. Security watch passed; CodeQL, SBOM, Rust dependency audit and Enterprise CI were running/queued on this exact head at the latest poll. Earlier green checks on the previous head do not validate the new record-cap commit.
+- **PR #469** is the fresh-main replacement for stale draft #463. Current head `ce9b586d224fb8c3f68245370728fc0245e2f5b3`, based directly on main. It adds coverage for response headers on success, unauthenticated, not-found and service-error routes, and documents that HSTS must be configured by the trusted TLS terminator. Its Enterprise CI, HTTP adapter tests, Clippy/dependency audit, CodeQL and SBOM were running; security watch passed. Do not merge until exact-head checks complete.
+- **PR #463** remains open but its branch is two commits ahead/four behind current main. Its unique test/comment changes were ported to #469; keep it out of integration and close as superseded after #469 passes.
+- **PR #464** and **#462** are closed unmerged. #464's invalid-clock guard was carried into #468; #462's provider timeout implementation is present on current main as noted above.
+
+### Remaining blockers and safety boundary
+
+- Issue #353 remains open: production customer-selected OIDC/JWKS configuration, live issuer/audience/claim validation, authoritative membership lookup, service-owned PostgreSQL pool/transaction adapter, verified-principal-derived transaction-local tenant context, and real-provider adversarial pool-reuse/cancellation tests remain required.
+- Issue #356 remains open: customer-administered independent monotonic trust service, durable pending/anchored checkpoint state, protected signer/key custody and rotation/revocation, replay/fork/rollback and outage recovery tests remain required. A local hash/HMAC chain or same-host database is not an independent anchor.
+- A real HTTPS composition root, TLS termination, secret/key lifecycle, production audit sink that reports success only after commit, backup/restore, monitoring, incident response, independent penetration review and customer lab sign-off remain external/integration work.
+- Remote worker execution, lease dispatch, autonomous containment and Collective Defence mutation remain disabled.
+
+### Current state and next execution order
+
+- Current GitHub search snapshot: **10 open Enterprise PRs**; this is not a merge-ready count.
+- Finish exact-head CI for #468 and #469; investigate any failures. Close #463 only after #469 is green. Review the manifest verifier contract and the response middleware against current main before merge.
+- Then implement the production database/audit adapter only against an explicit customer deployment/provider decision; continue the independent anchor and key-custody design without enabling remote execution.
+- Enterprise remains pre-alpha and is not production-ready for remote execution or a worker pilot.
