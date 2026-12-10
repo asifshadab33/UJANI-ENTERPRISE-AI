@@ -145,3 +145,44 @@ PR #451 is closed/merged; its tenant-scoped async transaction boundary is provid
 - Remote worker execution, model distribution and Collective Defence actions remain disabled.
 - No production OIDC provider, independently administered anchor, production key custody, OS worker isolation or customer deployment/recovery test is verified.
 - CI evidence is exact-head only. No PR merge, branch deletion or release publication occurred in this refresh.
+
+
+
+## 10 December 2026 — daily Enterprise integration and regression pass
+
+### Current baseline
+
+- Enterprise `main`: `c5ba8056d1aee7160c74d1fbcd72ec84fcf3ec8a`.
+- Public `main`: `0b6307ec8c9a80da4cabc4b501c31bd71ca4f02a`.
+- Shared task-contract v1 is byte-identical on both current main branches (blob `566a0d72babd58636a3ef40e55b5c44168776522`). The existing schema is the correct integration point; no new shared schema or repository is required.
+- The previous Enterprise and integration automation results were reviewed before this pass. #460 cancellation rollback tests and #453 freshness-ceiling fix already exist; no duplicate code was created.
+
+### Exact-head Enterprise PR status
+
+| PR | Head | Exact-head workflow evidence | Decision |
+|---|---|---|---|
+| #453 | `ad0ef205684d55ae341f2b48bd6b2d2593a4741d` | Enterprise CI, customer-hosted HTTP adapter, PostgreSQL policy tests, CodeQL, SBOM, RustSec and security watch passed. | Current-main base and mergeable; no submitted independent review. Await review. |
+| #450 | `842a5c5b7b1234f088fc58c1474e1f528b2540e8` | Enterprise CI, HTTP adapter, CodeQL, SBOM, RustSec and security watch passed. | Stale base and draft; rebase/review required. |
+| #458 | `e7d808de205906b0eccaae337ca6916d6aa77fcd` | Enterprise CI, HTTP adapter, CodeQL, SBOM, RustSec and security watch passed. | Stale base and draft; rebase/review required. |
+| #460 | `40126b589ef114a8438d409cc54b9098eca8a9cc` | Enterprise CI, HTTP adapter, CodeQL, SBOM, RustSec and security watch passed on rerun attempt 2; policy tests passed macOS/Ubuntu/Windows and PostgreSQL 16/17 tenant-isolation jobs passed. | Current-main base, ready for review; no submitted independent review. |
+| #461 | `242cdf78a207c6f38a03a3e208a68ed381f2f372` | Enterprise CI, CodeQL, SBOM, RustSec and security watch passed. | Documentation-only register PR; still draft. |
+
+### Enterprise implementation boundaries
+
+- PR #453 adds a hard maximum freshness policy so callers can tighten but not widen the inventory trust ceiling. It includes exact-boundary acceptance and widened-window rejection tests. No independent review is recorded; keep open.
+- PR #460 adds audit-append and commit-cancellation rollback regression tests. The provider-neutral transaction contract is tested; this is not a production database adapter or deployed service.
+- The main-branch identity boundary still uses injected verifier and membership interfaces. No customer-selected OIDC discovery/JWKS/login implementation or customer production identity deployment is present.
+- Issue #353 remains open: production authenticated service composition and DB pool/transaction boundary are not established.
+- Issue #356 remains open: no separately administered monotonic compare-and-append trust provider or restore/rollback drill is established.
+
+### Ordered Enterprise P0/P1
+
+1. P0 #353: implement customer-selected OIDC/JWKS adapter and service composition only with a real issuer/configuration; keep tenant and role derived exclusively from verified server identity and bind to a service-owned PostgreSQL transaction.
+2. P0 #356: implement independent monotonic checkpoint provider in a separate trust domain; add fork/replay/restore/recovery tests. Requires provider/customer deployment choice and credentials for production validation.
+3. P0 lease/admission: bind enrolled-device identity, owner consent AND admin approval, replay-resistant telemetry, capacity reservation, expiry/revocation, cancellation and durable receipt into one transaction.
+4. P1 inventory: authenticated enrolled-device-only v2 ingestion and tenant-scoped read projection, with source/confidence/freshness distinctions and no private prompts/files.
+5. P1 operations: production migrations, service health/observability, backup/restore and customer-hosted deployment evidence.
+
+### Safety status
+
+Remote worker execution, model distribution and Collective Defence mutations remain disabled. No PR was merged in this pass. No customer OIDC, production PostgreSQL service, KMS/HSM, independent anchor, OS worker isolation or customer deployment was validated. Enterprise remains pre-alpha and not production-ready for remote execution.
