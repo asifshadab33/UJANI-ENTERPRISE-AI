@@ -719,7 +719,10 @@ mod tests {
             );
         tokio::task::yield_now().await;
         task.abort();
-        let _ = task.await;
+        match task.await {
+            Err(error) => assert!(error.is_cancelled()),
+            Ok(_) => panic!("aborted transaction task must end by cancellation"),
+        }
         assert_eq!(*events.lock().unwrap(), vec!["load", "rollback"]);
     }
 
@@ -791,7 +794,10 @@ mod tests {
         .await
         .expect("transaction begin should start");
         task.abort();
-        let _ = task.await;
+        match task.await {
+            Err(error) => assert!(error.is_cancelled()),
+            Ok(_) => panic!("aborted transaction task must end by cancellation"),
+        }
         assert!(dropped.load(Ordering::SeqCst));
     }
 
@@ -817,7 +823,10 @@ mod tests {
         .expect("audit append must begin before cancellation");
 
         task.abort();
-        let _ = task.await;
+        match task.await {
+            Err(error) => assert!(error.is_cancelled()),
+            Ok(_) => panic!("aborted transaction task must end by cancellation"),
+        }
         assert_eq!(*events.lock().unwrap(), vec!["load", "audit", "rollback"]);
     }
 
@@ -843,7 +852,10 @@ mod tests {
         .expect("commit must begin before cancellation");
 
         task.abort();
-        let _ = task.await;
+        match task.await {
+            Err(error) => assert!(error.is_cancelled()),
+            Ok(_) => panic!("aborted transaction task must end by cancellation"),
+        }
         assert_eq!(
             *events.lock().unwrap(),
             vec!["load", "audit", "commit", "rollback"]
