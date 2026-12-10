@@ -186,3 +186,13 @@ PR #451 is closed/merged; its tenant-scoped async transaction boundary is provid
 ### Safety status
 
 Remote worker execution, model distribution and Collective Defence mutations remain disabled. No PR was merged in this pass. No customer OIDC, production PostgreSQL service, KMS/HSM, independent anchor, OS worker isolation or customer deployment was validated. Enterprise remains pre-alpha and not production-ready for remote execution.
+
+
+## 10 December 2026 — exact-head cancellation review follow-up
+
+- Enterprise PR [#460](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/460) advanced to head `29207890c2a52f891b4d3f6986fdebf0021de91f`. The CodeRabbit finding on cancellation tests was addressed: all spawned-task abort paths now assert the JoinError is cancelled, and the audit/commit/begin cancellation tests use a 60-second operation timeout while the test controls and observes the pending stage before aborting. The deliberately stalled-begin timeout test retains its 1-second timeout.
+- On this exact head, the security-sensitive change watch passed; Enterprise CI, HTTP adapter, RustSec, CodeQL and SBOM were pending at the latest refresh. Predecessor head `3c0c17a...` green results do not validate `29207890...`.
+- PR #460 still needs fresh exact-head workflows and independent review. Tests cover the provider-neutral transaction contract only; no production PostgreSQL pool/connection adapter or customer deployment is proven.
+- PR #453 remains current-main based with green exact-head checks but no independent review. Keep it open pending review.
+- Issues #353 and #356 remain P0 blockers: customer-selected authenticated OIDC/service composition and independently administered monotonic checkpoint provider are not available in this environment. Keep remote execution, model distribution and Collective Defence mutations disabled.
+- No merge, branch deletion, customer credential use or remote-execution enablement occurred.
