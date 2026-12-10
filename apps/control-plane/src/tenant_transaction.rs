@@ -736,7 +736,15 @@ mod tests {
         let events = f.events.clone();
         let task =
             tokio::spawn(
-                async move { read_audited_tenant_overview_with_timeout(&f, &principal(), 1_000, Duration::from_secs(60)).await },
+                async move {
+                    read_audited_tenant_overview_with_timeout(
+                        &f,
+                        &principal(),
+                        1_000,
+                        Duration::from_secs(60),
+                    )
+                    .await
+                },
             );
         tokio::time::timeout(Duration::from_secs(1), async {
             loop {
@@ -814,7 +822,13 @@ mod tests {
         let started = Arc::clone(&factory.started);
         let dropped = Arc::clone(&factory.dropped);
         let task = tokio::spawn(async move {
-            read_audited_tenant_overview_with_timeout(&factory, &principal(), 1_000, Duration::from_secs(60)).await
+            read_audited_tenant_overview_with_timeout(
+                &factory,
+                &principal(),
+                1_000,
+                Duration::from_secs(60),
+            )
+            .await
         });
         tokio::time::timeout(Duration::from_secs(1), async {
             while !started.load(Ordering::SeqCst) {
@@ -838,7 +852,15 @@ mod tests {
         let events = f.events.clone();
         let task =
             tokio::spawn(
-                async move { read_audited_tenant_overview_with_timeout(&f, &principal(), 1_000, Duration::from_secs(60)).await },
+                async move {
+                    read_audited_tenant_overview_with_timeout(
+                        &f,
+                        &principal(),
+                        1_000,
+                        Duration::from_secs(60),
+                    )
+                    .await
+                },
             );
 
         tokio::time::timeout(Duration::from_secs(1), async {
@@ -867,7 +889,15 @@ mod tests {
         let events = f.events.clone();
         let task =
             tokio::spawn(
-                async move { read_audited_tenant_overview_with_timeout(&f, &principal(), 1_000, Duration::from_secs(60)).await },
+                async move {
+                    read_audited_tenant_overview_with_timeout(
+                        &f,
+                        &principal(),
+                        1_000,
+                        Duration::from_secs(60),
+                    )
+                    .await
+                },
             );
 
         tokio::time::timeout(Duration::from_secs(1), async {
