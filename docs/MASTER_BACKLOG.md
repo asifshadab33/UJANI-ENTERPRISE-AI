@@ -1218,7 +1218,7 @@ The shared model/runtime inventory v2 JSON Schema remains byte-identical in Publ
 
 ### Cross-repository work in progress
 
-Public PR #610 is the current native IPC policy/receipt hardening batch under issue #120. Its original exact head `ec9099f5ec3c64809829407ddfa904b272ef7065` failed CI, filesystem handle-race compilation and native IPC sensitive-boundary checks. The current head is `3fe1e0d2a59b5e4bdb7bbc6521861f0ac80ecbe7`. Follow-up commits fixed the missing test import, updated the source-order guards for the model-aware folder capability snapshot helper, and added an explicit `file.analyze_text` policy check both before opening the native picker and after selection before filesystem traversal. The latest exact-head workflows were newly triggered and remain pending/in progress; do not mark #610 verified until all required checks pass. No shared wire-contract change is part of this work.
+Public PR #610 is the current native IPC policy/receipt hardening batch under issue #120. Its original exact head `ec9099f5ec3c64809829407ddfa904b272ef7065` failed CI, filesystem handle-race compilation and native IPC sensitive-boundary checks. The current head is `b2bb4f7d118a27e97a72a1d7b442f335cb96c05c`. Follow-up commits fixed the missing test import, updated the source-order guards for the model-aware folder capability snapshot helper, added an explicit `file.analyze_text` policy check before opening the native picker and after selection before filesystem traversal, and added a negative regression for removal of the analysis gate. The latest exact-head workflows were newly triggered and remain pending/in progress; do not mark #610 verified until all required checks pass. No shared wire-contract change is part of this work.
 
 ### Evidence labels
 
