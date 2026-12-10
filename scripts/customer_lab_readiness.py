@@ -72,6 +72,10 @@ def validate_evidence_manifest(manifest: dict, now_unix_ms: int) -> list[str]:
     records = manifest.get("evidence")
     if not isinstance(records, list):
         return sorted(errors + ["manifest.evidence must be an array"])
+    if len(records) > len(REQUIRED_EVIDENCE):
+        return sorted(errors + [
+            f"manifest.evidence exceeds the maximum of {len(REQUIRED_EVIDENCE)} records"
+        ])
 
     verified = set()
     seen = set()
