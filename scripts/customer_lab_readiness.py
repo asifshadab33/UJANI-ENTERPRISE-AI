@@ -59,6 +59,9 @@ def validate_evidence_manifest(manifest: dict, now_unix_ms: int) -> list[str]:
     authenticate the evidence owner or verify referenced artifacts; that must
     be performed by the independent reviewer/customer acceptance process.
     """
+    if type(now_unix_ms) is not int or now_unix_ms <= 0:
+        return ["now_unix_ms must be a positive integer"]
+
     errors = []
     if not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != 1:
         return ["manifest.schema_version must be 1"]
