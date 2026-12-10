@@ -157,3 +157,11 @@ Post-merge Public main CI `46034270356` and CodeQL `46034270571` were still queu
 - #468 current head `dcc5a4a04d918e728b188730fa92813199e93ef6`: Enterprise CI (including Windows/macOS/Linux policy tests and PostgreSQL 16/17 tenant isolation) passed; SBOM and security watch passed. CodeQL and Rust dependency audit remained in progress.
 - #469 current head `7ce0a82019b873d1a16736f58ce01180d5b257d9`: Enterprise CI across Windows/macOS/Linux and PostgreSQL 16/17 passed; customer-hosted HTTP adapter tests and SBOM passed; security watch passed. CodeQL and Rust dependency audit remained in progress.
 - Both PRs remain drafts pending those final security checks and review. No merge has occurred.
+
+
+### Enterprise review-readiness transition
+
+- PR #468 is now **ready for review** at `dcc5a4a04d918e728b188730fa92813199e93ef6`. Exact-head Enterprise CI (Windows/macOS/Linux policy suites and PostgreSQL 16/17 isolation), CodeQL, Rust dependency audit, SBOM and security-sensitive change watch all passed.
+- PR #469 is now **ready for review** at `7ce0a82019b873d1a16736f58ce01180d5b257d9`. Exact-head Enterprise CI, PostgreSQL 16/17 tenant isolation, customer-hosted HTTP adapter tests, CodeQL, Rust dependency audit, SBOM and security-sensitive change watch all passed.
+- Stale draft PR #463 was closed unmerged as superseded by #469; it was two commits ahead/four behind current main and its only unique response-header test/comment changes are in #469.
+- Neither PR was merged. They are small, independently scoped review candidates; no production deployment is implied.
