@@ -144,3 +144,9 @@ Post-merge Public main CI `46034270356` and CodeQL `46034270571` were still queu
 - Finish exact-head CI for #468 and #469; investigate any failures. Close #463 only after #469 is green. Review the manifest verifier contract and the response middleware against current main before merge.
 - Then implement the production database/audit adapter only against an explicit customer deployment/provider decision; continue the independent anchor and key-custody design without enabling remote execution.
 - Enterprise remains pre-alpha and is not production-ready for remote execution or a worker pilot.
+
+
+### CI follow-up after register branch creation
+
+- Enterprise #468 head `034a880bee862129860a918bca039deb311b4966` exposed two failing readiness tests on macOS and Windows. The new record-count cap caused duplicate/unknown-control fixtures to exceed the maximum before reaching their intended assertions. Test fixtures were corrected to keep those cases within the maximum while preserving a separate oversized-manifest test. Corrected head: `dcc5a4a04d918e728b188730fa92813199e93ef6`; exact-head CI has not yet reported runs at this SHA. Previous failures remain recorded; no green claim is made.
+- Enterprise #469's first current-main head failed only rustfmt because of two extra blank lines at EOF. Corrected head: `7ce0a82019b873d1a16736f58ce01180d5b257d9`. Its fresh exact-head workflow set is pending/queued; the prior HTTP test job passed but its formatting step failed on the superseded SHA.
