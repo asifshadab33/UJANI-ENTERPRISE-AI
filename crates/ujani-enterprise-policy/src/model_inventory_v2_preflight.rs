@@ -751,7 +751,6 @@ mod inventory_v2_observation_freshness_tests {
     }
 }
 
-
 #[cfg(test)]
 mod inventory_v2_snapshot_clock_skew_boundary_tests {
     use super::*;
