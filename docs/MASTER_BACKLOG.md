@@ -1217,3 +1217,10 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - The database migration suite is not a substitute for a concrete Rust repository adapter. Customer IdP/JWKS configuration, HTTPS host/session issuance, production key custody, independent anti-rollback anchor, deployment and backup/restore evidence remain open. Remote execution/lease dispatch remain disabled.
 - PR #475 exact-head tests/security checks are green but still draft pending independent review.
 
+
+
+### 2026-12-11 — identity-denial integration regression
+
+- Extended draft PR #476 with an HTTP-router composition regression where the injected principal verifier rejects the session. The route must return HTTP 401 and the tenant transaction event log must remain empty: no transaction begin, tenant query, audit append or commit may occur before identity is accepted.
+- The earlier exact-head adapter, dependency-audit, CodeQL, RustSec and security-watch checks passed on predecessor head `13f5006f853cc09940150422a494ab369c1ff888`; workflows for the new test commit `04e462296c310da65fdbf952fa2cab6da5705ba1` are running. Do not carry predecessor results forward as exact-head verification.
+- The regression uses a fake principal verifier and fake transaction factory. It does not implement or validate production OIDC/JWKS, PostgreSQL pooling, TLS/session issuance, key custody or customer deployment.
