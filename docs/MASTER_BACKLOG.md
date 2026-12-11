@@ -1186,3 +1186,15 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Existing migrations and PostgreSQL 16/17 workflows provide meaningful tenant-RLS, role-separation, OIDC membership resolver and audit-append evidence. They do not provide a production Rust PostgreSQL adapter or a deployed service.
 - P0 issue #90 remains open: implement the concrete connection-pool/transaction/repository/audit composition; configure customer OIDC/JWKS and service host/TLS/cookie lifecycle; wire production key custody and an independently administered anti-rollback anchor; then verify deployment, backup/restore, revocation, connection reuse and failure recovery in a customer-controlled environment.
 - Remote execution, lease dispatch and Collective Defence remain disabled. Do not convert interface tests or database migration tests into production-service claims.
+
+
+## 2026-12-11 — authenticated HTTP / tenant transaction integration
+
+**Default-branch baseline at review:** `main` = `7ce04bde08a1a0c516abbf7203bde51a72256fb0`.
+
+- Draft [PR #476](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/476), head `81be95eddd6f121ebd63fc1e5a5e50f50eec1849`, adds a router-composition test through the injected principal verifier and `TenantOverviewTransactionFactory`. The test asserts tenant-scoped response content and `load → audit → commit` before HTTP 200.
+- Exact-head workflows on that PR head passed: Enterprise CI, PostgreSQL 16 and 17 tenant-isolation jobs, customer-hosted HTTP adapter tests, CodeQL, RustSec, SBOM and security-sensitive change watch. No review approval or merge is recorded; PR remains draft.
+- PR #475 clock-skew boundary tests also passed their exact-head CI/security checks and remain draft pending review.
+- **Not implemented:** production PostgreSQL pool/transaction/repository/audit adapter, real configured OIDC/JWKS verifier and customer identity integration, HTTPS listener/session issuance/deployment composition, production key custody, independent monotonic anchor provider, backup/restore and customer deployment drills.
+- The isolated `apps/control-plane` Cargo workspace runs `cargo test --locked` and Clippy with `--locked`. It currently has no PostgreSQL driver/pool dependency. Adding a real adapter therefore requires selecting a maintained driver/pool and regenerating/committing its lockfile in a Rust environment; the current repository-only editing environment cannot run Cargo or regenerate that lockfile. Do not add an unresolvable dependency or fake the adapter. The work is explicitly blocked on reproducible dependency resolution/build evidence, not on a design decision.
+- Remote execution, lease dispatch and autonomous endpoint actions remain disabled. Keep the platform pre-alpha until the remaining identity, database, key/anchor and customer deployment gates are proven.
