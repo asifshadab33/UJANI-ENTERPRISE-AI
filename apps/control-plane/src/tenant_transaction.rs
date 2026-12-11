@@ -1134,4 +1134,44 @@ mod tests {
             "audit failure must prevent commit and cause transaction rollback before HTTP response"
         );
     }
+
+
+    #[tokio::test]
+    async fn authenticated_http_route_rejects_identity_before_opening_tenant_transaction() {
+        use axum::body::{to_bytes, Body};
+        use axum::http::{header::COOKIE, Request, StatusCode};
+        use tower::ServiceExt;
+
+        let f = factory("tenant-a", Ok(valid_overview()), false);
+        let events = f.events.clone();
+        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: true }, f);
+        let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
+        let request = Request::builder()
+            .method("GET")
+            .uri(crate::OPERATOR_OVERVIEW_PATH)
+            .header(COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap();
+
+        let response = crate::router_with_async_overview_service(Arc::new(service))
+            .oneshot(request)
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        let body = to_bytes(
+            response.into_body(),
+            crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES,
+        )
+        .await
+        .unwrap();
+        let body = std::str::from_utf8(&body).unwrap();
+        assert!(body.contains("unauthorized"));
+        assert!(!body.contains("tenant-a"));
+        assert!(
+            events.lock().unwrap().is_empty(),
+            "identity rejection must happen before tenant transaction begin, query, audit or commit"
+        );
+    }
+
 }
