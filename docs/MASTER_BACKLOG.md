@@ -1177,3 +1177,12 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - PRs #468 and #469 are merged at `3f1664d0e7aba7bbe8a42d5ca7270f16e3bd4ad9` and `344de4b33e45932c9566bc61f90cc97950ecd44a`; their exact-head CI, database isolation, adapter, CodeQL, dependency and SBOM checks passed before merge.
 - Remaining open PRs at this snapshot: #456 dependency update, #440 operational evidence gates, #434 shared-contract/customer-identity documentation, and #399 dependency update.
 - Issues #353/#356 remain open. Customer IdP/OIDC configuration, live PostgreSQL service composition, independent trust anchor/key custody and customer lab validation are not available from repository-only work. Remote execution remains disabled; Enterprise is still pre-alpha, not production-ready.
+
+
+## 2026-12-11 control-plane integration update
+
+- Draft [PR #476](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/476) adds an end-to-end composition regression from the async HTTP overview router through the verified-principal/tenant-transaction service. The expected order is `load → audit → commit` before HTTP 200. The predecessor exact-head run failed only rustfmt; the formatting correction is on the new head and full checks are pending.
+- Draft [PR #475](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/475) adds model-inventory v2 future-clock-skew boundary tests. Its exact-head CI, PostgreSQL 16/17, CodeQL, RustSec, SBOM and security-watch checks all passed; review/merge remain outstanding.
+- Existing migrations and PostgreSQL 16/17 workflows provide meaningful tenant-RLS, role-separation, OIDC membership resolver and audit-append evidence. They do not provide a production Rust PostgreSQL adapter or a deployed service.
+- P0 issue #90 remains open: implement the concrete connection-pool/transaction/repository/audit composition; configure customer OIDC/JWKS and service host/TLS/cookie lifecycle; wire production key custody and an independently administered anti-rollback anchor; then verify deployment, backup/restore, revocation, connection reuse and failure recovery in a customer-controlled environment.
+- Remote execution, lease dispatch and Collective Defence remain disabled. Do not convert interface tests or database migration tests into production-service claims.
