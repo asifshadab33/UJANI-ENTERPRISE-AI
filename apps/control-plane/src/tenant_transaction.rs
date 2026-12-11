@@ -313,7 +313,7 @@ mod tests {
         fn verify(
             &self,
             _assertion: &[u8],
-            _now_unix_ms: u64,
+            now_unix_ms: u64,
         ) -> Result<VerifiedIdentityClaims, IdentityError> {
             Ok(VerifiedIdentityClaims {
                 issuer: "https://id.example.test".into(),
@@ -321,8 +321,8 @@ mod tests {
                 subject_id: "subject-1".into(),
                 tenant_id: "tenant-a".into(),
                 role: IdentityRole::Administrator,
-                issued_at_unix_ms: 900,
-                expires_at_unix_ms: 10_000,
+                issued_at_unix_ms: now_unix_ms.saturating_sub(1_000),
+                expires_at_unix_ms: now_unix_ms.saturating_add(60_000),
                 tenant_membership_verified: true,
                 account_active: true,
                 required_authentication_satisfied: true,
