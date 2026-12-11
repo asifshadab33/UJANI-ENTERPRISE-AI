@@ -313,6 +313,29 @@ mod tests {
         fn verify(
             &self,
             _assertion: &[u8],
+            now_unix_ms: u64,
+        ) -> Result<VerifiedIdentityClaims, IdentityError> {
+            Ok(VerifiedIdentityClaims {
+                issuer: "https://id.example.test".into(),
+                audience: "ujani-enterprise-test".into(),
+                subject_id: "subject-1".into(),
+                tenant_id: "tenant-a".into(),
+                role: IdentityRole::Administrator,
+                issued_at_unix_ms: now_unix_ms.saturating_sub(1_000),
+                expires_at_unix_ms: now_unix_ms.saturating_add(60_000),
+                tenant_membership_verified: true,
+                account_active: true,
+                required_authentication_satisfied: true,
+            })
+        }
+    }
+
+    struct FixedAcceptVerifier;
+
+    impl IdentityAssertionVerifier for FixedAcceptVerifier {
+        fn verify(
+            &self,
+            _assertion: &[u8],
             _now_unix_ms: u64,
         ) -> Result<VerifiedIdentityClaims, IdentityError> {
             Ok(VerifiedIdentityClaims {
@@ -332,13 +355,26 @@ mod tests {
 
     fn principal() -> VerifiedPrincipal {
         authenticate_identity(
-            &AcceptVerifier,
+            &FixedAcceptVerifier,
             &IdentityPolicy {
                 issuer: "https://id.example.test".into(),
                 audience: "ujani-enterprise-test".into(),
             },
             b"verified-test-assertion",
             1_000,
+        )
+        .unwrap()
+    }
+
+    fn principal_at(now_unix_ms: u64) -> VerifiedPrincipal {
+        authenticate_identity(
+            &AcceptVerifier,
+            &IdentityPolicy {
+                issuer: "https://id.example.test".into(),
+                audience: "ujani-enterprise-test".into(),
+            },
+            b"verified-test-assertion",
+            now_unix_ms,
         )
         .unwrap()
     }
@@ -510,14 +546,14 @@ mod tests {
         fn verify_current_principal<'a>(
             &'a self,
             _session_token: &'a str,
-            _now_unix_ms: u64,
+            now_unix_ms: u64,
         ) -> TransactionFuture<'a, Result<VerifiedPrincipal, OperatorServiceError>> {
             let deny = self.deny;
             Box::pin(async move {
                 if deny {
                     Err(OperatorServiceError::Unauthorized)
                 } else {
-                    Ok(principal())
+                    Ok(principal_at(now_unix_ms))
                 }
             })
         }
@@ -969,6 +1005,171 @@ mod tests {
         assert_eq!(
             *events.lock().unwrap(),
             vec!["load", "audit", "commit", "rollback"]
+        );
+    }
+
+    #[tokio::test]
+    async fn authenticated_http_route_commits_tenant_audit_before_returning_overview() {
+        use axum::body::{to_bytes, Body};
+        use axum::http::{header::COOKIE, Request, StatusCode};
+        use tower::ServiceExt;
+
+        let now_unix_ms = crate::current_unix_time_ms().expect("system clock is available");
+        let mut f = factory("tenant-a", Ok(valid_overview()), false);
+        if let Ok(overview) = &mut f.overview {
+            overview.generated_at_unix_ms = now_unix_ms;
+        }
+        let events = f.events.clone();
+        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, f);
+        let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
+        let request = Request::builder()
+            .method("GET")
+            .uri(crate::OPERATOR_OVERVIEW_PATH)
+            .header(COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap();
+
+        let response = crate::router_with_async_overview_service(Arc::new(service))
+            .oneshot(request)
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(
+            response.into_body(),
+            crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES,
+        )
+        .await
+        .unwrap();
+        assert!(std::str::from_utf8(&body).unwrap().contains("tenant-a"));
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["load", "audit", "commit"],
+            "the HTTP response must not be returned before the tenant-scoped audit transaction commits"
+        );
+    }
+
+    #[tokio::test]
+    async fn authenticated_http_route_rejects_mismatched_transaction_tenant_without_querying() {
+        use axum::body::{to_bytes, Body};
+        use axum::http::{header::COOKIE, Request, StatusCode};
+        use tower::ServiceExt;
+
+        let f = factory("tenant-b", Ok(valid_overview()), false);
+        let events = f.events.clone();
+        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, f);
+        let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
+        let request = Request::builder()
+            .method("GET")
+            .uri(crate::OPERATOR_OVERVIEW_PATH)
+            .header(COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap();
+
+        let response = crate::router_with_async_overview_service(Arc::new(service))
+            .oneshot(request)
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = to_bytes(
+            response.into_body(),
+            crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES,
+        )
+        .await
+        .unwrap();
+        let body = std::str::from_utf8(&body).unwrap();
+        assert!(body.contains("service_unavailable"));
+        assert!(!body.contains("tenant-a"));
+        assert!(!body.contains("tenant-b"));
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["rollback"],
+            "a transaction bound to another tenant must be rolled back before any query, audit append or response"
+        );
+    }
+
+    #[tokio::test]
+    async fn authenticated_http_route_fails_closed_when_audit_append_fails() {
+        use axum::body::{to_bytes, Body};
+        use axum::http::{header::COOKIE, Request, StatusCode};
+        use tower::ServiceExt;
+
+        let now_unix_ms = crate::current_unix_time_ms().expect("system clock is available");
+        let mut f = factory("tenant-a", Ok(valid_overview()), true);
+        if let Ok(overview) = &mut f.overview {
+            overview.generated_at_unix_ms = now_unix_ms;
+        }
+        let events = f.events.clone();
+        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, f);
+        let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
+        let request = Request::builder()
+            .method("GET")
+            .uri(crate::OPERATOR_OVERVIEW_PATH)
+            .header(COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap();
+
+        let response = crate::router_with_async_overview_service(Arc::new(service))
+            .oneshot(request)
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = to_bytes(
+            response.into_body(),
+            crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES,
+        )
+        .await
+        .unwrap();
+        let body = std::str::from_utf8(&body).unwrap();
+        assert!(body.contains("service_unavailable"));
+        assert!(
+            !body.contains("tenant-a"),
+            "failed audit must not disclose overview data"
+        );
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["load", "audit", "rollback"],
+            "audit failure must prevent commit and cause transaction rollback before HTTP response"
+        );
+    }
+
+    #[tokio::test]
+    async fn authenticated_http_route_rejects_identity_before_opening_tenant_transaction() {
+        use axum::body::{to_bytes, Body};
+        use axum::http::{header::COOKIE, Request, StatusCode};
+        use tower::ServiceExt;
+
+        let f = factory("tenant-a", Ok(valid_overview()), false);
+        let events = f.events.clone();
+        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: true }, f);
+        let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
+        let request = Request::builder()
+            .method("GET")
+            .uri(crate::OPERATOR_OVERVIEW_PATH)
+            .header(COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap();
+
+        let response = crate::router_with_async_overview_service(Arc::new(service))
+            .oneshot(request)
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        let body = to_bytes(
+            response.into_body(),
+            crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES,
+        )
+        .await
+        .unwrap();
+        let body = std::str::from_utf8(&body).unwrap();
+        assert!(body.contains("unauthorized"));
+        assert!(!body.contains("tenant-a"));
+        assert!(
+            events.lock().unwrap().is_empty(),
+            "identity rejection must happen before tenant transaction begin, query, audit or commit"
         );
     }
 }

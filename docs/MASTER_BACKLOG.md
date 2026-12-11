@@ -1177,3 +1177,50 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - PRs #468 and #469 are merged at `3f1664d0e7aba7bbe8a42d5ca7270f16e3bd4ad9` and `344de4b33e45932c9566bc61f90cc97950ecd44a`; their exact-head CI, database isolation, adapter, CodeQL, dependency and SBOM checks passed before merge.
 - Remaining open PRs at this snapshot: #456 dependency update, #440 operational evidence gates, #434 shared-contract/customer-identity documentation, and #399 dependency update.
 - Issues #353/#356 remain open. Customer IdP/OIDC configuration, live PostgreSQL service composition, independent trust anchor/key custody and customer lab validation are not available from repository-only work. Remote execution remains disabled; Enterprise is still pre-alpha, not production-ready.
+
+
+## 2026-12-11 control-plane integration update
+
+- Draft [PR #476](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/476) adds an end-to-end composition regression from the async HTTP overview router through the verified-principal/tenant-transaction service. The expected order is `load → audit → commit` before HTTP 200. The predecessor exact-head run failed only rustfmt; the formatting correction is on the new head and full checks are pending.
+- Draft [PR #475](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/475) adds model-inventory v2 future-clock-skew boundary tests. Its exact-head CI, PostgreSQL 16/17, CodeQL, RustSec, SBOM and security-watch checks all passed; review/merge remain outstanding.
+- Existing migrations and PostgreSQL 16/17 workflows provide meaningful tenant-RLS, role-separation, OIDC membership resolver and audit-append evidence. They do not provide a production Rust PostgreSQL adapter or a deployed service.
+- P0 issue #90 remains open: implement the concrete connection-pool/transaction/repository/audit composition; configure customer OIDC/JWKS and service host/TLS/cookie lifecycle; wire production key custody and an independently administered anti-rollback anchor; then verify deployment, backup/restore, revocation, connection reuse and failure recovery in a customer-controlled environment.
+- Remote execution, lease dispatch and Collective Defence remain disabled. Do not convert interface tests or database migration tests into production-service claims.
+
+
+## 2026-12-11 — authenticated HTTP / tenant transaction integration
+
+**Default-branch baseline at review:** `main` = `7ce04bde08a1a0c516abbf7203bde51a72256fb0`.
+
+- Draft [PR #476](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/476), head `81be95eddd6f121ebd63fc1e5a5e50f50eec1849`, adds a router-composition test through the injected principal verifier and `TenantOverviewTransactionFactory`. The test asserts tenant-scoped response content and `load → audit → commit` before HTTP 200.
+- Exact-head workflows on that PR head passed: Enterprise CI, PostgreSQL 16 and 17 tenant-isolation jobs, customer-hosted HTTP adapter tests, CodeQL, RustSec, SBOM and security-sensitive change watch. No review approval or merge is recorded; PR remains draft.
+- PR #475 clock-skew boundary tests also passed their exact-head CI/security checks and remain draft pending review.
+- **Not implemented:** production PostgreSQL pool/transaction/repository/audit adapter, real configured OIDC/JWKS verifier and customer identity integration, HTTPS listener/session issuance/deployment composition, production key custody, independent monotonic anchor provider, backup/restore and customer deployment drills.
+- The isolated `apps/control-plane` Cargo workspace runs `cargo test --locked` and Clippy with `--locked`. It currently has no PostgreSQL driver/pool dependency. Adding a real adapter therefore requires selecting a maintained driver/pool and regenerating/committing its lockfile in a Rust environment; the current repository-only editing environment cannot run Cargo or regenerate that lockfile. Do not add an unresolvable dependency or fake the adapter. The work is explicitly blocked on reproducible dependency resolution/build evidence, not on a design decision.
+- Remote execution, lease dispatch and autonomous endpoint actions remain disabled. Keep the platform pre-alpha until the remaining identity, database, key/anchor and customer deployment gates are proven.
+
+
+### Exact-head CI snapshot — PR #476, 11 December 2026
+
+- Head: `be3eb7c9994b26f0475f4d8488e7f3c2e7aa02fc`; base remains Enterprise main `7ce04bde08a1a0c516abbf7203bde51a72256fb0`.
+- Exact-head Customer-hosted control-plane HTTP adapter workflow passed both `test` and `dependency-audit` jobs. Exact-head RustSec dependency audit and security-sensitive change watch passed.
+- Full Enterprise CI (policy tests and PostgreSQL 16/17 jobs), SBOM and CodeQL were still queued/in progress at this snapshot. The PR remains draft and unmerged.
+- The PR now covers both success and audit-failure HTTP paths: `load → audit → commit → HTTP 200` on success; `load → audit → rollback → HTTP 503` on audit failure, with no tenant overview disclosure.
+
+
+## 2026-12-11 — control-plane integration and exact-head evidence refresh
+
+- Draft [PR #476](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/476) latest head: `048661b9b1dc8a2e715a08f68f8e90bb0f7ae168`, base `7ce04bde08a1a0c516abbf7203bde51a72256fb0`.
+- Exact-head checks now pass: isolated control-plane HTTP adapter tests and dependency audit; Enterprise policy tests on Ubuntu/macOS/Windows; customer-hosted PostgreSQL tenant isolation on PostgreSQL 16 and 17; Rust dependency audit, RustSec, SBOM, CodeQL and security-sensitive change watch. PR remains draft/unmerged with no independent review approval recorded.
+- Integration coverage includes both success and failure: `load → audit → commit → HTTP 200`; audit failure yields `load → audit → rollback → HTTP 503` without exposing tenant overview data.
+- The isolated `apps/control-plane` workspace's lockfile currently contains no PostgreSQL driver or pool (no `tokio-postgres`, `sqlx`, `postgres`, `deadpool-postgres` or equivalent). Its workflow runs Cargo tests and Clippy with `--locked`. A real adapter must not be faked or added with an unregenerated lockfile. The next reproducible step requires a Rust dependency-resolution/build environment to select a maintained driver/pool, regenerate `apps/control-plane/Cargo.lock`, and run exact locked tests.
+- The database migration suite is not a substitute for a concrete Rust repository adapter. Customer IdP/JWKS configuration, HTTPS host/session issuance, production key custody, independent anti-rollback anchor, deployment and backup/restore evidence remain open. Remote execution/lease dispatch remain disabled.
+- PR #475 exact-head tests/security checks are green but still draft pending independent review.
+
+
+
+### 2026-12-11 — identity-denial integration regression
+
+- Extended draft PR #476 with an HTTP-router composition regression where the injected principal verifier rejects the session. The route must return HTTP 401 and the tenant transaction event log must remain empty: no transaction begin, tenant query, audit append or commit may occur before identity is accepted.
+- The earlier exact-head adapter, dependency-audit, CodeQL, RustSec and security-watch checks passed on predecessor head `13f5006f853cc09940150422a494ab369c1ff888`; workflows for the new test commit `04e462296c310da65fdbf952fa2cab6da5705ba1` are running. Do not carry predecessor results forward as exact-head verification.
+- The regression uses a fake principal verifier and fake transaction factory. It does not implement or validate production OIDC/JWKS, PostgreSQL pooling, TLS/session issuance, key custody or customer deployment.
