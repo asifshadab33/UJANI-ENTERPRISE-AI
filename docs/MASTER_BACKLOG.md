@@ -1198,3 +1198,11 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - **Not implemented:** production PostgreSQL pool/transaction/repository/audit adapter, real configured OIDC/JWKS verifier and customer identity integration, HTTPS listener/session issuance/deployment composition, production key custody, independent monotonic anchor provider, backup/restore and customer deployment drills.
 - The isolated `apps/control-plane` Cargo workspace runs `cargo test --locked` and Clippy with `--locked`. It currently has no PostgreSQL driver/pool dependency. Adding a real adapter therefore requires selecting a maintained driver/pool and regenerating/committing its lockfile in a Rust environment; the current repository-only editing environment cannot run Cargo or regenerate that lockfile. Do not add an unresolvable dependency or fake the adapter. The work is explicitly blocked on reproducible dependency resolution/build evidence, not on a design decision.
 - Remote execution, lease dispatch and autonomous endpoint actions remain disabled. Keep the platform pre-alpha until the remaining identity, database, key/anchor and customer deployment gates are proven.
+
+
+### Exact-head CI snapshot — PR #476, 11 December 2026
+
+- Head: `be3eb7c9994b26f0475f4d8488e7f3c2e7aa02fc`; base remains Enterprise main `7ce04bde08a1a0c516abbf7203bde51a72256fb0`.
+- Exact-head Customer-hosted control-plane HTTP adapter workflow passed both `test` and `dependency-audit` jobs. Exact-head RustSec dependency audit and security-sensitive change watch passed.
+- Full Enterprise CI (policy tests and PostgreSQL 16/17 jobs), SBOM and CodeQL were still queued/in progress at this snapshot. The PR remains draft and unmerged.
+- The PR now covers both success and audit-failure HTTP paths: `load → audit → commit → HTTP 200` on success; `load → audit → rollback → HTTP 503` on audit failure, with no tenant overview disclosure.
