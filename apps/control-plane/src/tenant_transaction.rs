@@ -1094,5 +1094,4 @@ mod tests {
             "audit failure must prevent commit and cause transaction rollback before HTTP response"
         );
     }
-
 }
