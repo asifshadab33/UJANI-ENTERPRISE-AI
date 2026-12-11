@@ -988,14 +988,8 @@ mod tests {
             overview.generated_at_unix_ms = now_unix_ms;
         }
         let events = f.events.clone();
-        let service = TenantOverviewHttpService::new(
-            FakePrincipalVerifier { deny: false },
-            f,
-        );
-        let cookie = format!(
-            "__Host-ujani_operator_session=01020304.{}",
-            "ab".repeat(32)
-        );
+        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, f);
+        let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
         let request = Request::builder()
             .method("GET")
             .uri(crate::OPERATOR_OVERVIEW_PATH)
@@ -1009,9 +1003,12 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
-        let body = to_bytes(response.into_body(), crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES)
-            .await
-            .unwrap();
+        let body = to_bytes(
+            response.into_body(),
+            crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES,
+        )
+        .await
+        .unwrap();
         assert!(std::str::from_utf8(&body).unwrap().contains("tenant-a"));
         assert_eq!(
             *events.lock().unwrap(),
@@ -1019,5 +1016,4 @@ mod tests {
             "the HTTP response must not be returned before the tenant-scoped audit transaction commits"
         );
     }
-
 }
