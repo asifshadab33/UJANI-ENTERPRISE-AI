@@ -1084,7 +1084,10 @@ mod tests {
         .unwrap();
         let body = std::str::from_utf8(&body).unwrap();
         assert!(body.contains("service_unavailable"));
-        assert!(!body.contains("tenant-a"), "failed audit must not disclose overview data");
+        assert!(
+            !body.contains("tenant-a"),
+            "failed audit must not disclose overview data"
+        );
         assert_eq!(
             *events.lock().unwrap(),
             vec!["load", "audit", "rollback"],
