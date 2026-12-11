@@ -1050,7 +1050,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[tokio::test]
     async fn authenticated_http_route_rejects_mismatched_transaction_tenant_without_querying() {
         use axum::body::{to_bytes, Body};
         use axum::http::{header::COOKIE, Request, StatusCode};
