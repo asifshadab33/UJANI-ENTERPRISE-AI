@@ -750,3 +750,72 @@ mod inventory_v2_observation_freshness_tests {
         }
     }
 }
+
+
+#[cfg(test)]
+mod inventory_v2_snapshot_clock_skew_boundary_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn payload(generated_at: u64) -> Value {
+        json!({
+            "schema_version": 2,
+            "generated_at_unix_ms": generated_at,
+            "device_ref": "device-1",
+            "collection_context": {
+                "scope": "organisation_enrolled",
+                "owner_consent": "granted",
+                "organisation_authorisation": "authorised",
+                "policy_version": "policy-v2"
+            },
+            "platform": {
+                "evidence": {
+                    "source": "os_api",
+                    "confidence": "verified",
+                    "observed_at_unix_ms": generated_at
+                }
+            },
+            "hardware": {},
+            "runtimes": [],
+            "models": [],
+            "privacy": {
+                "contains_prompts": false,
+                "contains_user_files": false,
+                "contains_local_paths": false,
+                "contains_credentials": false
+            }
+        })
+    }
+
+    #[test]
+    fn accepts_snapshot_at_exact_future_clock_skew_boundary() {
+        let now = 1_800_000_000_000u64;
+        let generated_at = now + MODEL_INVENTORY_CLOCK_SKEW_TOLERANCE_MS;
+        let value = payload(generated_at);
+        assert_eq!(
+            validate_enterprise_inventory_v2_preflight_at(
+                &value,
+                "device-1",
+                now,
+                MAX_MODEL_INVENTORY_OBSERVATION_AGE_MS
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn rejects_snapshot_one_millisecond_beyond_future_clock_skew_boundary() {
+        let now = 1_800_000_000_000u64;
+        let generated_at = now + MODEL_INVENTORY_CLOCK_SKEW_TOLERANCE_MS + 1;
+        let value = payload(generated_at);
+        assert_eq!(
+            validate_enterprise_inventory_v2_preflight_at(
+                &value,
+                "device-1",
+                now,
+                MAX_MODEL_INVENTORY_OBSERVATION_AGE_MS
+            ),
+            Err(InventoryV2PreflightError::InvalidTimestamp)
+        );
+    }
+}
