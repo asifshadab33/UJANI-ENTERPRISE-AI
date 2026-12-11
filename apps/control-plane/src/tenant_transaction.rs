@@ -1089,6 +1089,7 @@ mod tests {
         );
     }
 
+    #[tokio::test]
     async fn authenticated_http_route_fails_closed_when_audit_append_fails() {
         use axum::body::{to_bytes, Body};
         use axum::http::{header::COOKIE, Request, StatusCode};
