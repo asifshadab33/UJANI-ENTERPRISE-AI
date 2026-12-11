@@ -330,8 +330,40 @@ mod tests {
         }
     }
 
+    struct FixedAcceptVerifier;
+
+    impl IdentityAssertionVerifier for FixedAcceptVerifier {
+        fn verify(
+            &self,
+            _assertion: &[u8],
+            _now_unix_ms: u64,
+        ) -> Result<VerifiedIdentityClaims, IdentityError> {
+            Ok(VerifiedIdentityClaims {
+                issuer: "https://id.example.test".into(),
+                audience: "ujani-enterprise-test".into(),
+                subject_id: "subject-1".into(),
+                tenant_id: "tenant-a".into(),
+                role: IdentityRole::Administrator,
+                issued_at_unix_ms: 900,
+                expires_at_unix_ms: 10_000,
+                tenant_membership_verified: true,
+                account_active: true,
+                required_authentication_satisfied: true,
+            })
+        }
+    }
+
     fn principal() -> VerifiedPrincipal {
-        principal_at(1_000)
+        authenticate_identity(
+            &FixedAcceptVerifier,
+            &IdentityPolicy {
+                issuer: "https://id.example.test".into(),
+                audience: "ujani-enterprise-test".into(),
+            },
+            b"verified-test-assertion",
+            1_000,
+        )
+        .unwrap()
     }
 
     fn principal_at(now_unix_ms: u64) -> VerifiedPrincipal {
