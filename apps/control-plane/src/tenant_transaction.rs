@@ -1050,6 +1050,46 @@ mod tests {
     }
 
     #[tokio::test]
+    #[tokio::test]
+    async fn authenticated_http_route_rejects_mismatched_transaction_tenant_without_querying() {
+        use axum::body::{to_bytes, Body};
+        use axum::http::{header::COOKIE, Request, StatusCode};
+        use tower::ServiceExt;
+
+        let f = factory("tenant-b", Ok(valid_overview()), false);
+        let events = f.events.clone();
+        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, f);
+        let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
+        let request = Request::builder()
+            .method("GET")
+            .uri(crate::OPERATOR_OVERVIEW_PATH)
+            .header(COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap();
+
+        let response = crate::router_with_async_overview_service(Arc::new(service))
+            .oneshot(request)
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = to_bytes(
+            response.into_body(),
+            crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES,
+        )
+        .await
+        .unwrap();
+        let body = std::str::from_utf8(&body).unwrap();
+        assert!(body.contains("service_unavailable"));
+        assert!(!body.contains("tenant-a"));
+        assert!(!body.contains("tenant-b"));
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["rollback"],
+            "a transaction bound to another tenant must be rolled back before any query, audit append or response"
+        );
+    }
+
     async fn authenticated_http_route_fails_closed_when_audit_append_fails() {
         use axum::body::{to_bytes, Body};
         use axum::http::{header::COOKIE, Request, StatusCode};
