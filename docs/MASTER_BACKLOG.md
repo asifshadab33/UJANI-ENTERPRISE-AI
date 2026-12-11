@@ -1206,3 +1206,14 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Exact-head Customer-hosted control-plane HTTP adapter workflow passed both `test` and `dependency-audit` jobs. Exact-head RustSec dependency audit and security-sensitive change watch passed.
 - Full Enterprise CI (policy tests and PostgreSQL 16/17 jobs), SBOM and CodeQL were still queued/in progress at this snapshot. The PR remains draft and unmerged.
 - The PR now covers both success and audit-failure HTTP paths: `load → audit → commit → HTTP 200` on success; `load → audit → rollback → HTTP 503` on audit failure, with no tenant overview disclosure.
+
+
+## 2026-12-11 — control-plane integration and exact-head evidence refresh
+
+- Draft [PR #476](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/476) latest head: `048661b9b1dc8a2e715a08f68f8e90bb0f7ae168`, base `7ce04bde08a1a0c516abbf7203bde51a72256fb0`.
+- Exact-head checks now pass: isolated control-plane HTTP adapter tests and dependency audit; Enterprise policy tests on Ubuntu/macOS/Windows; customer-hosted PostgreSQL tenant isolation on PostgreSQL 16 and 17; Rust dependency audit, RustSec, SBOM, CodeQL and security-sensitive change watch. PR remains draft/unmerged with no independent review approval recorded.
+- Integration coverage includes both success and failure: `load → audit → commit → HTTP 200`; audit failure yields `load → audit → rollback → HTTP 503` without exposing tenant overview data.
+- The isolated `apps/control-plane` workspace's lockfile currently contains no PostgreSQL driver or pool (no `tokio-postgres`, `sqlx`, `postgres`, `deadpool-postgres` or equivalent). Its workflow runs Cargo tests and Clippy with `--locked`. A real adapter must not be faked or added with an unregenerated lockfile. The next reproducible step requires a Rust dependency-resolution/build environment to select a maintained driver/pool, regenerate `apps/control-plane/Cargo.lock`, and run exact locked tests.
+- The database migration suite is not a substitute for a concrete Rust repository adapter. Customer IdP/JWKS configuration, HTTPS host/session issuance, production key custody, independent anti-rollback anchor, deployment and backup/restore evidence remain open. Remote execution/lease dispatch remain disabled.
+- PR #475 exact-head tests/security checks are green but still draft pending independent review.
+
