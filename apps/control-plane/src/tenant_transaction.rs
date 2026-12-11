@@ -1135,7 +1135,6 @@ mod tests {
         );
     }
 
-
     #[tokio::test]
     async fn authenticated_http_route_rejects_identity_before_opening_tenant_transaction() {
         use axum::body::{to_bytes, Body};
@@ -1173,5 +1172,4 @@ mod tests {
             "identity rejection must happen before tenant transaction begin, query, audit or commit"
         );
     }
-
 }
