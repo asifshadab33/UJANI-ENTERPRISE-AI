@@ -1264,3 +1264,11 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Follow-up tests now explicitly cover the v2 runtime collection ceiling, MIME-type syntax and context-token numeric bound.
 - Latest source/test commit: `8605fd73b08a1bf974a1c93130023dadf00a4349`. The documentation refresh and this test addition require fresh exact-head CI; no earlier run is reusable as a final result.
 - The typed projection remains deliberately separate from JSON Schema validation and authenticated persistence. No v2 production ingestion or operator projection is claimed.
+
+
+## 2026-12-12 — merge evidence reconciliation for model/runtime inventory v2
+
+- PR #478 is **merged** into `main` as `feee1b4456add6fdac2468fa09b5b2134c97d109`; the typed projection and its regression tests are now part of the main branch. This supersedes the earlier draft/pending wording above.
+- Exact PR-head `e7f61ff3ff9498437d5c9e94eee98478565c8c7e` passed Enterprise policy tests on Ubuntu, Windows and macOS; PostgreSQL 16 and 17 tenant-isolation integration; customer-hosted HTTP adapter tests; CodeQL; Rust dependency audit; SBOM; and security-sensitive change watch.
+- The merge commit's post-merge push workflows are running separately; do not reuse PR-head results as post-merge CI evidence.
+- The projection remains an additive library component. It is not yet called by a production inventory ingestion/persistence path. OIDC/JWKS verification, durable membership resolution, tenant-scoped PostgreSQL transaction composition, audit/checkpoint anti-rollback and customer-managed key provisioning remain release blockers under issues #90/#353/#356. Remote execution remains disabled.
