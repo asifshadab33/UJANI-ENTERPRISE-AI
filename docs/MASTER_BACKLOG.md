@@ -21,8 +21,8 @@
 
 ## P1 — useful work continues without remote execution
 
-1. Wire authenticated model-inventory v2 intake and PostgreSQL admission to a full-schema-validating host adapter and tenant-scoped repository.
-   - **Compatibility blocker confirmed 10 Dec:** the v2 JSON Schema blob is byte-identical in Public and Enterprise (`6f1d5a6dd3b70a4b5e78203a20a67b71ed35a489`), but Enterprise `crates/ujani-enterprise-policy/src/model_inventory.rs` still declares `MODEL_RUNTIME_INVENTORY_SCHEMA_VERSION = 1` and its typed `ModelRuntimeInventory` omits the v2 `collection_context` contract; its regression fixture explicitly rejects a v2-shaped payload. The v2 wire contract is therefore shared, but Enterprise's typed matcher is not yet a v2 consumer. Do not connect v2 device reports to the v1 matcher or claim end-to-end model inventory. Next safe implementation is a parallel, separately validated v2 typed model/projection plus compatibility tests, then authenticated tenant-scoped persistence; preserve the v1 API until coordinated migration.
+1. Complete the authenticated model-inventory v2 acceptance path and tenant-scoped operator projection.
+   - **Updated 12 Dec:** Public and Enterprise schema copies remain byte-identical (`6f1d5a6dd3b70a4b5e78203a20a67b71ed35a489`). Enterprise main now contains `model_inventory_v2_ingest.rs` and `model_inventory_v2_preflight.rs`: bounded strict-JSON intake, duplicate-key rejection, exact-body device-signature binding, enrolled-device trust and owner-opt-in checks, device binding, privacy/consent preflight, and evidence freshness checks are implemented. The older `model_inventory.rs` typed matcher remains schema v1 and must not be treated as a v2 typed consumer. The intake explicitly does not consume durable replay state or persist inventory; migration `0014` supplies a transactional SQL admission boundary, but no production host adapter currently composes full Draft 2020-12 schema validation, atomic tenant/key/owner/admin/replay rechecks, persistence and audit commit. Next: implement and test a host-side v2 typed projection/validator and bind it to the migration in one tenant transaction; preserve the v1 API until coordinated migration. No prompts, files, paths or credentials may enter inventory.
 2. Implement the bounded v2 operator read projection/API/GUI. The current `apps/operator-console` is a static HTML/CSS/JavaScript read-only preview, not a Vite app and not connected to a production service. Migrate it to Vite/TypeScript with a committed lockfile and CI build only after the authenticated HTTP host and typed live API exist. Preserve evidence source/confidence/freshness/unknown states; never expose prompts or infer execution authority.
 3. Keep model/task matching advisory; improve catalogue parity, fresh resource evidence and measured CPU/RAM/GPU/NPU/energy views.
 4. Continue read-only Security Centre provider freshness and consented event ingestion; no automated remediation.
@@ -1224,3 +1224,27 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Extended draft PR #476 with an HTTP-router composition regression where the injected principal verifier rejects the session. The route must return HTTP 401 and the tenant transaction event log must remain empty: no transaction begin, tenant query, audit append or commit may occur before identity is accepted.
 - The earlier exact-head adapter, dependency-audit, CodeQL, RustSec and security-watch checks passed on predecessor head `13f5006f853cc09940150422a494ab369c1ff888`; workflows for the new test commit `04e462296c310da65fdbf952fa2cab6da5705ba1` are running. Do not carry predecessor results forward as exact-head verification.
 - The regression uses a fake principal verifier and fake transaction factory. It does not implement or validate production OIDC/JWKS, PostgreSQL pooling, TLS/session issuance, key custody or customer deployment.
+
+
+## Live reconciliation — 12 December 2026
+
+**Current default-branch baselines**
+- Enterprise `main`: `c2f075716d46d388970195414e1c3746f6c2536e`.
+- Public `main`: `621e124c3b7e198986da5db99bf4591462e06882`.
+- Enterprise current-main CI, CodeQL, SBOM, Rust dependency audit and PostgreSQL 16/17 tenant-isolation workflows passed on the Enterprise SHA above. These are automated checks, not deployment or production-service evidence.
+- Public current-main Rust lint, frontend build, Rust core tests, Linux/Windows native tests, frontend/Rust dependency audits and CodeQL passed on its main SHA; macOS native job was cancelled, so the complete cross-platform main run is not green.
+- Public PR #615 latest implementation head is `9535f06196845e1bf0d346c0ae93e59ad5913861`; its source-order guard was corrected to normalize whitespace without weakening token-order requirements. Exact-head CI is running; do not merge until all required checks complete.
+
+**Enterprise P0/P1 state correction**
+- The P0 customer-hosted HTTP adapter is still a router library, not a deployable server: no production listener, OIDC/JWKS verifier, durable membership repository, production PostgreSQL driver/repository composition, configured key provider, or deployment/restore drill is demonstrated. Issue #90 remains open.
+- Tenant transaction and authenticated-principal modules are provider-neutral ports with tests, not live identity/database integrations. Issue #353 remains open.
+- The independent consent anti-rollback anchor remains an interface plus test fake; no separately administered production provider is connected. Issue #356 remains open.
+- Model inventory v2 has authenticated intake/preflight code and a SQL admission migration, but durable transactional host composition and live operator projection remain unimplemented. Do not claim a production v2 consumer.
+- Remote worker execution, dispatch and Collective Defence actions remain disabled.
+- Open PRs #474 and #472 are register/documentation branches based on old main SHAs; #440 and #434 also have stale bases. Rebase/reconcile only after checking unique changes and exact-head CI. PR #399 is a stale dependency branch and requires current dependency/lockfile comparison before any action.
+
+**Next ordered work**
+1. Public: complete #120 command-level authorization/receipt audit and verify PR #615 at its exact current head; reconcile stale #610 without losing unique functionality.
+2. Enterprise: implement the production-capable host composition in #90 only where customer infrastructure-independent code can be safely completed; otherwise preserve strict adapter ports and add integration tests. The customer must supply IdP, PostgreSQL, protected key provider and independently administered anti-rollback service for deployment validation.
+3. Enterprise: complete model-inventory v2 schema-to-typed-projection and atomic persistence composition; retain v1 compatibility during migration.
+4. Both: keep the shared task contract and inventory schemas unchanged unless a demonstrated incompatibility requires a coordinated versioned change.
