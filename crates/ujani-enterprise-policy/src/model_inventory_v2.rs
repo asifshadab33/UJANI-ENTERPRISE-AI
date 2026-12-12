@@ -584,7 +584,10 @@ impl ModelRuntimeInventoryV2 {
             }
             let mut mime_types = HashSet::with_capacity(model.vision.supported_mime_types.len());
             for mime in &model.vision.supported_mime_types {
-                if mime.len() > 64 || !mime_types.insert(mime.as_str()) {
+                if mime.len() > 64 {
+                    return Err(InventoryV2ProjectionError::InvalidMimeType);
+                }
+                if !mime_types.insert(mime.as_str()) {
                     return Err(InventoryV2ProjectionError::DuplicateMimeType);
                 }
                 let mut parts = mime.split('/');
