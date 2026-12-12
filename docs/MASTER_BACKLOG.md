@@ -1248,3 +1248,12 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 2. Enterprise: implement the production-capable host composition in #90 only where customer infrastructure-independent code can be safely completed; otherwise preserve strict adapter ports and add integration tests. The customer must supply IdP, PostgreSQL, protected key provider and independently administered anti-rollback service for deployment validation.
 3. Enterprise: complete model-inventory v2 schema-to-typed-projection and atomic persistence composition; retain v1 compatibility during migration.
 4. Both: keep the shared task contract and inventory schemas unchanged unless a demonstrated incompatibility requires a coordinated versioned change.
+
+
+## 2026-12-12 — Enterprise model-inventory v2 typed projection
+
+- Draft PR #478 adds `crates/ujani-enterprise-policy/src/model_inventory_v2.rs`, a strict deny-unknown-fields typed projection for the shared v2 model/runtime inventory schema. The existing v1 matcher/API is unchanged.
+- Required nullable wire properties use an explicit wrapper so omission is not silently converted to `None`. The projection adds bounded nested collections and numeric/text validation, duplicate/reference checks, evidence semantics, privacy checks and local-vs-organisation collection-context consistency.
+- Focused tests cover valid projection/unknown states, unknown fields, missing required nullable fields, unknown runtime references, privacy violations, duplicate runtimes and invalid consent context.
+- The projection must only be called after the shared Draft 2020-12 schema validator. It does not authenticate devices, consume replay state, persist inventory or append audit records. The host still must atomically re-check tenant, key generation, owner-consent generation, administrator authority and replay state in the tenant transaction.
+- Draft PR #478 exact-head CI is required; no compile/test pass is claimed until those workflows finish. Keep v1 matching and remote execution disabled until the production v2 host integration is verified.
