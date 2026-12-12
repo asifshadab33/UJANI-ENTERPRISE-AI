@@ -322,11 +322,26 @@ pub struct ModelRuntimeInventoryV2 {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InventoryV2ProjectionError {
-    InvalidShape, UnsupportedSchemaVersion, InvalidTimestamp, InvalidIdentifier,
-    InvalidText, InvalidNumericValue, InvalidConsentContext, InvalidEvidence,
-    TooManyAccelerators, TooManyRuntimes, TooManyModels, TooManyCapabilities,
-    TooManyMimeTypes, InvalidMimeType, DuplicateRuntime, DuplicateModel,
-    DuplicateCapability, UnknownRuntime, InvalidCompatibility, PrivacyViolation,
+    InvalidShape,
+    UnsupportedSchemaVersion,
+    InvalidTimestamp,
+    InvalidIdentifier,
+    InvalidText,
+    InvalidNumericValue,
+    InvalidConsentContext,
+    InvalidEvidence,
+    TooManyAccelerators,
+    TooManyRuntimes,
+    TooManyModels,
+    TooManyCapabilities,
+    TooManyMimeTypes,
+    InvalidMimeType,
+    DuplicateRuntime,
+    DuplicateModel,
+    DuplicateCapability,
+    UnknownRuntime,
+    InvalidCompatibility,
+    PrivacyViolation,
 }
 
 fn bounded_text(value: &str, min: usize, max: usize) -> bool {
