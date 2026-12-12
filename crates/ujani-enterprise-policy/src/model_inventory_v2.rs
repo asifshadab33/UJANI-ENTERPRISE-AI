@@ -6,7 +6,7 @@
 //! persists the typed projection plus audit receipt. This module is not an
 //! authentication, consent grant, persistence adapter or execution authority.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -22,17 +22,42 @@ const MAX_IMAGE_BYTES: u64 = 67_108_864;
 
 /// A nullable property that is nevertheless required by the wire schema.
 /// Unlike Option<T>, a missing field is rejected during deserialization.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
 pub struct RequiredNullable<T>(pub Option<T>);
 
+impl<'de, T> Deserialize<'de> for RequiredNullable<T>
+where
+    T: Deserialize<'de>,
+{
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        Option::<T>::deserialize(deserializer).map(Self)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InventoryEvidenceSource { RuntimeApi, OsApi, RuntimeMetadata, SignedCatalogue, PublishedCatalogue, Estimate, Unknown }
+pub enum InventoryEvidenceSource {
+    RuntimeApi,
+    OsApi,
+    RuntimeMetadata,
+    SignedCatalogue,
+    PublishedCatalogue,
+    Estimate,
+    Unknown,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InventoryEvidenceConfidence { Verified, Reported, Estimated, Unknown }
+pub enum InventoryEvidenceConfidence {
+    Verified,
+    Reported,
+    Estimated,
+    Unknown,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -44,15 +69,28 @@ pub struct InventoryV2Evidence {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InventoryCollectionScope { PersonalLocalOnly, OrganisationEnrolled }
+pub enum InventoryCollectionScope {
+    PersonalLocalOnly,
+    OrganisationEnrolled,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InventoryOwnerConsent { NotRequiredLocalOnly, Granted, Revoked, Unknown }
+pub enum InventoryOwnerConsent {
+    NotRequiredLocalOnly,
+    Granted,
+    Revoked,
+    Unknown,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InventoryOrganisationAuthorisation { NotApplicable, Authorised, Revoked, Unknown }
+pub enum InventoryOrganisationAuthorisation {
+    NotApplicable,
+    Authorised,
+    Revoked,
+    Unknown,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -65,7 +103,13 @@ pub struct InventoryV2CollectionContext {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InventoryOperatingSystem { Windows, Linux, Macos, Other, Unknown }
+pub enum InventoryOperatingSystem {
+    Windows,
+    Linux,
+    Macos,
+    Other,
+    Unknown,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -78,7 +122,11 @@ pub struct InventoryV2Platform {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InventoryAcceleratorKind { Gpu, Npu, Other }
+pub enum InventoryAcceleratorKind {
+    Gpu,
+    Npu,
+    Other,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -104,11 +152,21 @@ pub struct InventoryV2Hardware {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InventoryRuntimeAvailability { Available, Unavailable, Unknown }
+pub enum InventoryRuntimeAvailability {
+    Available,
+    Unavailable,
+    Unknown,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InventoryRuntimeNetworkScope { LoopbackOnly, LocalSocket, EnterpriseInternal, NotApplicable, Unknown }
+pub enum InventoryRuntimeNetworkScope {
+    LoopbackOnly,
+    LocalSocket,
+    EnterpriseInternal,
+    NotApplicable,
+    Unknown,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -123,11 +181,25 @@ pub struct InventoryV2Runtime {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InventoryCapabilityName { Chat, Reasoning, Coding, Vision, Embeddings, ToolUse, Streaming, AudioInput, AudioOutput }
+pub enum InventoryCapabilityName {
+    Chat,
+    Reasoning,
+    Coding,
+    Vision,
+    Embeddings,
+    ToolUse,
+    Streaming,
+    AudioInput,
+    AudioOutput,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InventoryCapabilityStatus { Supported, Unsupported, Unknown }
+pub enum InventoryCapabilityStatus {
+    Supported,
+    Unsupported,
+    Unknown,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -180,7 +252,11 @@ pub struct InventoryV2ResourceEstimates {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InventoryCompatibilityStatus { Compatible, Incompatible, Unknown }
+pub enum InventoryCompatibilityStatus {
+    Compatible,
+    Incompatible,
+    Unknown,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -195,7 +271,12 @@ pub struct InventoryV2Compatibility {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InventoryModelAvailability { Installed, Downloadable, Unavailable, Unknown }
+pub enum InventoryModelAvailability {
+    Installed,
+    Downloadable,
+    Unavailable,
+    Unknown,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -308,13 +389,21 @@ impl ModelRuntimeInventoryV2 {
         }
         match self.collection_context.scope {
             InventoryCollectionScope::PersonalLocalOnly
-                if self.collection_context.owner_consent != InventoryOwnerConsent::NotRequiredLocalOnly
-                    || self.collection_context.organisation_authorisation != InventoryOrganisationAuthorisation::NotApplicable =>
-                return Err(InventoryV2ProjectionError::InvalidConsentContext),
+                if self.collection_context.owner_consent
+                    != InventoryOwnerConsent::NotRequiredLocalOnly
+                    || self.collection_context.organisation_authorisation
+                        != InventoryOrganisationAuthorisation::NotApplicable =>
+            {
+                return Err(InventoryV2ProjectionError::InvalidConsentContext)
+            }
             InventoryCollectionScope::OrganisationEnrolled
-                if self.collection_context.owner_consent == InventoryOwnerConsent::NotRequiredLocalOnly
-                    || self.collection_context.organisation_authorisation == InventoryOrganisationAuthorisation::NotApplicable =>
-                return Err(InventoryV2ProjectionError::InvalidConsentContext),
+                if self.collection_context.owner_consent
+                    == InventoryOwnerConsent::NotRequiredLocalOnly
+                    || self.collection_context.organisation_authorisation
+                        == InventoryOrganisationAuthorisation::NotApplicable =>
+            {
+                return Err(InventoryV2ProjectionError::InvalidConsentContext)
+            }
             _ => {}
         }
         validate_text_option(self.platform.os_version.as_deref(), 64)?;
@@ -324,10 +413,26 @@ impl ModelRuntimeInventoryV2 {
         validate_evidence(&self.platform.evidence)?;
         if self.hardware.cpu_logical_cores.0 == Some(0)
             || self.hardware.memory_total_mb.0 == Some(0)
-            || self.hardware.memory_available_mb.0.is_some_and(|v| v > MAX_SAFE_JSON_INTEGER)
-            || self.hardware.memory_total_mb.0.is_some_and(|v| v > MAX_SAFE_JSON_INTEGER)
-            || self.hardware.storage_free_mb.is_some_and(|v| v > MAX_SAFE_JSON_INTEGER)
-            || self.hardware.memory_total_mb.0.zip(self.hardware.memory_available_mb.0).is_some_and(|(t, a)| a > t)
+            || self
+                .hardware
+                .memory_available_mb
+                .0
+                .is_some_and(|v| v > MAX_SAFE_JSON_INTEGER)
+            || self
+                .hardware
+                .memory_total_mb
+                .0
+                .is_some_and(|v| v > MAX_SAFE_JSON_INTEGER)
+            || self
+                .hardware
+                .storage_free_mb
+                .is_some_and(|v| v > MAX_SAFE_JSON_INTEGER)
+            || self
+                .hardware
+                .memory_total_mb
+                .0
+                .zip(self.hardware.memory_available_mb.0)
+                .is_some_and(|(t, a)| a > t)
         {
             return Err(InventoryV2ProjectionError::InvalidNumericValue);
         }
@@ -339,7 +444,10 @@ impl ModelRuntimeInventoryV2 {
             validate_text_option(accelerator.vendor.0.as_deref(), 64)?;
             validate_text_option(accelerator.device_family.as_deref(), 96)?;
             validate_text_option(accelerator.runtime_api.as_deref(), 64)?;
-            if accelerator.memory_mb.is_some_and(|v| v > MAX_SAFE_JSON_INTEGER) {
+            if accelerator
+                .memory_mb
+                .is_some_and(|v| v > MAX_SAFE_JSON_INTEGER)
+            {
                 return Err(InventoryV2ProjectionError::InvalidNumericValue);
             }
             validate_evidence(&accelerator.evidence)?;
@@ -393,13 +501,41 @@ impl ModelRuntimeInventoryV2 {
                 }
                 validate_evidence(&capability.evidence)?;
             }
-            if model.context.max_tokens.0.is_some_and(|v| !(1..=10_000_000).contains(&v))
-                || model.vision.max_image_bytes.0.is_some_and(|v| !(1..=MAX_IMAGE_BYTES).contains(&v))
-                || model.embeddings.dimensions.0.is_some_and(|v| !(1..=1_048_576).contains(&v))
-                || model.resource_estimates.minimum_memory_mb.0.is_some_and(|v| !(1..=16_777_216).contains(&v))
-                || model.resource_estimates.minimum_accelerator_memory_mb.0.is_some_and(|v| !(1..=16_777_216).contains(&v))
-                || model.resource_estimates.minimum_storage_bytes.0.is_some_and(|v| !(1..=MAX_MODEL_SIZE_BYTES).contains(&v))
-                || model.resource_estimates.recommended_cpu_threads.0.is_some_and(|v| v == 0)
+            if model
+                .context
+                .max_tokens
+                .0
+                .is_some_and(|v| !(1..=10_000_000).contains(&v))
+                || model
+                    .vision
+                    .max_image_bytes
+                    .0
+                    .is_some_and(|v| !(1..=MAX_IMAGE_BYTES).contains(&v))
+                || model
+                    .embeddings
+                    .dimensions
+                    .0
+                    .is_some_and(|v| !(1..=1_048_576).contains(&v))
+                || model
+                    .resource_estimates
+                    .minimum_memory_mb
+                    .0
+                    .is_some_and(|v| !(1..=16_777_216).contains(&v))
+                || model
+                    .resource_estimates
+                    .minimum_accelerator_memory_mb
+                    .0
+                    .is_some_and(|v| !(1..=16_777_216).contains(&v))
+                || model
+                    .resource_estimates
+                    .minimum_storage_bytes
+                    .0
+                    .is_some_and(|v| !(1..=MAX_MODEL_SIZE_BYTES).contains(&v))
+                || model
+                    .resource_estimates
+                    .recommended_cpu_threads
+                    .0
+                    .is_some_and(|v| v == 0)
             {
                 return Err(InventoryV2ProjectionError::InvalidNumericValue);
             }
@@ -408,17 +544,41 @@ impl ModelRuntimeInventoryV2 {
             }
             for mime in &model.vision.supported_mime_types {
                 let mut parts = mime.split('/');
-                let valid = parts.next().is_some_and(|v| !v.is_empty() && v.len() <= 64 && v.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'+' | b'-')))
-                    && parts.next().is_some_and(|v| !v.is_empty() && v.len() <= 64 && v.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'+' | b'-')))
-                    && parts.next().is_none();
-                if !valid { return Err(InventoryV2ProjectionError::InvalidMimeType); }
+                let valid = parts.next().is_some_and(|v| {
+                    !v.is_empty()
+                        && v.len() <= 64
+                        && v.bytes().all(|b| {
+                            b.is_ascii_lowercase()
+                                || b.is_ascii_digit()
+                                || matches!(b, b'.' | b'+' | b'-')
+                        })
+                }) && parts.next().is_some_and(|v| {
+                    !v.is_empty()
+                        && v.len() <= 64
+                        && v.bytes().all(|b| {
+                            b.is_ascii_lowercase()
+                                || b.is_ascii_digit()
+                                || matches!(b, b'.' | b'+' | b'-')
+                        })
+                }) && parts.next().is_none();
+                if !valid {
+                    return Err(InventoryV2ProjectionError::InvalidMimeType);
+                }
             }
             if model.compatibility.supported_os.len() > 5
                 || model.compatibility.supported_architectures.len() > 16
                 || model.compatibility.required_accelerator_kinds.len() > 8
                 || model.compatibility.required_accelerator_apis.len() > 16
-                || model.compatibility.supported_architectures.iter().any(|v| !bounded_text(v, 1, 32))
-                || model.compatibility.required_accelerator_apis.iter().any(|v| !bounded_text(v, 1, 64))
+                || model
+                    .compatibility
+                    .supported_architectures
+                    .iter()
+                    .any(|v| !bounded_text(v, 1, 32))
+                || model
+                    .compatibility
+                    .required_accelerator_apis
+                    .iter()
+                    .any(|v| !bounded_text(v, 1, 64))
             {
                 return Err(InventoryV2ProjectionError::InvalidCompatibility);
             }
@@ -430,8 +590,10 @@ impl ModelRuntimeInventoryV2 {
             validate_evidence(&model.compatibility.evidence)?;
             validate_evidence(&model.evidence)?;
         }
-        if self.privacy.contains_prompts || self.privacy.contains_user_files
-            || self.privacy.contains_local_paths || self.privacy.contains_credentials
+        if self.privacy.contains_prompts
+            || self.privacy.contains_user_files
+            || self.privacy.contains_local_paths
+            || self.privacy.contains_credentials
         {
             return Err(InventoryV2ProjectionError::PrivacyViolation);
         }
@@ -471,9 +633,13 @@ mod tests {
 
     #[test]
     fn projects_v2_inventory_and_preserves_unknown_states() {
-        let inventory = ModelRuntimeInventoryV2::from_schema_validated_value(&valid_inventory()).unwrap();
+        let inventory =
+            ModelRuntimeInventoryV2::from_schema_validated_value(&valid_inventory()).unwrap();
         assert_eq!(inventory.schema_version, 2);
-        assert_eq!(inventory.models[0].compatibility.status, InventoryCompatibilityStatus::Unknown);
+        assert_eq!(
+            inventory.models[0].compatibility.status,
+            InventoryCompatibilityStatus::Unknown
+        );
         assert_eq!(inventory.models[0].context.max_tokens.0, None);
     }
 
@@ -481,9 +647,15 @@ mod tests {
     fn rejects_unknown_fields_and_missing_required_nullable_properties() {
         let mut value = valid_inventory();
         value["unexpected"] = json!(true);
-        assert_eq!(ModelRuntimeInventoryV2::from_schema_validated_value(&value), Err(InventoryV2ProjectionError::InvalidShape));
+        assert_eq!(
+            ModelRuntimeInventoryV2::from_schema_validated_value(&value),
+            Err(InventoryV2ProjectionError::InvalidShape)
+        );
         let mut value = valid_inventory();
-        value["hardware"].as_object_mut().unwrap().remove("memory_available_mb");
+        value["hardware"]
+            .as_object_mut()
+            .unwrap()
+            .remove("memory_available_mb");
         assert_eq!(ModelRuntimeInventoryV2::from_schema_validated_value(&value), Err(InventoryV2ProjectionError::InvalidShape));
     }
 
@@ -491,10 +663,16 @@ mod tests {
     fn rejects_unknown_runtime_reference_and_privacy_violation() {
         let mut value = valid_inventory();
         value["models"][0]["runtime_id"] = json!("missing.runtime");
-        assert_eq!(ModelRuntimeInventoryV2::from_schema_validated_value(&value), Err(InventoryV2ProjectionError::UnknownRuntime));
+        assert_eq!(
+            ModelRuntimeInventoryV2::from_schema_validated_value(&value),
+            Err(InventoryV2ProjectionError::UnknownRuntime)
+        );
         let mut value = valid_inventory();
         value["privacy"]["contains_prompts"] = json!(true);
-        assert_eq!(ModelRuntimeInventoryV2::from_schema_validated_value(&value), Err(InventoryV2ProjectionError::PrivacyViolation));
+        assert_eq!(
+            ModelRuntimeInventoryV2::from_schema_validated_value(&value),
+            Err(InventoryV2ProjectionError::PrivacyViolation)
+        );
     }
 
     #[test]
@@ -502,7 +680,10 @@ mod tests {
         let mut value = valid_inventory();
         let runtime = value["runtimes"][0].clone();
         for _ in 0..16 {
-            value["runtimes"].as_array_mut().unwrap().push(runtime.clone());
+            value["runtimes"]
+                .as_array_mut()
+                .unwrap()
+                .push(runtime.clone());
         }
         assert_eq!(
             ModelRuntimeInventoryV2::from_schema_validated_value(&value),
@@ -528,10 +709,19 @@ mod tests {
     fn rejects_duplicate_runtime_and_invalid_consent_context() {
         let mut value = valid_inventory();
         let duplicate = value["runtimes"][0].clone();
-        value["runtimes"].as_array_mut().unwrap().push(duplicate);
-        assert_eq!(ModelRuntimeInventoryV2::from_schema_validated_value(&value), Err(InventoryV2ProjectionError::DuplicateRuntime));
+        value["runtimes"]
+            .as_array_mut()
+            .unwrap()
+            .push(duplicate);
+        assert_eq!(
+            ModelRuntimeInventoryV2::from_schema_validated_value(&value),
+            Err(InventoryV2ProjectionError::DuplicateRuntime)
+        );
         let mut value = valid_inventory();
         value["collection_context"]["owner_consent"] = json!("not_required_local_only");
-        assert_eq!(ModelRuntimeInventoryV2::from_schema_validated_value(&value), Err(InventoryV2ProjectionError::InvalidConsentContext));
+        assert_eq!(
+            ModelRuntimeInventoryV2::from_schema_validated_value(&value),
+            Err(InventoryV2ProjectionError::InvalidConsentContext)
+        );
     }
 }
