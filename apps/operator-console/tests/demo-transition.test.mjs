@@ -769,5 +769,5 @@ test("live device refresh keeps the current inventory page when it remains in ra
   vm.runInContext("renderDevices(devices, true)", context);
   assert.equal(getElement("device-page-status").textContent, "Page 2 of 2");
   assert.equal(getElement("devices").children.length, 3);
-  assert.match(source, /renderDevices\\(data\\.devices, true\\)/);
+  assert.match(source, /renderDevices\(data\.devices, true\)/);
 });
