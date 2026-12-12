@@ -23,7 +23,6 @@ const MAX_IMAGE_BYTES: u64 = 67_108_864;
 /// A nullable property that is nevertheless required by the wire schema.
 /// Unlike Option<T>, a missing field is rejected during deserialization.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(transparent)]
 pub struct RequiredNullable<T>(pub Option<T>);
 
 impl<'de, T> Deserialize<'de> for RequiredNullable<T>
@@ -332,18 +331,24 @@ pub enum InventoryV2ProjectionError {
 
 fn bounded_text(value: &str, min: usize, max: usize) -> bool {
     let length = value.chars().count();
-    length >= min && length <= max
+    length >= min
+        && length <= max
         && !value.chars().any(char::is_control)
         && (min == 0 || !value.trim().is_empty())
 }
 
 fn valid_identifier(value: &str, max: usize) -> bool {
     bounded_text(value, 1, max)
-        && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-'))
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-'))
 }
 
 fn validate_evidence(evidence: &InventoryV2Evidence) -> Result<(), InventoryV2ProjectionError> {
-    if evidence.observed_at_unix_ms.0.is_some_and(|v| v == 0 || v > MAX_SAFE_JSON_INTEGER)
+    if evidence
+        .observed_at_unix_ms
+        .0
+        .is_some_and(|v| v == 0 || v > MAX_SAFE_JSON_INTEGER)
         || (evidence.source == InventoryEvidenceSource::Unknown
             && evidence.confidence != InventoryEvidenceConfidence::Unknown)
         || (evidence.observed_at_unix_ms.0.is_none()
@@ -382,7 +387,10 @@ impl ModelRuntimeInventoryV2 {
         if self.generated_at_unix_ms == 0 || self.generated_at_unix_ms > MAX_SAFE_JSON_INTEGER {
             return Err(InventoryV2ProjectionError::InvalidTimestamp);
         }
-        if self.device_ref.as_deref().is_some_and(|v| !valid_identifier(v, 128))
+        if self
+            .device_ref
+            .as_deref()
+            .is_some_and(|v| !valid_identifier(v, 128))
             || !valid_identifier(&self.collection_context.policy_version, 128)
         {
             return Err(InventoryV2ProjectionError::InvalidIdentifier);
@@ -656,7 +664,10 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("memory_available_mb");
-        assert_eq!(ModelRuntimeInventoryV2::from_schema_validated_value(&value), Err(InventoryV2ProjectionError::InvalidShape));
+        assert_eq!(
+            ModelRuntimeInventoryV2::from_schema_validated_value(&value),
+            Err(InventoryV2ProjectionError::InvalidShape)
+        );
     }
 
     #[test]
@@ -709,10 +720,7 @@ mod tests {
     fn rejects_duplicate_runtime_and_invalid_consent_context() {
         let mut value = valid_inventory();
         let duplicate = value["runtimes"][0].clone();
-        value["runtimes"]
-            .as_array_mut()
-            .unwrap()
-            .push(duplicate);
+        value["runtimes"].as_array_mut().unwrap().push(duplicate);
         assert_eq!(
             ModelRuntimeInventoryV2::from_schema_validated_value(&value),
             Err(InventoryV2ProjectionError::DuplicateRuntime)
