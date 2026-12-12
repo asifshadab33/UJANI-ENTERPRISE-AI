@@ -735,3 +735,39 @@ test("live inventory refresh preserves the operator's search, state filters and 
   assert.match(getElement("device-filter-summary").textContent, /1 matching devices/);
   assert.match(source, /renderDevices\(data\.devices, true\)/, "the live overview path must opt into preserving the operator view");
 });
+
+
+test("live device refresh keeps the current inventory page when it remains in range", async () => {
+  const source = await readAppSource();
+  const elements = new Map();
+  const getElement = (id) => {
+    if (!elements.has(id)) elements.set(id, new FakeElement());
+    return elements.get(id);
+  };
+  const context = vm.createContext({
+    document: { getElementById: getElement, createElement: () => new FakeElement(), addEventListener: () => {}, hidden: false },
+    window: { setTimeout: () => 1, clearTimeout: () => {}, addEventListener: () => {} },
+    fetch: async (url) => url === "./model-catalog.json" ? Promise.reject(new Error("catalogue unavailable")) : ({ ok: false, status: 404 }),
+    AbortController,
+    console
+  });
+  vm.runInContext(source, context);
+  await new Promise((resolve) => setImmediate(resolve));
+  context.devices = Array.from({ length: 53 }, (_, index) => ({
+    device_id: "device-" + index,
+    display_name: "Workstation " + index,
+    platform: "Linux",
+    trust_state: "enrolled",
+    availability: "schedulable",
+    remaining_cpu_millis: 1000,
+    remaining_memory_mb: 2048,
+    last_seen_unix_ms: 1_000_000
+  }));
+  vm.runInContext("renderDevices(devices)", context);
+  getElement("device-page-next").listeners.click();
+  assert.equal(getElement("device-page-status").textContent, "Page 2 of 2");
+  vm.runInContext("renderDevices(devices, true)", context);
+  assert.equal(getElement("device-page-status").textContent, "Page 2 of 2");
+  assert.equal(getElement("devices").children.length, 3);
+  assert.match(source, /renderDevices\\(data\\.devices, true\\)/);
+});
