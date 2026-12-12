@@ -162,12 +162,17 @@ function renderDevicePage() {
     body.append(row);
   }
 }
-function renderDevices(records) {
+function renderDevices(records, preserveView = false) {
+  // Live snapshot refreshes should not erase an operator's active search,
+  // state filters or page. Demo transitions and failed/empty snapshots reset
+  // the view so synthetic or stale filters cannot masquerade as live state.
+  if (!preserveView) {
+    byId("device-search").value = "";
+    byId("device-trust-filter").value = "all";
+    byId("device-availability-filter").value = "all";
+    devicePage = 0;
+  }
   deviceRecords = Array.isArray(records) ? records : [];
-  devicePage = 0;
-  byId("device-search").value = "";
-  byId("device-trust-filter").value = "all";
-  byId("device-availability-filter").value = "all";
   populateDeviceStateFilter("device-trust-filter", deviceRecords, "trust_state", "All trust states");
   populateDeviceStateFilter("device-availability-filter", deviceRecords, "availability", "All availability states");
   renderDevicePage();
@@ -1048,7 +1053,7 @@ function renderOverview(data) {
   byId("trusted").textContent = data.fleet.trusted_consented_devices.toLocaleString();
   byId("online").textContent = data.fleet.online_fresh_devices.toLocaleString();
   byId("schedulable").textContent = data.fleet.schedulable_devices.toLocaleString();
-  renderDevices(data.devices);
+  renderDevices(data.devices, true);
   renderSecurityProviderInventory(data.security_provider_inventory || null);
   renderModelInventory(data.model_inventory || [], data);
   renderTaskMatchChoices(data.model_inventory || []);

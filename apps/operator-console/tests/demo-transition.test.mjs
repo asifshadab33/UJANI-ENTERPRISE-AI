@@ -673,3 +673,102 @@ test("task-match response validation binds identity, freshness and evidence cons
   assert.equal(check({ ...response, result: { ...response.result, status: "unknown", evidence_confidence: "estimated", reasons: ["capability_evidence_unknown"] } }), true,
     "estimated or unknown evidence may remain unknown");
 });
+
+
+test("live inventory refresh preserves the operator's search, state filters and page when still valid", async () => {
+  const source = await readAppSource();
+  const elements = new Map();
+  const getElement = (id) => {
+    if (!elements.has(id)) elements.set(id, new FakeElement());
+    return elements.get(id);
+  };
+  const context = vm.createContext({
+    document: {
+      getElementById: getElement,
+      createElement: () => new FakeElement(),
+      addEventListener: () => {},
+      hidden: false
+    },
+    window: { setTimeout: () => 1, clearTimeout: () => {}, addEventListener: () => {} },
+    fetch: async (url) => url === "./model-catalog.json"
+      ? Promise.reject(new Error("test fixture: catalogue unavailable"))
+      : ({ ok: false, status: 404 }),
+    AbortController,
+    console
+  });
+  vm.runInContext(source, context);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const devices = Array.from({ length: 53 }, (_, index) => ({
+    device_id: "device-" + String(index + 1).padStart(2, "0"),
+    display_name: "Office workstation " + (index + 1),
+    platform: "Linux",
+    trust_state: index === 51 ? "revoked" : "enrolled",
+    availability: "schedulable",
+    remaining_cpu_millis: 2000,
+    remaining_memory_mb: 4096,
+    last_seen_unix_ms: 1_000_000
+  }));
+  context.devices = devices;
+  vm.runInContext("renderDevices(devices)", context);
+  getElement("device-page-next").listeners.click();
+  assert.equal(getElement("device-page-status").textContent, "Page 2 of 2");
+
+  getElement("device-search").value = "device-52";
+  getElement("device-search").listeners.input();
+  getElement("device-trust-filter").value = "revoked";
+  getElement("device-trust-filter").listeners.change();
+  assert.equal(getElement("devices").children.length, 1);
+  assert.match(collectText(getElement("devices")), /Office workstation 52/);
+
+  const refreshed = devices.map((device) => ({
+    ...device,
+    display_name: device.device_id === "device-52" ? "Renamed workstation 52" : device.display_name
+  }));
+  context.refreshed = refreshed;
+  vm.runInContext("renderDevices(refreshed, true)", context);
+
+  assert.equal(getElement("device-search").value, "device-52");
+  assert.equal(getElement("device-trust-filter").value, "revoked");
+  assert.equal(getElement("device-availability-filter").value, "all");
+  assert.match(collectText(getElement("devices")), /Renamed workstation 52/);
+  assert.equal(getElement("device-page-status").textContent, "Page 1 of 1");
+  assert.match(getElement("device-filter-summary").textContent, /1 matching devices/);
+  assert.match(source, /renderDevices\(data\.devices, true\)/, "the live overview path must opt into preserving the operator view");
+});
+
+
+test("live device refresh keeps the current inventory page when it remains in range", async () => {
+  const source = await readAppSource();
+  const elements = new Map();
+  const getElement = (id) => {
+    if (!elements.has(id)) elements.set(id, new FakeElement());
+    return elements.get(id);
+  };
+  const context = vm.createContext({
+    document: { getElementById: getElement, createElement: () => new FakeElement(), addEventListener: () => {}, hidden: false },
+    window: { setTimeout: () => 1, clearTimeout: () => {}, addEventListener: () => {} },
+    fetch: async (url) => url === "./model-catalog.json" ? Promise.reject(new Error("catalogue unavailable")) : ({ ok: false, status: 404 }),
+    AbortController,
+    console
+  });
+  vm.runInContext(source, context);
+  await new Promise((resolve) => setImmediate(resolve));
+  context.devices = Array.from({ length: 53 }, (_, index) => ({
+    device_id: "device-" + index,
+    display_name: "Workstation " + index,
+    platform: "Linux",
+    trust_state: "enrolled",
+    availability: "schedulable",
+    remaining_cpu_millis: 1000,
+    remaining_memory_mb: 2048,
+    last_seen_unix_ms: 1_000_000
+  }));
+  vm.runInContext("renderDevices(devices)", context);
+  getElement("device-page-next").listeners.click();
+  assert.equal(getElement("device-page-status").textContent, "Page 2 of 2");
+  vm.runInContext("renderDevices(devices, true)", context);
+  assert.equal(getElement("device-page-status").textContent, "Page 2 of 2");
+  assert.equal(getElement("devices").children.length, 3);
+  assert.match(source, /renderDevices\(data\.devices, true\)/);
+});
