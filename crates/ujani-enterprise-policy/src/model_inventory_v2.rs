@@ -250,7 +250,8 @@ pub enum InventoryV2ProjectionError {
 }
 
 fn bounded_text(value: &str, min: usize, max: usize) -> bool {
-    value.len() >= min && value.len() <= max
+    let length = value.chars().count();
+    length >= min && length <= max
         && !value.chars().any(char::is_control)
         && (min == 0 || !value.trim().is_empty())
 }
