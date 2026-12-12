@@ -430,6 +430,7 @@ test("device inventory search, state filters and pagination are bounded and acce
     remaining_memory_mb: 4096,
     last_seen_unix_ms: 1_000_000
   }));
+  context.devices = devices;
   vm.runInContext("renderDevices(devices)", context);
   assert.equal(getElement("devices").children.length, 50, "only the first 50 inventory rows should be rendered");
   assert.equal(getElement("device-page-status").textContent, "Page 1 of 2");
