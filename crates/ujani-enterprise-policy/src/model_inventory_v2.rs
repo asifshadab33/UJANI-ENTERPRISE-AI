@@ -99,7 +99,7 @@ pub struct InventoryV2CollectionContext {
     pub policy_version: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InventoryOperatingSystem {
     Windows,
@@ -118,7 +118,7 @@ pub struct InventoryV2Platform {
     pub evidence: InventoryV2Evidence,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InventoryAcceleratorKind {
     Gpu,
@@ -351,6 +351,8 @@ pub enum InventoryV2ProjectionError {
     TooManyCapabilities,
     TooManyMimeTypes,
     InvalidMimeType,
+    DuplicateMimeType,
+    DuplicateCompatibilityValue,
     DuplicateRuntime,
     DuplicateModel,
     DuplicateCapability,
@@ -580,7 +582,11 @@ impl ModelRuntimeInventoryV2 {
             if model.vision.supported_mime_types.len() > MAX_MIME_TYPES {
                 return Err(InventoryV2ProjectionError::TooManyMimeTypes);
             }
+            let mut mime_types = HashSet::with_capacity(model.vision.supported_mime_types.len());
             for mime in &model.vision.supported_mime_types {
+                if mime.len() > 64 || !mime_types.insert(mime.as_str()) {
+                    return Err(InventoryV2ProjectionError::DuplicateMimeType);
+                }
                 let mut parts = mime.split('/');
                 let valid = parts.next().is_some_and(|v| {
                     !v.is_empty()
@@ -619,6 +625,36 @@ impl ModelRuntimeInventoryV2 {
                     .any(|v| !bounded_text(v, 1, 64))
             {
                 return Err(InventoryV2ProjectionError::InvalidCompatibility);
+            }
+            let mut supported_os = HashSet::with_capacity(model.compatibility.supported_os.len());
+            let mut supported_architectures =
+                HashSet::with_capacity(model.compatibility.supported_architectures.len());
+            let mut required_accelerator_kinds =
+                HashSet::with_capacity(model.compatibility.required_accelerator_kinds.len());
+            let mut required_accelerator_apis =
+                HashSet::with_capacity(model.compatibility.required_accelerator_apis.len());
+            if !model
+                .compatibility
+                .supported_os
+                .iter()
+                .all(|value| supported_os.insert(*value))
+                || !model
+                    .compatibility
+                    .supported_architectures
+                    .iter()
+                    .all(|value| supported_architectures.insert(value.as_str()))
+                || !model
+                    .compatibility
+                    .required_accelerator_kinds
+                    .iter()
+                    .all(|value| required_accelerator_kinds.insert(*value))
+                || !model
+                    .compatibility
+                    .required_accelerator_apis
+                    .iter()
+                    .all(|value| required_accelerator_apis.insert(value.as_str()))
+            {
+                return Err(InventoryV2ProjectionError::DuplicateCompatibilityValue);
             }
             validate_evidence(&model.context.evidence)?;
             validate_evidence(&model.tool_use.evidence)?;
@@ -743,6 +779,31 @@ mod tests {
         assert_eq!(
             ModelRuntimeInventoryV2::from_schema_validated_value(&value),
             Err(InventoryV2ProjectionError::InvalidNumericValue)
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_mime_and_compatibility_values() {
+        let mut value = valid_inventory();
+        value["models"][0]["vision"]["supported_mime_types"] = json!(["image/png", "image/png"]);
+        assert_eq!(
+            ModelRuntimeInventoryV2::from_schema_validated_value(&value),
+            Err(InventoryV2ProjectionError::DuplicateMimeType)
+        );
+
+        let mut value = valid_inventory();
+        value["models"][0]["vision"]["supported_mime_types"] =
+            json!([format!("{}/b", "a".repeat(63))]);
+        assert_eq!(
+            ModelRuntimeInventoryV2::from_schema_validated_value(&value),
+            Err(InventoryV2ProjectionError::InvalidMimeType)
+        );
+
+        let mut value = valid_inventory();
+        value["models"][0]["compatibility"]["supported_os"] = json!(["linux", "linux"]);
+        assert_eq!(
+            ModelRuntimeInventoryV2::from_schema_validated_value(&value),
+            Err(InventoryV2ProjectionError::DuplicateCompatibilityValue)
         );
     }
 
