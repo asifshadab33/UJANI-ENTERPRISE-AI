@@ -710,6 +710,7 @@ test("live inventory refresh preserves the operator's search, state filters and 
     remaining_memory_mb: 4096,
     last_seen_unix_ms: 1_000_000
   }));
+  context.devices = devices;
   vm.runInContext("renderDevices(devices)", context);
   getElement("device-page-next").listeners.click();
   assert.equal(getElement("device-page-status").textContent, "Page 2 of 2");
