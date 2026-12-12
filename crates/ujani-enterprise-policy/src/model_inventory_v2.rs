@@ -22,19 +22,17 @@ const MAX_IMAGE_BYTES: u64 = 67_108_864;
 
 /// A nullable property that is nevertheless required by the wire schema.
 /// Unlike Option<T>, a missing field is rejected during deserialization.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequiredNullable<T>(pub Option<T>);
 
-impl<'de, T> Deserialize<'de> for RequiredNullable<T>
+fn deserialize_required_nullable<'de, D, T>(
+    deserializer: D,
+) -> Result<RequiredNullable<T>, D::Error>
 where
+    D: Deserializer<'de>,
     T: Deserialize<'de>,
 {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        Option::<T>::deserialize(deserializer).map(Self)
-    }
+    Option::<T>::deserialize(deserializer).map(RequiredNullable)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -63,6 +61,7 @@ pub enum InventoryEvidenceConfidence {
 pub struct InventoryV2Evidence {
     pub source: InventoryEvidenceSource,
     pub confidence: InventoryEvidenceConfidence,
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub observed_at_unix_ms: RequiredNullable<u64>,
 }
 
@@ -131,6 +130,7 @@ pub enum InventoryAcceleratorKind {
 #[serde(deny_unknown_fields)]
 pub struct InventoryV2Accelerator {
     pub kind: InventoryAcceleratorKind,
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub vendor: RequiredNullable<String>,
     pub device_family: Option<String>,
     pub memory_mb: Option<u64>,
@@ -141,8 +141,11 @@ pub struct InventoryV2Accelerator {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InventoryV2Hardware {
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub cpu_logical_cores: RequiredNullable<u16>,
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub memory_total_mb: RequiredNullable<u64>,
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub memory_available_mb: RequiredNullable<u64>,
     pub storage_free_mb: Option<u64>,
     pub accelerators: Vec<InventoryV2Accelerator>,
@@ -172,6 +175,7 @@ pub enum InventoryRuntimeNetworkScope {
 pub struct InventoryV2Runtime {
     pub runtime_id: String,
     pub provider: String,
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub version: RequiredNullable<String>,
     pub availability: InventoryRuntimeAvailability,
     pub network_scope: InventoryRuntimeNetworkScope,
@@ -211,6 +215,7 @@ pub struct InventoryV2Capability {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InventoryV2Context {
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub max_tokens: RequiredNullable<u64>,
     pub evidence: InventoryV2Evidence,
 }
@@ -218,6 +223,7 @@ pub struct InventoryV2Context {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InventoryV2ToolUse {
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub supported: RequiredNullable<bool>,
     pub evidence: InventoryV2Evidence,
 }
@@ -225,7 +231,9 @@ pub struct InventoryV2ToolUse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InventoryV2Vision {
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub supported: RequiredNullable<bool>,
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub max_image_bytes: RequiredNullable<u64>,
     pub supported_mime_types: Vec<String>,
     pub evidence: InventoryV2Evidence,
@@ -234,7 +242,9 @@ pub struct InventoryV2Vision {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InventoryV2Embeddings {
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub supported: RequiredNullable<bool>,
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub dimensions: RequiredNullable<u64>,
     pub evidence: InventoryV2Evidence,
 }
@@ -242,9 +252,13 @@ pub struct InventoryV2Embeddings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InventoryV2ResourceEstimates {
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub minimum_memory_mb: RequiredNullable<u64>,
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub minimum_accelerator_memory_mb: RequiredNullable<u64>,
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub minimum_storage_bytes: RequiredNullable<u64>,
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub recommended_cpu_threads: RequiredNullable<u16>,
     pub evidence: InventoryV2Evidence,
 }
@@ -284,6 +298,7 @@ pub struct InventoryV2Model {
     pub runtime_id: String,
     pub display_name: String,
     pub family: Option<String>,
+    #[serde(deserialize_with = "deserialize_required_nullable")]
     pub version: RequiredNullable<String>,
     pub availability: InventoryModelAvailability,
     pub size_bytes: Option<u64>,
