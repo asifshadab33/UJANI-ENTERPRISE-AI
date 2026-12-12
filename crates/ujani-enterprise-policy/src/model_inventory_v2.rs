@@ -498,6 +498,33 @@ mod tests {
     }
 
     #[test]
+    fn rejects_nested_collection_and_mime_bounds() {
+        let mut value = valid_inventory();
+        let runtime = value["runtimes"][0].clone();
+        for _ in 0..16 {
+            value["runtimes"].as_array_mut().unwrap().push(runtime.clone());
+        }
+        assert_eq!(
+            ModelRuntimeInventoryV2::from_schema_validated_value(&value),
+            Err(InventoryV2ProjectionError::TooManyRuntimes)
+        );
+
+        let mut value = valid_inventory();
+        value["models"][0]["vision"]["supported_mime_types"] = json!(["IMAGE/PNG"]);
+        assert_eq!(
+            ModelRuntimeInventoryV2::from_schema_validated_value(&value),
+            Err(InventoryV2ProjectionError::InvalidMimeType)
+        );
+
+        let mut value = valid_inventory();
+        value["models"][0]["context"]["max_tokens"] = json!(10_000_001);
+        assert_eq!(
+            ModelRuntimeInventoryV2::from_schema_validated_value(&value),
+            Err(InventoryV2ProjectionError::InvalidNumericValue)
+        );
+    }
+
+    #[test]
     fn rejects_duplicate_runtime_and_invalid_consent_context() {
         let mut value = valid_inventory();
         let duplicate = value["runtimes"][0].clone();
