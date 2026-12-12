@@ -1272,3 +1272,22 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Exact PR-head `e7f61ff3ff9498437d5c9e94eee98478565c8c7e` passed Enterprise policy tests on Ubuntu, Windows and macOS; PostgreSQL 16 and 17 tenant-isolation integration; customer-hosted HTTP adapter tests; CodeQL; Rust dependency audit; SBOM; and security-sensitive change watch.
 - The merge commit's post-merge push workflows are running separately; do not reuse PR-head results as post-merge CI evidence.
 - The projection remains an additive library component. It is not yet called by a production inventory ingestion/persistence path. OIDC/JWKS verification, durable membership resolution, tenant-scoped PostgreSQL transaction composition, audit/checkpoint anti-rollback and customer-managed key provisioning remain release blockers under issues #90/#353/#356. Remote execution remains disabled.
+
+
+## 2026-12-12 — post-merge control-plane and operator-usability reconciliation
+
+**Verified Enterprise baseline**
+- Enterprise `main`: `c144fe95c7a4f4e198c1cbad027d1d7107c96913`.
+- PR #478 typed model/runtime inventory v2 projection is merged as `feee1b4456add6fdac2468fa09b5b2134c97d109`; its strict projection remains a library component, not a production inventory consumer.
+- Post-merge workflows on Enterprise `main` completed successfully: Enterprise CI, CodeQL, SBOM and Rust dependency security audit. These are repository checks, not deployment, customer identity or live database evidence.
+- PR #476 authenticated HTTP-to-tenant-transaction integration regression is merged as `86e744f6a775895f2821b33561a88e986977c410`. It proves the tested router/service composition with injected test adapters; it does not supply production OIDC/JWKS or a PostgreSQL driver/repository.
+
+**Operator usability**
+- Draft PR #479 adds preservation of device search, trust/availability filters and pagination across authenticated live overview refreshes; filters that disappear are reset and the page is clamped when the result set shrinks. Demo transitions and failed/empty live snapshots reset the view. This is presentation state only; server-side tenant, trust, consent and policy checks remain authoritative.
+- PR #479 exact-head CI must pass before merge. No write controls or remote actions are introduced.
+
+**Production and operational blockers remain**
+- Issues #90/#353/#356 remain open: deployable host/listener and customer-selected OIDC/JWKS; authoritative membership lookup; production PostgreSQL driver/pool and tenant transaction composition; durable append-only audit; independent anti-rollback anchor; configured protected key custody; TLS/session issuance; observability, backup/restore and customer-lab evidence.
+- The customer must provide and administer its IdP, PostgreSQL service, protected key provider and independent anchor for deployment validation. Do not use insecure remote database shortcuts or claim these integrations are complete.
+- PR #452 was closed unmerged; PR #440 remains open and must not be treated as integrated readiness evidence until its required controls are reconciled against a merged canonical implementation.
+- Remote execution, lease dispatch and Collective Defence actions remain disabled. Human/pilot testing is not authorised until the relevant trust, isolation, operational and independent-review gates pass.
