@@ -1257,3 +1257,10 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Focused tests cover valid projection/unknown states, unknown fields, missing required nullable fields, unknown runtime references, privacy violations, duplicate runtimes and invalid consent context.
 - The projection must only be called after the shared Draft 2020-12 schema validator. It does not authenticate devices, consume replay state, persist inventory or append audit records. The host still must atomically re-check tenant, key generation, owner-consent generation, administrator authority and replay state in the tenant transaction.
 - Draft PR #478 exact-head CI is required; no compile/test pass is claimed until those workflows finish. Keep v1 matching and remote execution disabled until the production v2 host integration is verified.
+
+
+### Exact-head refresh — PR #478
+
+- Follow-up tests now explicitly cover the v2 runtime collection ceiling, MIME-type syntax and context-token numeric bound.
+- Latest source/test commit: `8605fd73b08a1bf974a1c93130023dadf00a4349`. The documentation refresh and this test addition require fresh exact-head CI; no earlier run is reusable as a final result.
+- The typed projection remains deliberately separate from JSON Schema validation and authenticated persistence. No v2 production ingestion or operator projection is claimed.
