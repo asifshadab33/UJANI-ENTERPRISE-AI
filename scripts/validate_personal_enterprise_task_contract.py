@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.exceptions import InvalidSignature
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "schemas/personal-enterprise-task-contract-v1.schema.json"
@@ -136,13 +137,41 @@ def _validate_consent_binding_vector() -> None:
     signature_bytes = base64.b64decode(
         signature["value"] + "==", altchars=b"-_", validate=True
     )
-    Ed25519PublicKey.from_public_bytes(public_key).verify(
-        signature_bytes, signature_preimage
-    )
+    verifier = Ed25519PublicKey.from_public_bytes(public_key)
+    verifier.verify(signature_bytes, signature_preimage)
 
+    # Negative cryptographic vectors: a valid signature must not survive any
+    # change to the signed message or to the signature bytes themselves.
     changed = copy.deepcopy(envelope)
     changed["resource_limits"]["memory_mb"] += 1
     assert _consent_binding_sha256(changed) != expected
+    changed_unsigned = copy.deepcopy(changed)
+    changed_unsigned.pop("signature")
+    changed_message = json.dumps(
+        changed_unsigned, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+    ).encode("utf-8")
+    changed_preimage = (
+        b"UJANI-PERSONAL-ENTERPRISE-TASK-V1\\0"
+        + changed["message_type"].encode("ascii")
+        + b"\\0ed25519\\0"
+        + signature["key_id"].encode("ascii")
+        + b"\\0"
+        + changed_message
+    )
+    try:
+        verifier.verify(signature_bytes, changed_preimage)
+    except InvalidSignature:
+        pass
+    else:
+        raise AssertionError("Ed25519 signature unexpectedly accepted after task-field mutation")
+
+    changed_signature = bytes([signature_bytes[0] ^ 1]) + signature_bytes[1:]
+    try:
+        verifier.verify(changed_signature, signature_preimage)
+    except InvalidSignature:
+        pass
+    else:
+        raise AssertionError("tampered Ed25519 signature bytes unexpectedly accepted")
 
     signature_only = copy.deepcopy(envelope)
     signature_only["signature"]["value"] = "B" * 86
