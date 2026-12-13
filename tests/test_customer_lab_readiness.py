@@ -103,6 +103,36 @@ class CustomerLabReadinessTests(unittest.TestCase):
         self.assertTrue(any("in the future" in error for error in errors))
         self.assertTrue(any("is unknown" in error for error in errors))
 
+    def test_unknown_manifest_fields_fail_closed_before_artifact_verification(self):
+        manifest = self.manifest()
+        manifest["unreviewed_metadata"] = {"secret": "must-not-be-forwarded"}
+        calls = []
+        errors = validate_evidence_manifest(manifest, self.NOW)
+        self.assertTrue(any("manifest contains unknown fields" in error for error in errors))
+        self.assertFalse(
+            operational_evidence_ready(
+                manifest,
+                self.NOW,
+                lambda record: calls.append(record) or True,
+            )
+        )
+        self.assertEqual(calls, [], "unknown manifest fields must be rejected before artifact verification")
+
+    def test_unknown_evidence_fields_fail_closed_before_artifact_verification(self):
+        manifest = self.manifest()
+        manifest["evidence"][0]["unreviewed_metadata"] = "unexpected"
+        calls = []
+        errors = validate_evidence_manifest(manifest, self.NOW)
+        self.assertTrue(any("contains unknown fields" in error for error in errors))
+        self.assertFalse(
+            operational_evidence_ready(
+                manifest,
+                self.NOW,
+                lambda record: calls.append(record) or True,
+            )
+        )
+        self.assertEqual(calls, [], "unknown evidence fields must be rejected before artifact verification")
+
     def test_manifest_schema_and_environment_are_required(self):
         self.assertFalse(operational_evidence_ready({}, self.NOW))
         manifest = self.manifest()
