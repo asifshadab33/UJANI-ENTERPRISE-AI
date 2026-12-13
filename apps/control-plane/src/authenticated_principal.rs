@@ -213,7 +213,7 @@ fn valid_https_issuer(value: &str) -> bool {
 
 fn valid_identity_policy(policy: &IdentityPolicy) -> bool {
     valid_https_issuer(&policy.issuer)
-        && !policy.audience.is_empty()
+        && !policy.audience.trim().is_empty()
         && policy.audience.len() <= 2_048
         && !policy.audience.chars().any(char::is_control)
 }
@@ -778,6 +778,10 @@ mod tests {
         assert!(!valid_identity_policy(&IdentityPolicy {
             issuer: "https://idp.example.test".into(),
             audience: "audience\nwith-newline".into(),
+        }));
+        assert!(!valid_identity_policy(&IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "   \t  ".into(),
         }));
     }
 
