@@ -1272,3 +1272,22 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Exact PR-head `e7f61ff3ff9498437d5c9e94eee98478565c8c7e` passed Enterprise policy tests on Ubuntu, Windows and macOS; PostgreSQL 16 and 17 tenant-isolation integration; customer-hosted HTTP adapter tests; CodeQL; Rust dependency audit; SBOM; and security-sensitive change watch.
 - The merge commit's post-merge push workflows are running separately; do not reuse PR-head results as post-merge CI evidence.
 - The projection remains an additive library component. It is not yet called by a production inventory ingestion/persistence path. OIDC/JWKS verification, durable membership resolution, tenant-scoped PostgreSQL transaction composition, audit/checkpoint anti-rollback and customer-managed key provisioning remain release blockers under issues #90/#353/#356. Remote execution remains disabled.
+
+
+## Evening evidence reconciliation — 13 December 2026
+
+This supplement records the later 13 December engineering cycle. It does not change release or execution gates.
+
+- Enterprise `main`: `4496efea2ef2cf932e85302bf4208a124e6ad649`; current-main CI, CodeQL, SBOM, Rust dependency audit and customer-hosted HTTP adapter workflows passed.
+- PR #483 security response headers are merged. Draft PR #484 is at `4b2f5474bb42e72960e60d6cc6eceabac6462419`; a Unicode whitespace-only OIDC audience regression was added. Exact-head CI, CodeQL, Rust dependency audit, SBOM and customer-hosted adapter workflows were running; security watch passed. This does not implement OIDC/JWKS verification.
+- Draft PR #485 is at `f09d15599c13c44c847f2f93b2fa63e8dbb08e3c`; exact-head CI, CodeQL, SBOM, Rust dependency audit and security watch passed for strict unknown-field rejection in customer-lab evidence manifests. Structural validation is not evidence authenticity.
+- Enterprise model-inventory v2 intake remains an authenticated/preflight boundary only. It verifies exact raw-body device signatures, trust and owner opt-in, but does not consume durable replay state or persist inventory. The host adapter must atomically recheck tenant, key generation, owner-consent generation, administrator authority and replay state with persistence and audit.
+- Issues #90 and #353 remain open: production OIDC/JWKS adapter, durable authoritative membership, PostgreSQL transaction composition, protected key custody, external monotonic rollback anchoring, deployment and recovery evidence are not complete.
+- Public main remains `8049197557e5e0ea23995c8c553565735146d605`. Public PR #624 received reservation timestamp rollback hardening at commit `bb5e784cc4e4305413073ac6249d190ed960a36e`; exact-head checks were still running at this snapshot.
+- Shared task-contract and model-inventory schemas remain versioned and independently maintained. Schema equality does not establish transport interoperability or grant execution authority.
+- Keep remote worker execution, dispatch and Collective Defence disabled.
+
+### Verification limitations
+- Dependabot alert endpoint access was unavailable through the connected GitHub fetch interface; this is not evidence of zero alerts.
+- No production IdP, customer PostgreSQL deployment, KMS/HSM, external monotonic anchor, installed-device or deployment recovery test was run.
+- Do not treat green repository CI or test adapters as production service evidence.
