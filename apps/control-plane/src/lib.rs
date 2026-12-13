@@ -720,13 +720,18 @@ async fn security_headers(request: Request, next: Next) -> Response {
         HeaderName::from_static("x-content-type-options"),
         HeaderValue::from_static("nosniff"),
     );
+    // Defense in depth for legacy user agents; CSP frame-ancestors remains authoritative.
+    let _ = headers.insert(
+        HeaderName::from_static("x-frame-options"),
+        HeaderValue::from_static("DENY"),
+    );
     let _ = headers.insert(
         HeaderName::from_static("referrer-policy"),
         HeaderValue::from_static("no-referrer"),
     );
     let _ = headers.insert(
         HeaderName::from_static("content-security-policy"),
-        HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"),
+        HeaderValue::from_static("default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'none'"),
     );
     let _ = headers.insert(VARY, HeaderValue::from_static("Cookie"));
     response
@@ -1907,8 +1912,9 @@ mod tests {
             assert_eq!(headers.get("referrer-policy").unwrap(), "no-referrer");
             assert_eq!(
                 headers.get("content-security-policy").unwrap(),
-                "default-src 'none'; frame-ancestors 'none'"
+                "default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'none'"
             );
+            assert_eq!(headers.get("x-frame-options").unwrap(), "DENY");
             assert_eq!(headers.get(VARY).unwrap(), "Cookie");
         }
     }
