@@ -1291,3 +1291,11 @@ This supplement records the later 13 December engineering cycle. It does not cha
 - Dependabot alert endpoint access was unavailable through the connected GitHub fetch interface; this is not evidence of zero alerts.
 - No production IdP, customer PostgreSQL deployment, KMS/HSM, external monotonic anchor, installed-device or deployment recovery test was run.
 - Do not treat green repository CI or test adapters as production service evidence.
+
+
+### Verification refresh — OIDC audience regression (13 December 2026)
+- Enterprise PR #484 remains at `4b2f5474bb42e72960e60d6cc6eceabac6462419`; exact-head Enterprise CI, CodeQL, Rust dependency audit, SBOM, customer-hosted HTTP adapter and security-sensitive change watch all completed successfully.
+- The regression rejects both ASCII and Unicode whitespace-only audience values. No review submissions are present and the PR remains draft/unmerged.
+- Enterprise PR #485 at `f09d15599c13c44c847f2f93b2fa63e8dbb08e3c` has exact-head CI, CodeQL, Rust dependency audit, SBOM and security-sensitive change watch successful.
+- Enterprise main remains `4496efea2ef2cf932e85302bf4208a124e6ad649`; its CI, CodeQL, SBOM, customer-hosted HTTP adapter and Rust dependency audit push workflows passed.
+- These checks do not implement a production OIDC/JWKS provider or a PostgreSQL driver/transaction adapter. Issue #353 and #90 remain open; the verified-principal transaction contract is implemented and tested, but the production adapter/composition is not.
