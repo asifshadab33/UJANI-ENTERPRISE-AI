@@ -33,3 +33,10 @@ A merged PR is not automatically a completed feature. Distinguish code present, 
 - [PR #484](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/484) remains open/draft and independently rejects whitespace-only OIDC audience configuration. Six exact-head workflows passed at `ff4092290af952d0a5025d50001d3dd54621d5b0`; no review or merge is recorded.
 - Issue [#90](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/90) remains the major production blocker: no production OIDC/JWKS adapter, durable PostgreSQL composition, protected production key custody, external monotonic anchor or customer deployment/recovery evidence. Keep remote execution disabled.
 - Dependabot alert endpoint access remains unavailable; no zero-alert claim. No production IdP, PostgreSQL, key custody or physical-device validation was run.
+
+
+## Exact-head verification update — 13 December 2026
+
+- Draft PR #485 head `1d5114cd348e248ee36dc115fe96de1dbe489473` completed the observed Enterprise CI, CodeQL, SBOM, Rust dependency audit and security-sensitive change-watch workflows successfully.
+- Draft PR #484 head `ff4092290af952d0a5025d50001d3dd54621d5b0` completed all six observed workflows successfully, including the customer-hosted HTTP adapter workflow.
+- Neither PR has a recorded review or merge. These workflow results validate the branch snapshots and their automated checks; they do not provide a production OIDC/JWKS provider, SQLx/PostgreSQL transaction implementation, protected production key custody, TLS deployment or recovery evidence. Issue #90 remains open and remote execution stays disabled.
