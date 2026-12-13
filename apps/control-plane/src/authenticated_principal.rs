@@ -783,6 +783,10 @@ mod tests {
             issuer: "https://idp.example.test".into(),
             audience: "   \t  ".into(),
         }));
+        assert!(!valid_identity_policy(&IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "\u{00a0}\u{2003}".into(),
+        }));
     }
 
     #[tokio::test]
