@@ -151,11 +151,11 @@ def _validate_consent_binding_vector() -> None:
         changed_unsigned, ensure_ascii=False, separators=(",", ":"), sort_keys=True
     ).encode("utf-8")
     changed_preimage = (
-        b"UJANI-PERSONAL-ENTERPRISE-TASK-V1\\0"
+        b"UJANI-PERSONAL-ENTERPRISE-TASK-V1\0"
         + changed["message_type"].encode("ascii")
-        + b"\\0ed25519\\0"
+        + b"\0ed25519\0"
         + signature["key_id"].encode("ascii")
-        + b"\\0"
+        + b"\0"
         + changed_message
     )
     try:
