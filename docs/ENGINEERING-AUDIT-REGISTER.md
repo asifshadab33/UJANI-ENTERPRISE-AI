@@ -33,3 +33,9 @@ A merged PR is not automatically a completed feature. Distinguish code present, 
 - Issues #90 and #353 remain open. The customer-hosted Axum/OIDC/JWKS adapter, authoritative tenant membership, SQLx transaction wrapper deriving tenant/role only from verified principal, durable multi-tenant persistence, production key provider, external monotonic anchor and customer deployment/recovery evidence are still absent.
 - Model inventory v2 authentication/preflight is a narrow intake boundary. It deliberately does not consume replay state or persist inventory; the hosting service must atomically re-check device/key generation, owner-consent generation, administrator authorisation and replay state during durable acceptance.
 - Keep remote worker execution and Collective Defence disabled. No production IdP, production PostgreSQL service, protected key custody, external anchor, physical device, backup/restore or customer lab validation was run.
+
+
+### PR #488 exact-head workflow update — 14 December 2026
+- On head `27409e50e8a5589fb15aa3e216ea3954a7ddde7c`, Enterprise policy tests passed on Ubuntu, macOS and Windows, and PostgreSQL 17 tenant-isolation passed. PostgreSQL 16 remained in progress at the latest check.
+- Security-change watch and SBOM passed. CodeQL, Rust dependency audit and the customer-hosted control-plane HTTP adapter workflow remained in progress. No full CI pass is claimed until every required job completes.
+- PR #488 remains draft/unmerged with no submitted review. No production OIDC/JWKS, production PostgreSQL service adapter, key custody, external rollback anchor, or customer-lab deployment evidence is implied by the unit/tenant-isolation jobs.
