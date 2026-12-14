@@ -39,3 +39,11 @@ A merged PR is not automatically a completed feature. Distinguish code present, 
 - On head `27409e50e8a5589fb15aa3e216ea3954a7ddde7c`, Enterprise policy tests passed on Ubuntu, macOS and Windows, and PostgreSQL 17 tenant-isolation passed. PostgreSQL 16 remained in progress at the latest check.
 - Security-change watch and SBOM passed. CodeQL, Rust dependency audit and the customer-hosted control-plane HTTP adapter workflow remained in progress. No full CI pass is claimed until every required job completes.
 - PR #488 remains draft/unmerged with no submitted review. No production OIDC/JWKS, production PostgreSQL service adapter, key custody, external rollback anchor, or customer-lab deployment evidence is implied by the unit/tenant-isolation jobs.
+
+
+### Continued implementation evidence — 14 December 2026
+- PR #488 latest head `27409e50e8a5589fb15aa3e216ea3954a7ddde7c` has all six reported exact-head workflows successful: Enterprise CI, CodeQL, Rust dependency audit, SBOM, security-sensitive change watch and customer-hosted HTTP adapter tests.
+- PR #488 remains draft/unmerged and has no submitted review. Its invalid server-clock preflight is a narrow input/freshness hardening, not authenticated persistence or execution authorization.
+- PR #486 register branch was refreshed after the latest live inspection; Public's canonical cross-project register records the same evidence.
+- Issues #90/#353 remain open for production OIDC/JWKS identity, authoritative tenant membership, service-owned PostgreSQL transaction composition, durable audit and persistence, protected key custody, external monotonic anchor, deployment and recovery evidence. Keep remote execution and Collective Defence disabled.
+- Dependabot alerts could not be listed through the connected GitHub interface; no zero-alert assertion is made. No customer IdP, production PostgreSQL, KMS/HSM, external anchor or customer recovery drill was run.
