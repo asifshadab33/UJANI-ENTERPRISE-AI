@@ -1380,3 +1380,9 @@ This supplement records the later 13 December engineering cycle. It does not cha
 - Latest branch head: `39a9fffc5168fbce3f1cff2e6058ca2ad221bb5d`. A source-escaping typo in the first test correction was found by the customer-hosted adapter workflow's formatting step and corrected.
 - New exact-head CI, CodeQL, SBOM, RustSec, security-change watch and customer-hosted HTTP adapter workflows were queued/pending at register refresh. No new-head check is yet marked passed.
 - Status remains draft/open/unmerged. Issue #353 remains open for production OIDC/JWKS and concrete PostgreSQL composition; the test uses fakes only.
+
+
+
+### PR #490 forged-role elevation assertion — 14 December 2026
+- Latest head `98462e3655b0c883e6970479e995a95a328ea197) adds a dedicated fake Viewer principal to the adversarial route test. A request carrying `x-operator-role: administrator` must still produce a `PolicyRole::Viewer` audit event. Tenant-header spoofing and query-string rejection assertions remain.
+- Exact-head workflows were queued/pending or in progress at refresh; no new-head pass is claimed. The test is not production identity-provider evidence.
