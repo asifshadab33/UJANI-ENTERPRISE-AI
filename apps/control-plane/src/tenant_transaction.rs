@@ -1117,8 +1117,8 @@ mod tests {
         let response =
             crate::router_with_tenant_overview(FakePrincipalVerifier { deny: false }, f)
                 .oneshot(request)
-            .await
-            .unwrap();
+                .await
+                .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
         let body = to_bytes(response.into_body(), crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES)
