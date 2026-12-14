@@ -559,6 +559,52 @@ mod tests {
         }
     }
 
+    struct AcceptViewerVerifier;
+
+    impl IdentityAssertionVerifier for AcceptViewerVerifier {
+        fn verify(
+            &self,
+            _assertion: &[u8],
+            now_unix_ms: u64,
+        ) -> Result<VerifiedIdentityClaims, IdentityError> {
+            Ok(VerifiedIdentityClaims {
+                issuer: "https://id.example.test".into(),
+                audience: "ujani-enterprise-test".into(),
+                subject_id: "viewer-subject".into(),
+                tenant_id: "tenant-a".into(),
+                role: IdentityRole::Viewer,
+                issued_at_unix_ms: now_unix_ms.saturating_sub(1_000),
+                expires_at_unix_ms: now_unix_ms.saturating_add(60_000),
+                tenant_membership_verified: true,
+                account_active: true,
+                required_authentication_satisfied: true,
+            })
+        }
+    }
+
+    struct FakeViewerPrincipalVerifier;
+
+    impl AsyncOperatorPrincipalVerifier for FakeViewerPrincipalVerifier {
+        fn verify_current_principal<'a>(
+            &'a self,
+            _session_token: &'a str,
+            now_unix_ms: u64,
+        ) -> TransactionFuture<'a, Result<VerifiedPrincipal, OperatorServiceError>> {
+            Box::pin(async move {
+                authenticate_identity(
+                    &AcceptViewerVerifier,
+                    &IdentityPolicy {
+                        issuer: "https://id.example.test".into(),
+                        audience: "ujani-enterprise-test".into(),
+                    },
+                    b"verified-viewer-test-assertion",
+                    now_unix_ms,
+                )
+                .map_err(|_| OperatorServiceError::Unauthorized)
+            })
+        }
+    }
+
     #[test]
     fn overview_validation_precedes_serialization() {
         let source = include_str!("tenant_transaction.rs");
@@ -1134,6 +1180,7 @@ mod tests {
             overview.generated_at_unix_ms = now_unix_ms;
         }
         let header_events = header_factory.events.clone();
+        let header_audit_events = header_factory.audit_events.clone();
         let header_request = Request::builder()
             .method("GET")
             .uri(crate::OPERATOR_OVERVIEW_PATH)
@@ -1142,8 +1189,10 @@ mod tests {
             .header("x-operator-role", "administrator")
             .body(Body::empty())
             .unwrap();
+        // The verified principal is only a Viewer. The forged administrator
+        // header must not elevate the role recorded by the tenant transaction.
         let header_service =
-            TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, header_factory);
+            TenantOverviewHttpService::new(FakeViewerPrincipalVerifier, header_factory);
         let header_response = crate::router_with_async_overview_service(Arc::new(header_service))
             .oneshot(header_request)
             .await
@@ -1163,6 +1212,13 @@ mod tests {
             *header_events.lock().unwrap(),
             vec!["load", "audit", "commit"],
             "the authenticated principal's tenant must be used regardless of caller-supplied tenant or role headers"
+        );
+        let recorded_audit = header_audit_events.lock().unwrap();
+        assert_eq!(recorded_audit.len(), 1);
+        assert_eq!(
+            recorded_audit[0].role,
+            PolicyRole::Viewer,
+            "a forged administrator header must not elevate the verified viewer principal"
         );
     }
 
