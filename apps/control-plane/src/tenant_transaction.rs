@@ -1020,7 +1020,6 @@ mod tests {
             overview.generated_at_unix_ms = now_unix_ms;
         }
         let events = f.events.clone();
-        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, f);
         let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
         let request = Request::builder()
             .method("GET")
@@ -1112,11 +1111,7 @@ mod tests {
             .body(Body::empty())
             .unwrap();
 
-        let response = crate::router_with_tenant_overview(FakePrincipalVerifier { deny: false }, factory("tenant-a", Ok({
-            let mut overview = valid_overview();
-            overview.generated_at_unix_ms = now_unix_ms;
-            overview
-        }), false))
+        let response = crate::router_with_tenant_overview(FakePrincipalVerifier { deny: false }, f)
             .oneshot(request)
             .await
             .unwrap();
