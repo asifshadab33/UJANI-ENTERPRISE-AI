@@ -1355,3 +1355,21 @@ This supplement records the later 13 December engineering cycle. It does not cha
 - PR #486 register branch was refreshed after the latest live inspection; Public's canonical cross-project register records the same evidence.
 - Issues #90/#353 remain open for production OIDC/JWKS identity, authoritative tenant membership, service-owned PostgreSQL transaction composition, durable audit and persistence, protected key custody, external monotonic anchor, deployment and recovery evidence. Keep remote execution and Collective Defence disabled.
 - Dependabot alerts could not be listed through the connected GitHub interface; no zero-alert assertion is made. No customer IdP, production PostgreSQL, KMS/HSM, external anchor or customer recovery drill was run.
+
+
+
+## Afternoon continuation — 14 December 2026
+
+### Current-main and active implementation status
+- Main baseline remains `4496efea2ef2cf932e85302bf4208a124e6ad649`.
+- PR #489 (`16b4d3aac3fbdb4f9798561dc1bcec50b6dce7eb)) composes the provider-neutral verified-principal tenant overview service into the async router. All six applicable exact-head workflows passed. Status: draft/open/unmerged; review pending; production OIDC/JWKS and PostgreSQL adapters remain external blockers.
+- PR #490 latest correction head is `88fe034842acc679f2d4f7e51d0ac65b29fa2e81). It separates the router's intentional query-string 404 rejection (and zero transaction side effects) from the forged-header tenant-binding success case. New exact-head CI, CodeQL, SBOM, RustSec and HTTP adapter workflows were in progress; security-change watch passed. Status: draft/open/unmerged; do not count the earlier 91-pass/1-fail run as current-head verification.
+- PR #488 (`27409e50e8a5589fb15aa3e216ea3954a7ddde7c)) invalid-clock preflight hardening has all six reported exact-head workflows successful; draft/open/unmerged.
+- PR #479 operator-console filter/page preservation is merged at `0e269e62e84e7670b8db8a3d0fd02462194d602f`; this is read-only usability work, not production fleet control.
+
+### P0/P1 and external blockers
+- Issue #353 remains open for production identity-to-tenant binding and concrete transaction composition. The code currently provides provider-neutral contracts and a typed router helper, not a deployed OIDC/JWKS/PostgreSQL service.
+- External inputs still required: customer-selected IdP issuer/client/audience and credentials; customer-hosted PostgreSQL deployment/connection policy; production KMS/HSM or equivalent key custody; independently administered monotonic checkpoint/anti-rollback service; customer deployment, TLS, backup/restore and recovery evidence.
+- Until these are supplied and independently tested, keep lease dispatch, remote execution and Collective Defence disabled.
+- Dependabot alert visibility is unavailable through the connected GitHub interface. The alert count is unknown; do not mark dependency alerts as zero.
+- No human testing until Enterprise and Public independently reach at least 7/10 on non-testing engineering evidence.
