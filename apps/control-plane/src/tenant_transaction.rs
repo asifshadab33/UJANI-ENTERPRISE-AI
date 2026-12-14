@@ -1157,7 +1157,7 @@ mod tests {
         .await
         .unwrap();
         let body = std::str::from_utf8(&body).unwrap();
-        assert!(body.contains("\\"tenant_id\\":\\"tenant-a\\""));
+        assert!(body.contains("\"tenant_id\":\"tenant-a\""));
         assert!(!body.contains("tenant-b"));
         assert_eq!(
             *header_events.lock().unwrap(),
