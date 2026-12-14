@@ -1875,11 +1875,7 @@ mod tests {
             telemetry.clone(),
         );
 
-        let overview_response = app
-            .clone()
-            .oneshot(overview_request)
-            .await
-            .unwrap();
+        let overview_response = app.clone().oneshot(overview_request).await.unwrap();
         assert_eq!(overview_response.status(), StatusCode::OK);
         let overview_body = to_bytes(
             overview_response.into_body(),
