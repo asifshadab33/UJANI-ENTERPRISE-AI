@@ -47,3 +47,27 @@ A merged PR is not automatically a completed feature. Distinguish code present, 
 - PR #486 register branch was refreshed after the latest live inspection; Public's canonical cross-project register records the same evidence.
 - Issues #90/#353 remain open for production OIDC/JWKS identity, authoritative tenant membership, service-owned PostgreSQL transaction composition, durable audit and persistence, protected key custody, external monotonic anchor, deployment and recovery evidence. Keep remote execution and Collective Defence disabled.
 - Dependabot alerts could not be listed through the connected GitHub interface; no zero-alert assertion is made. No customer IdP, production PostgreSQL, KMS/HSM, external anchor or customer recovery drill was run.
+
+
+
+## Live engineering continuation — 14 December 2026 (afternoon)
+
+This addendum records exact repository and workflow evidence inspected after the preceding register update. It does not promote test adapters to production identity or persistence.
+
+### Enterprise repository baseline and control-plane work
+- Enterprise `main` remains `4496efea2ef2cf932e85302bf4208a124e6ad649`.
+- Draft PR [#489](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/489), head `16b4d3aac3fbdb4f9798561dc1bcec50b6dce7eb`, adds a typed composition helper joining an injected verified-principal verifier and tenant transaction factory to the async read-only overview router. Its six exact-head workflows passed: Enterprise CI, CodeQL, SBOM, Rust dependency audit, security-change watch and customer-hosted HTTP adapter tests. It remains draft/unmerged and does not supply OIDC/JWKS, PostgreSQL pool/driver, durable audit, protected key custody or a production listener.
+- Draft PR [#490](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/490) originally failed one customer-hosted HTTP adapter test: the adversarial test expected HTTP 200 for a query-bearing URL, while the router intentionally rejects every query string with HTTP 404 before authentication or transaction work. The corrected test now separately asserts query-string rejection with zero transaction events, then verifies that forged tenant/role headers do not change the principal-bound tenant on a query-free request.
+- The correction is commit `88fe034842acc679f2d4f7e51d0ac65b29fa2e81` on the same PR #490 branch. The new exact-head CI, CodeQL, SBOM, RustSec and customer-hosted HTTP adapter workflows were in progress at inspection; security-change watch passed. The earlier failed test run is not current-head evidence. Keep PR #490 draft/unmerged until every exact-head workflow completes and the test is reviewed.
+- Draft PR [#488](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/488), head `27409e50e8a5589fb15aa3e216ea3954a7ddde7c`, rejects invalid server-clock values before freshness arithmetic. All six applicable exact-head workflows passed. This is narrow freshness-input hardening, not authentication, durable inventory persistence or execution authorization.
+- PR #479's operator-console filter/page preservation change is merged on main via `0e269e62e84e7670b8db8a3d0fd02462194d602f`. It improves read-only console usability; it does not create a live fleet-management service or enable actions.
+
+### Enterprise production boundary and external dependencies
+- Issue [#353](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/353) remains open. The verified-principal and same-transaction overview flow remains provider-neutral and depends on customer-supplied identity and transaction adapters.
+- Production acceptance still requires a customer-selected OIDC/JWKS verifier and issuer/audience policy, authoritative membership/revocation, a service-owned PostgreSQL transaction/pool adapter with transaction-local tenant context, durable audit, protected production key custody, an independently administered rollback anchor, customer deployment/TLS and recovery evidence.
+- No production identity provider, customer PostgreSQL deployment, KMS/HSM, external monotonic anchor, deployment or recovery drill was run. Remote worker execution, lease dispatch and Collective Defence remain disabled.
+
+### Verification limitations
+- Exact-head CI on PR #490 is still pending; the 404 assertion correction has been committed but is not yet CI-verified.
+- Dependabot alert listing remains unavailable through the connected GitHub interface; alert count is unknown, not zero.
+- Enterprise remains below the 7/10 human-testing threshold. No human testing or release claim is made.
