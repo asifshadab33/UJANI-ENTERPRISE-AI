@@ -1373,3 +1373,10 @@ This supplement records the later 13 December engineering cycle. It does not cha
 - Until these are supplied and independently tested, keep lease dispatch, remote execution and Collective Defence disabled.
 - Dependabot alert visibility is unavailable through the connected GitHub interface. The alert count is unknown; do not mark dependency alerts as zero.
 - No human testing until Enterprise and Public independently reach at least 7/10 on non-testing engineering evidence.
+
+
+
+### PR #490 latest exact-head correction — 14 December 2026
+- Latest branch head: `39a9fffc5168fbce3f1cff2e6058ca2ad221bb5d`. A source-escaping typo in the first test correction was found by the customer-hosted adapter workflow's formatting step and corrected.
+- New exact-head CI, CodeQL, SBOM, RustSec, security-change watch and customer-hosted HTTP adapter workflows were queued/pending at register refresh. No new-head check is yet marked passed.
+- Status remains draft/open/unmerged. Issue #353 remains open for production OIDC/JWKS and concrete PostgreSQL composition; the test uses fakes only.
