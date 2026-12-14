@@ -1299,3 +1299,35 @@ This supplement records the later 13 December engineering cycle. It does not cha
 - Enterprise PR #485 at `f09d15599c13c44c847f2f93b2fa63e8dbb08e3c` has exact-head CI, CodeQL, Rust dependency audit, SBOM and security-sensitive change watch successful.
 - Enterprise main remains `4496efea2ef2cf932e85302bf4208a124e6ad649`; its CI, CodeQL, SBOM, customer-hosted HTTP adapter and Rust dependency audit push workflows passed.
 - These checks do not implement a production OIDC/JWKS provider or a PostgreSQL driver/transaction adapter. Issue #353 and #90 remain open; the verified-principal transaction contract is implemented and tested, but the production adapter/composition is not.
+
+
+## Live reconciliation update — 14 December 2026
+
+### Main and exact-head workflow evidence
+- Enterprise `main`: `4496efea2ef2cf932e85302bf4208a124e6ad649`. Scheduled policy tests passed on Ubuntu, Windows and macOS; PostgreSQL tenant-isolation jobs passed on PostgreSQL 16 and 17; scheduled CodeQL and RustSec audit passed.
+- Public `main`: `8049197557e5e0ea23995c8c553565735146d605`. Scheduled CI, CodeQL and parser-fuzz smoke passed. Public PR #624 has new native-only updater changes on its draft branch; those checks are pending and are not main evidence.
+- PR #484 exact head `4b2f5474bb42e72960e60d6cc6eceabac6462419`: six applicable workflows passed; no review or merge. The change rejects ASCII and Unicode whitespace-only OIDC audiences; it is not an OIDC/JWKS implementation.
+- PR #485 exact head `f09d15599c13c44c847f2f93b2fa63e8dbb08e3c`: CI, CodeQL, SBOM, RustSec and security-watch passed; no review or merge. The change rejects unknown customer evidence manifest fields before artifact verification; it does not authenticate evidence artifacts.
+- PR #486 is the current Enterprise backlog-evidence documentation branch. This update does not make its documentation changes a product implementation.
+
+### Control-plane production boundary
+- Issue #353 remains open. `apps/control-plane/src/tenant_transaction.rs` is a provider-neutral contract and composition flow using injected `AsyncOperatorPrincipalVerifier` and `TenantOverviewTransactionFactory`; it is not a concrete SQLx/PostgreSQL pool, driver or production transaction adapter.
+- `apps/control-plane/Cargo.toml` currently depends on Axum, Tokio, getrandom and the policy crate; no production OIDC/JWKS or PostgreSQL driver dependency is composed there. Migration 0024 adds a narrow pre-tenant immutable issuer+subject membership resolver, but it does not authenticate HTTP requests.
+- Issues #90 and #353 remain open for production customer-hosted HTTP/OIDC service, verified principal binding, transaction-local tenant context, durable audit composition, connection-pool cleanup, revocation and customer deployment evidence.
+- The operator console remains a read-only preview; it is not a live fleet management service.
+- Remote worker execution, lease dispatch and Collective Defence remain disabled.
+
+### Dependency reconciliation
+- Enterprise root lockfile blob `3841c0b46c987415d4d8b7eb333469302a17e938` now contains `pin-project-lite 0.2.19`; the yanked 0.2.18 version from the older issue baseline is resolved.
+- The current lockfile still contains `zbus_names 3.0.0`, `zvariant 4.2.0` and `zvariant_derive 4.2.0`. Issue #414 remains open for coordinated keyring/Secret Service remediation; a successful RustSec workflow is not a zero-warning declaration.
+- The connected GitHub fetch interface still rejects the Dependabot alerts endpoint. No zero-alert claim is made.
+
+### Supersession and stale work
+- PR #440 is open but stale-base and non-mergeable; its body says it is superseded by PR #452. PR #452 is closed unmerged. Do not merge #440 or count #452's proposal as integrated.
+- PR #485 carries the strict unknown-field validation change on current main; it is not a substitute for the unmerged full readiness proposal.
+- PR #481 remains a draft on an older base and requires current-main reconciliation before any merge consideration.
+- No branch deletion or merge was performed.
+
+### Validation limitations
+- No production IdP, customer PostgreSQL service, protected KMS/HSM key custody, independent monotonic anchor, physical agent, fleet dispatch, customer deployment or rollback drill was run.
+- Exact-head workflow success is CI evidence only; it does not make Enterprise production-ready.
