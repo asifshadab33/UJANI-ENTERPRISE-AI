@@ -1114,16 +1114,18 @@ mod tests {
             .body(Body::empty())
             .unwrap();
 
-        let response =
-            crate::router_with_tenant_overview(FakePrincipalVerifier { deny: false }, f)
-                .oneshot(request)
-                .await
-                .unwrap();
-
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = to_bytes(response.into_body(), crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES)
+        let response = crate::router_with_tenant_overview(FakePrincipalVerifier { deny: false }, f)
+            .oneshot(request)
             .await
             .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(
+            response.into_body(),
+            crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES,
+        )
+        .await
+        .unwrap();
         let body = std::str::from_utf8(&body).unwrap();
         assert!(body.contains("\"tenant_id\":\"tenant-a\""));
         assert!(!body.contains("tenant-b"));
