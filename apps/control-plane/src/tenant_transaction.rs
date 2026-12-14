@@ -1096,44 +1096,73 @@ mod tests {
         use tower::ServiceExt;
 
         let now_unix_ms = crate::current_unix_time_ms().expect("system clock is available");
-        let mut f = factory("tenant-a", Ok(valid_overview()), false);
-        if let Ok(overview) = &mut f.overview {
-            overview.generated_at_unix_ms = now_unix_ms;
-        }
-        let events = f.events.clone();
         let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
-        let request = Request::builder()
+
+        // Query strings are intentionally rejected by the HTTP contract before
+        // authentication or tenant transaction work. Keep this denial assertion
+        // separate from the header-spoofing success case below.
+        let query_factory = factory("tenant-a", Ok(valid_overview()), false);
+        let query_events = query_factory.events.clone();
+        let query_request = Request::builder()
             .method("GET")
             .uri(format!(
                 "{}?tenant_id=tenant-b&role=administrator",
                 crate::OPERATOR_OVERVIEW_PATH
             ))
+            .header(COOKIE, cookie.clone())
+            .header("x-tenant-id", "tenant-b")
+            .header("x-operator-role", "administrator")
+            .body(Body::empty())
+            .unwrap();
+        let query_service =
+            TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, query_factory);
+        let query_response = crate::router_with_async_overview_service(Arc::new(query_service))
+            .oneshot(query_request)
+            .await
+            .unwrap();
+        assert_eq!(query_response.status(), StatusCode::NOT_FOUND);
+        assert!(
+            query_events.lock().unwrap().is_empty(),
+            "query-string rejection must happen before principal or tenant transaction work"
+        );
+
+        // Caller-supplied tenant/role headers are not authority. A request with
+        // only those forged headers must still read and audit tenant-a, the tenant
+        // returned by the verified principal.
+        let mut header_factory = factory("tenant-a", Ok(valid_overview()), false);
+        if let Ok(overview) = &mut header_factory.overview {
+            overview.generated_at_unix_ms = now_unix_ms;
+        }
+        let header_events = header_factory.events.clone();
+        let header_request = Request::builder()
+            .method("GET")
+            .uri(crate::OPERATOR_OVERVIEW_PATH)
             .header(COOKIE, cookie)
             .header("x-tenant-id", "tenant-b")
             .header("x-operator-role", "administrator")
             .body(Body::empty())
             .unwrap();
-
-        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, f);
-        let response = crate::router_with_async_overview_service(Arc::new(service))
-            .oneshot(request)
+        let header_service =
+            TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, header_factory);
+        let header_response = crate::router_with_async_overview_service(Arc::new(header_service))
+            .oneshot(header_request)
             .await
             .unwrap();
 
-        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(header_response.status(), StatusCode::OK);
         let body = to_bytes(
-            response.into_body(),
+            header_response.into_body(),
             crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES,
         )
         .await
         .unwrap();
         let body = std::str::from_utf8(&body).unwrap();
-        assert!(body.contains("\"tenant_id\":\"tenant-a\""));
+        assert!(body.contains("\\"tenant_id\\":\\"tenant-a\\""));
         assert!(!body.contains("tenant-b"));
         assert_eq!(
-            *events.lock().unwrap(),
+            *header_events.lock().unwrap(),
             vec!["load", "audit", "commit"],
-            "the authenticated principal's tenant must be used regardless of caller-supplied tenant or role hints"
+            "the authenticated principal's tenant must be used regardless of caller-supplied tenant or role headers"
         );
     }
 
