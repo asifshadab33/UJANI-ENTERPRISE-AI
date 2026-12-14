@@ -1331,3 +1331,12 @@ This supplement records the later 13 December engineering cycle. It does not cha
 ### Validation limitations
 - No production IdP, customer PostgreSQL service, protected KMS/HSM key custody, independent monotonic anchor, physical agent, fleet dispatch, customer deployment or rollback drill was run.
 - Exact-head workflow success is CI evidence only; it does not make Enterprise production-ready.
+
+
+### Cross-project contract tests and superseded PR cleanup — 14 December 2026
+- PR #481's Ed25519 negative-vector tests were found on a stale base and could not be cleanly retargeted. The unique test change was ported to fresh current-main PR [#487](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/487), branch `test/task-contract-ed25519-negative-vectors-current-main-20261214`, head `769ba2ca48814faca6615b5780951052a784881b`. It proves a fixed signature remains valid and rejects both a signed resource-limit mutation and a modified signature byte. This is conformance testing only, not transport or execution authorization.
+- PR #487's five applicable exact-head workflows were queued at inspection. It remains draft/unmerged.
+- Stale-base PR #481 is closed as superseded by #487; its branch was not deleted.
+- Set-only operational-readiness PR #440 is closed as superseded after comparing it with the stronger manifest-driven readiness code on current main. PR #452 is closed unmerged; its historical proposal is not counted as integrated. No branch was deleted.
+- PR #486's current documentation head is `83ddcdbe3da0cc4e579b097ce90521d9ac935c55`; CI, SBOM and security-change watch passed, while CodeQL and RustSec remained in progress. It remains draft/unmerged.
+- PR #484 and #485 exact-head checks remain successful, but both are draft/unmerged and have no submitted review.
