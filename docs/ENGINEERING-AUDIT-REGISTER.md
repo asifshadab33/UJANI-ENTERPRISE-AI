@@ -71,3 +71,11 @@ This addendum records exact repository and workflow evidence inspected after the
 - Exact-head CI on PR #490 is still pending; the 404 assertion correction has been committed but is not yet CI-verified.
 - Dependabot alert listing remains unavailable through the connected GitHub interface; alert count is unknown, not zero.
 - Enterprise remains below the 7/10 human-testing threshold. No human testing or release claim is made.
+
+
+
+### PR #490 exact-head correction — 14 December 2026 (later refresh)
+- PR #490's first correction at `88fe034842acc679f2d4f7e51d0ac65b29fa2e81` separated query-string rejection from forged-header handling, but its customer-hosted adapter workflow then exposed a Rust source-escaping typo in the new JSON substring assertion. The formatter could not parse the test file.
+- Corrected the assertion and read it back from the PR branch at `39a9fffc5168fbce3f1cff2e6058ca2ad221bb5d`. The source now uses a valid Rust string literal to match the serialized tenant JSON field.
+- Fresh exact-head Enterprise CI, security-change watch, Rust dependency audit, SBOM, customer-hosted HTTP adapter and CodeQL workflows were queued/pending on `39a9fffc...` at this refresh. No pass is claimed. The prior exact-head failure remains in workflow history and is not the current-head result.
+- PR #490 remains draft/open/unmerged. Do not merge until every applicable check passes and the adversarial test is reviewed.
