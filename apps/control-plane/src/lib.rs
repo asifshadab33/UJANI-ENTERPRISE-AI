@@ -1889,10 +1889,10 @@ mod tests {
         .unwrap();
         assert_eq!(
             std::str::from_utf8(&overview_body).unwrap(),
-            r#"{\"ok\":true}"#
+            r#"{"ok":true}"#
         );
 
-        let raw_body = br#"{\"schema_version\":2,\"device_id\":\"device-01\"}"#.to_vec();
+        let raw_body = br#"{"schema_version":2,"device_id":"device-01"}"#.to_vec();
         let telemetry_response = app
             .oneshot(telemetry_request(raw_body.clone()))
             .await
