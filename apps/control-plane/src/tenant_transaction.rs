@@ -1114,7 +1114,8 @@ mod tests {
             .body(Body::empty())
             .unwrap();
 
-        let response = crate::router_with_tenant_overview(FakePrincipalVerifier { deny: false }, f)
+        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, f);
+        let response = crate::router_with_async_overview_service(Arc::new(service))
             .oneshot(request)
             .await
             .unwrap();
