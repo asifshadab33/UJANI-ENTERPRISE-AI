@@ -1384,5 +1384,5 @@ This supplement records the later 13 December engineering cycle. It does not cha
 
 
 ### PR #490 forged-role elevation assertion — 14 December 2026
-- Latest head `98462e3655b0c883e6970479e995a95a328ea197) adds a dedicated fake Viewer principal to the adversarial route test. A request carrying `x-operator-role: administrator` must still produce a `PolicyRole::Viewer` audit event. Tenant-header spoofing and query-string rejection assertions remain.
+- Latest head `98462e3655b0c883e6970479e995a95a328ea197` adds a dedicated fake Viewer principal to the adversarial route test. A request carrying `x-operator-role: administrator` must still produce a `PolicyRole::Viewer` audit event. Tenant-header spoofing and query-string rejection assertions remain.
 - Exact-head workflows were queued/pending or in progress at refresh; no new-head pass is claimed. The test is not production identity-provider evidence.
