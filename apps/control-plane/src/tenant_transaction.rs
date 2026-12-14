@@ -1104,15 +1104,19 @@ mod tests {
         let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
         let request = Request::builder()
             .method("GET")
-            .uri(format!("{}?tenant_id=tenant-b&role=administrator", crate::OPERATOR_OVERVIEW_PATH))
+            .uri(format!(
+                "{}?tenant_id=tenant-b&role=administrator",
+                crate::OPERATOR_OVERVIEW_PATH
+            ))
             .header(COOKIE, cookie)
             .header("x-tenant-id", "tenant-b")
             .header("x-operator-role", "administrator")
             .body(Body::empty())
             .unwrap();
 
-        let response = crate::router_with_tenant_overview(FakePrincipalVerifier { deny: false }, f)
-            .oneshot(request)
+        let response =
+            crate::router_with_tenant_overview(FakePrincipalVerifier { deny: false }, f)
+                .oneshot(request)
             .await
             .unwrap();
 
