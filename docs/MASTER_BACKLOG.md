@@ -1340,3 +1340,10 @@ This supplement records the later 13 December engineering cycle. It does not cha
 - Set-only operational-readiness PR #440 is closed as superseded after comparing it with the stronger manifest-driven readiness code on current main. PR #452 is closed unmerged; its historical proposal is not counted as integrated. No branch was deleted.
 - PR #486's current documentation head is `83ddcdbe3da0cc4e579b097ce90521d9ac935c55`; CI, SBOM and security-change watch passed, while CodeQL and RustSec remained in progress. It remains draft/unmerged.
 - PR #484 and #485 exact-head checks remain successful, but both are draft/unmerged and have no submitted review.
+
+
+### Exact-head refresh — Enterprise test and register branches (14 December 2026)
+- PR #487 current-main Ed25519 negative-vector test head remains `769ba2ca48814faca6615b5780951052a784881b`. Enterprise policy tests passed on Ubuntu/Windows/macOS; PostgreSQL 16 and 17 tenant-isolation checks passed; SBOM and security-change watch passed. RustSec and Rust CodeQL were still in progress. It remains draft/unmerged.
+- PR #486 backlog documentation head is `add86c75f7a1a365d5b0d8d08a7bef72ddf2a7ee`. Ubuntu/Windows/macOS policy tests, PostgreSQL 16 isolation, SBOM and security-change watch passed; PostgreSQL 17, RustSec and Rust CodeQL were still in progress. It remains draft/unmerged.
+- PR #484 and #485 remain at their previously recorded exact heads with all six and five applicable workflows respectively successful; both remain draft/unmerged and unreviewed.
+- PR #440 and #481 are closed unmerged as superseded; neither branch was deleted. PR #452 remains closed unmerged.
