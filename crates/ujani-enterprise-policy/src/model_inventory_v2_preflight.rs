@@ -105,6 +105,11 @@ pub fn validate_enterprise_inventory_v2_preflight_at(
     now_unix_ms: u64,
     max_age_ms: u64,
 ) -> Result<(), InventoryV2PreflightError> {
+    // The server clock is a trust-boundary input. Reject invalid or non-interoperable
+    // values before saturating arithmetic can make an invalid clock look fresh.
+    if now_unix_ms == 0 || now_unix_ms > MAX_SAFE_JSON_INTEGER {
+        return Err(InventoryV2PreflightError::InvalidTimestamp);
+    }
     // Callers may tighten this policy, but must never widen the trust-boundary ceiling.
     if max_age_ms > MAX_MODEL_INVENTORY_OBSERVATION_AGE_MS {
         return Err(InventoryV2PreflightError::InvalidFreshnessPolicy);
@@ -816,5 +821,22 @@ mod inventory_v2_snapshot_clock_skew_boundary_tests {
             ),
             Err(InventoryV2PreflightError::InvalidTimestamp)
         );
+    }
+
+    #[test]
+    fn rejects_zero_or_non_interoperable_server_clock_before_freshness_arithmetic() {
+        let now = 1_800_000_000_000u64;
+        let value = payload(now);
+        for invalid_clock in [0, MAX_SAFE_JSON_INTEGER + 1] {
+            assert_eq!(
+                validate_enterprise_inventory_v2_preflight_at(
+                    &value,
+                    "device-1",
+                    invalid_clock,
+                    MAX_MODEL_INVENTORY_OBSERVATION_AGE_MS
+                ),
+                Err(InventoryV2PreflightError::InvalidTimestamp)
+            );
+        }
     }
 }
