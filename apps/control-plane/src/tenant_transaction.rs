@@ -139,6 +139,22 @@ where
     }
 }
 
+/// Build the read-only operator router with the verified-principal and tenant-transaction
+/// boundary already composed. This prevents host code from accidentally wiring an
+/// unrelated overview service while retaining explicit customer-owned identity and
+/// persistence adapters. It does not supply OIDC, PostgreSQL, audit storage or a listener.
+pub fn router_with_tenant_overview<P, F>(
+    principal_verifier: P,
+    transaction_factory: F,
+) -> axum::Router
+where
+    P: AsyncOperatorPrincipalVerifier + 'static,
+    F: TenantOverviewTransactionFactory + Send + Sync + 'static,
+{
+    let service = TenantOverviewHttpService::new(principal_verifier, transaction_factory);
+    crate::router_with_async_overview_service(std::sync::Arc::new(service))
+}
+
 fn map_transaction_boundary_error(error: TenantTransactionBoundaryError) -> OperatorServiceError {
     match error {
         TenantTransactionBoundaryError::PrincipalExpired => OperatorServiceError::Unauthorized,
@@ -1143,7 +1159,6 @@ mod tests {
 
         let f = factory("tenant-a", Ok(valid_overview()), false);
         let events = f.events.clone();
-        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: true }, f);
         let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
         let request = Request::builder()
             .method("GET")
@@ -1152,7 +1167,7 @@ mod tests {
             .body(Body::empty())
             .unwrap();
 
-        let response = crate::router_with_async_overview_service(Arc::new(service))
+        let response = router_with_tenant_overview(FakePrincipalVerifier { deny: true }, f)
             .oneshot(request)
             .await
             .unwrap();
