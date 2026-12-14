@@ -253,6 +253,29 @@ pub fn router_with_async_overview_service(
     )
 }
 
+/// Build one router that composes the async authenticated operator boundary with
+/// an explicitly injected device-telemetry transaction service. This lets a host
+/// expose both read-only operator visibility and signed telemetry ingestion without
+/// falling back to the synchronous overview adapter. Identity, persistence, audit,
+/// TLS and key custody remain customer-hosted dependencies.
+pub fn router_with_async_overview_and_device_telemetry(
+    overview: Arc<dyn AsyncOperatorOverviewService>,
+    telemetry: Arc<dyn DeviceTelemetryIngestService>,
+) -> Router {
+    build_router(
+        AppState {
+            service: None,
+            async_service: Some(overview),
+            telemetry: Some(telemetry),
+            model_task_match: None,
+            overview_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_OPERATOR_OVERVIEW_CALLS)),
+            telemetry_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DEVICE_TELEMETRY_INGESTS)),
+            model_task_match_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_MODEL_TASK_MATCH_CALLS)),
+        },
+        true,
+    )
+}
+
 /// Build the router with an explicitly supplied device-telemetry transaction
 /// service. This does not make the crate a deployable server: the caller must
 /// still provide trusted identity, database, audit, TLS and key-custody
@@ -1836,6 +1859,48 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(std::str::from_utf8(&body).unwrap(), r#"{"ok":true}"#);
+    }
+
+    #[tokio::test]
+    async fn async_overview_and_device_telemetry_share_one_composed_router() {
+        let overview_request = {
+            let mut req = request(Method::GET, OPERATOR_OVERVIEW_PATH);
+            req.headers_mut()
+                .insert(COOKIE, HeaderValue::from_str(&valid_cookie()).unwrap());
+            req
+        };
+        let telemetry = Arc::new(MockTelemetryService::success());
+        let app = router_with_async_overview_and_device_telemetry(
+            Arc::new(StaticAsyncOverviewService),
+            telemetry.clone(),
+        );
+
+        let overview_response = app
+            .clone()
+            .oneshot(overview_request)
+            .await
+            .unwrap();
+        assert_eq!(overview_response.status(), StatusCode::OK);
+        let overview_body = to_bytes(
+            overview_response.into_body(),
+            MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            std::str::from_utf8(&overview_body).unwrap(),
+            r#"{\"ok\":true}"#
+        );
+
+        let raw_body = br#"{\"schema_version\":2,\"device_id\":\"device-01\"}"#.to_vec();
+        let telemetry_response = app
+            .oneshot(telemetry_request(raw_body.clone()))
+            .await
+            .unwrap();
+        assert_eq!(telemetry_response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 1);
+        let captured = telemetry.captured.lock().unwrap();
+        assert_eq!(captured.as_ref().unwrap().body, raw_body);
     }
 
     #[tokio::test]
