@@ -1090,6 +1090,52 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn authenticated_http_route_ignores_forged_tenant_and_role_headers_and_query() {
+        use axum::body::{to_bytes, Body};
+        use axum::http::{header::COOKIE, Request, StatusCode};
+        use tower::ServiceExt;
+
+        let now_unix_ms = crate::current_unix_time_ms().expect("system clock is available");
+        let mut f = factory("tenant-a", Ok(valid_overview()), false);
+        if let Ok(overview) = &mut f.overview {
+            overview.generated_at_unix_ms = now_unix_ms;
+        }
+        let events = f.events.clone();
+        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, f);
+        let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
+        let request = Request::builder()
+            .method("GET")
+            .uri(format!("{}?tenant_id=tenant-b&role=administrator", crate::OPERATOR_OVERVIEW_PATH))
+            .header(COOKIE, cookie)
+            .header("x-tenant-id", "tenant-b")
+            .header("x-operator-role", "administrator")
+            .body(Body::empty())
+            .unwrap();
+
+        let response = crate::router_with_tenant_overview(FakePrincipalVerifier { deny: false }, factory("tenant-a", Ok({
+            let mut overview = valid_overview();
+            overview.generated_at_unix_ms = now_unix_ms;
+            overview
+        }), false))
+            .oneshot(request)
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES)
+            .await
+            .unwrap();
+        let body = std::str::from_utf8(&body).unwrap();
+        assert!(body.contains("\"tenant_id\":\"tenant-a\""));
+        assert!(!body.contains("tenant-b"));
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["load", "audit", "commit"],
+            "the authenticated principal's tenant must be used regardless of caller-supplied tenant or role hints"
+        );
+    }
+
+    #[tokio::test]
     async fn authenticated_http_route_fails_closed_when_audit_append_fails() {
         use axum::body::{to_bytes, Body};
         use axum::http::{header::COOKIE, Request, StatusCode};
