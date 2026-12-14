@@ -79,3 +79,10 @@ This addendum records exact repository and workflow evidence inspected after the
 - Corrected the assertion and read it back from the PR branch at `39a9fffc5168fbce3f1cff2e6058ca2ad221bb5d`. The source now uses a valid Rust string literal to match the serialized tenant JSON field.
 - Fresh exact-head Enterprise CI, security-change watch, Rust dependency audit, SBOM, customer-hosted HTTP adapter and CodeQL workflows were queued/pending on `39a9fffc...` at this refresh. No pass is claimed. The prior exact-head failure remains in workflow history and is not the current-head result.
 - PR #490 remains draft/open/unmerged. Do not merge until every applicable check passes and the adversarial test is reviewed.
+
+
+
+### PR #490 adversarial role-elevation coverage — 14 December 2026
+- Latest head: `98462e3655b0c883e6970479e995a95a328ea197`.
+- Strengthened the tenant/header spoof test with a dedicated fake Viewer principal while the caller supplies `x-operator-role: administrator`. The test asserts the transaction audit records `PolicyRole::Viewer`; forged role metadata therefore cannot elevate the verified principal in this service path. The query-string 404/zero-side-effect assertion remains separate.
+- Exact-head CI, customer-hosted HTTP adapter tests, CodeQL, RustSec, SBOM and security-change watch were queued/pending or in progress at refresh. No pass is claimed. This is fake-verifier/fake-transaction test evidence only.
