@@ -86,3 +86,28 @@ This addendum records exact repository and workflow evidence inspected after the
 - Latest head: `98462e3655b0c883e6970479e995a95a328ea197`.
 - Strengthened the tenant/header spoof test with a dedicated fake Viewer principal while the caller supplies `x-operator-role: administrator`. The test asserts the transaction audit records `PolicyRole::Viewer`; forged role metadata therefore cannot elevate the verified principal in this service path. The query-string 404/zero-side-effect assertion remains separate.
 - Exact-head CI, customer-hosted HTTP adapter tests, CodeQL, RustSec, SBOM and security-change watch were queued/pending or in progress at refresh. No pass is claimed. This is fake-verifier/fake-transaction test evidence only.
+
+
+## Live cross-repository engineering continuation — 15 December 2026
+
+### Repository baseline and exact-head evidence
+- Enterprise `main`: `15bc729cf4fbe7e5fed61054310a74f7fe8c7393`. Main push workflows passed: Enterprise CI, CodeQL, SBOM, Rust dependency audit and customer-hosted HTTP adapter.
+- Public `main`: `8049197557e5e0ea23995c8c553565735146d605`. Main push UJANI CI, CodeQL and SBOM passed.
+- Enterprise PR #494 remains draft/open/unmerged at `6c4fe459b68911c14724cc8376bffc2b7b8b3717`; all six reported exact-head workflows passed (Enterprise CI, CodeQL, SBOM, Rust dependency audit, customer-hosted HTTP adapter and security-sensitive change watch). It composes async operator overview and opt-in telemetry routes using injected service ports only.
+- PR #489 (verified-principal/tenant-transaction router helper) and #490 (forged tenant/role hint rejection) remain separate drafts. Preserve their distinct scope; do not duplicate them in #494. Fake identity/transaction tests are not production OIDC/JWKS or PostgreSQL deployment evidence.
+
+### Production P0 remains open
+- Issue #90 remains open. Missing acceptance evidence includes customer-selected OIDC/JWKS verifier and issuer/audience policy, authoritative tenant membership/revocation, service-owned PostgreSQL pool/transaction adapter with transaction-local tenant context, durable replay/telemetry/inventory persistence, durable audit, protected KMS/HSM key custody and rotation/recovery, independent monotonic rollback anchor, HTTPS/TLS deployment, backup/restore and customer end-to-end recovery tests.
+- Keep remote worker execution, lease dispatch, endpoint containment and Collective Defence disabled. No schedulable worker is implied by model inventory or telemetry route composition.
+- Enterprise model inventory v2 remains an authenticated/preflight contract boundary only until the host service atomically validates device/key generation, owner consent, administrator approval, freshness and replay state while persisting/auditing the accepted report.
+
+### Cross-repository compatibility
+- Continue using the existing mirrored task-contract v1 and model/runtime inventory v2 artifacts. No third repository, new schema family or cross-product runtime dependency is warranted.
+- Matching schema/vector hashes establish source-level contract parity only. Live transport, dual-consent state transitions, replay/lease atomicity, durable receipt ingestion and real model-inventory projection remain integration work.
+- Public remains responsible for personal-device discovery and explicit user model selection. Enterprise remains responsible for privacy-minimised inventory from enrolled/authorised devices. Do not transmit prompts or private content.
+
+### Register and verification discipline
+- The current register PR #486 branch is based on Enterprise main `4496efea2ef2cf932e85302bf4208a124e6ad649`, which is behind current main `15bc729cf4fbe7e5fed61054310a74f7fe8c7393`. Treat this documentation PR as stale-base and rebase before merge; no merge is made here.
+- Dependabot alert listing and branch-protection configuration were not established by the connected GitHub fetch results. Alert count/settings remain unknown, not zero/verified.
+- No local build, physical-device test, production IdP, production PostgreSQL, KMS/HSM, external rollback anchor or customer deployment/recovery drill was performed in this run.
+- Next sequence: advance issue #90's authenticated host/service transaction boundary only where a real provider-neutral safety test can be added without inventing customer infrastructure; preserve remote execution disabled; add shared task-envelope/receipt conformance vectors and stale/revoked model inventory cases; reconcile this register onto current main before merge.
