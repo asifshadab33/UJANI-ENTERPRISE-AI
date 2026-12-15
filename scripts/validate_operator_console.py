@@ -304,10 +304,10 @@ def main():
     assert "Synthetic / unverified" in js and "not pinned" in js, "Demo model records must not imply verified or approved artifacts."
     assert "demoButton.addEventListener(\"click\", showDemoData)" in js, "Demo mode must require an explicit user action."
     clear_start = js.index("function clearOverview(")
-    clear_end = js.index("\\nasync function refreshOverview", clear_start)
+    clear_end = js.index("\nasync function refreshOverview", clear_start)
     clear_overview = js[clear_start:clear_end]
     refresh_start = js.index("async function refreshOverview()")
-    refresh_end = js.index("\\nfunction renderOverview", refresh_start)
+    refresh_end = js.index("\nfunction renderOverview", refresh_start)
     refresh_overview = js[refresh_start:refresh_end]
     assert (
         "demoBanner.hidden = true" in clear_overview
