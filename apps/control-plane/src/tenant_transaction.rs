@@ -152,10 +152,7 @@ where
     F: TenantOverviewTransactionFactory + Send + Sync + 'static,
 {
     let overview = TenantOverviewHttpService::new(principal_verifier, transaction_factory);
-    crate::router_with_async_overview_and_device_telemetry(
-        std::sync::Arc::new(overview),
-        telemetry,
-    )
+    crate::router_with_async_overview_and_device_telemetry(std::sync::Arc::new(overview), telemetry)
 }
 
 fn map_transaction_boundary_error(error: TenantTransactionBoundaryError) -> OperatorServiceError {
@@ -630,7 +627,8 @@ mod tests {
         fn ingest<'a>(
             &'a self,
             _request: crate::DeviceTelemetryHttpRequest,
-        ) -> Pin<Box<dyn Future<Output = Result<(), crate::DeviceTelemetryServiceError>> + Send + 'a>> {
+        ) -> Pin<Box<dyn Future<Output = Result<(), crate::DeviceTelemetryServiceError>> + Send + 'a>>
+        {
             Box::pin(async { Ok(()) })
         }
     }
