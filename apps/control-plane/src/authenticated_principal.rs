@@ -781,11 +781,11 @@ mod tests {
         }));
         assert!(!valid_identity_policy(&IdentityPolicy {
             issuer: "https://idp.example.test".into(),
-            audience: "   \\t  ".into(),
+            audience: "   \t  ".into(),
         }));
         assert!(!valid_identity_policy(&IdentityPolicy {
             issuer: "https://idp.example.test".into(),
-            audience: "\\u{00a0}\\u{2003}".into(),
+            audience: "\u{00a0}\u{2003}".into(),
         }));
     }
 
