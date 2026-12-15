@@ -185,11 +185,8 @@ where
         return Err(AnchorError::InvalidCheckpoint);
     }
 
-    let receipt = await_anchor_provider(
-        anchor.read_current(tenant_id),
-        ANCHOR_PROVIDER_TIMEOUT,
-    )
-    .await?;
+    let receipt =
+        await_anchor_provider(anchor.read_current(tenant_id), ANCHOR_PROVIDER_TIMEOUT).await?;
 
     let Some(receipt) = receipt else {
         return Ok(None);
@@ -595,14 +592,10 @@ mod tests {
         let checkpoint = checkpoint("tenant-a", 1, None, [7; 32], "read-test");
         run(anchor.compare_and_append(None, checkpoint)).unwrap();
 
-        let verified = read_and_verify_current_anchor(
-            &anchor,
-            &AcceptReceiptVerifier,
-            "tenant-a",
-        )
-        .await
-        .unwrap()
-        .expect("existing checkpoint should be returned");
+        let verified = read_and_verify_current_anchor(&anchor, &AcceptReceiptVerifier, "tenant-a")
+            .await
+            .unwrap()
+            .expect("existing checkpoint should be returned");
         assert_eq!(verified.receipt().tenant_id, "tenant-a");
         assert_eq!(verified.receipt().position.sequence, 1);
 
@@ -613,8 +606,7 @@ mod tests {
             None
         );
         assert_eq!(
-            read_and_verify_current_anchor(&anchor, &AcceptReceiptVerifier, "../tenant")
-                .await,
+            read_and_verify_current_anchor(&anchor, &AcceptReceiptVerifier, "../tenant").await,
             Err(AnchorError::InvalidCheckpoint)
         );
     }
