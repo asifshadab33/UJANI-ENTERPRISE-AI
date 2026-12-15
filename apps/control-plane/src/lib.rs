@@ -1509,12 +1509,18 @@ mod tests {
             .unwrap();
         assert_eq!(telemetry_response.status(), StatusCode::NO_CONTENT);
         assert_eq!(
-            telemetry_response.headers().get("cache-control").and_then(|value| value.to_str().ok()),
+            telemetry_response
+                .headers()
+                .get("cache-control")
+                .and_then(|value| value.to_str().ok()),
             Some("no-store"),
             "the composed telemetry route must retain response cache protections"
         );
         assert_eq!(
-            telemetry_response.headers().get("x-content-type-options").and_then(|value| value.to_str().ok()),
+            telemetry_response
+                .headers()
+                .get("x-content-type-options")
+                .and_then(|value| value.to_str().ok()),
             Some("nosniff"),
             "the composed telemetry route must retain security headers"
         );
@@ -1888,12 +1894,18 @@ mod tests {
         let overview_response = app.clone().oneshot(overview_request).await.unwrap();
         assert_eq!(overview_response.status(), StatusCode::OK);
         assert_eq!(
-            overview_response.headers().get("cache-control").and_then(|value| value.to_str().ok()),
+            overview_response
+                .headers()
+                .get("cache-control")
+                .and_then(|value| value.to_str().ok()),
             Some("no-store"),
             "the composed async overview route must retain response cache protections"
         );
         assert_eq!(
-            overview_response.headers().get("x-content-type-options").and_then(|value| value.to_str().ok()),
+            overview_response
+                .headers()
+                .get("x-content-type-options")
+                .and_then(|value| value.to_str().ok()),
             Some("nosniff"),
             "the composed async overview route must retain security headers"
         );
