@@ -772,3 +772,54 @@ test("live device refresh keeps the current inventory page when it remains in ra
   assert.equal(getElement("devices").children.length, 3);
   assert.match(source, /renderDevices\(data\.devices, true\)/);
 });
+
+
+test("live refresh preserves device search and filters while clearing stale rows", async () => {
+  const source = await readAppSource();
+  const elements = new Map();
+  const getElement = (id) => {
+    if (!elements.has(id)) elements.set(id, new FakeElement());
+    return elements.get(id);
+  };
+  const heading = new FakeElement();
+  const message = new FakeElement();
+  getElement("notice").querySelector = (selector) => selector === "strong" ? heading : message;
+  const context = vm.createContext({
+    document: { getElementById: getElement, createElement: () => new FakeElement(), addEventListener: () => {}, hidden: false },
+    window: { setTimeout: () => 1, clearTimeout: () => {}, addEventListener: () => {} },
+    fetch: async (url) => url === "./model-catalog.json"
+      ? Promise.reject(new Error("catalogue unavailable"))
+      : ({ ok: false, status: 404 }),
+    AbortController,
+    console
+  });
+  vm.runInContext(source, context);
+  await new Promise((resolve) => setImmediate(resolve));
+  context.devices = Array.from({ length: 53 }, (_, index) => ({
+    device_id: "device-" + String(index + 1).padStart(2, "0"),
+    display_name: "Office workstation " + (index + 1),
+    platform: "Linux",
+    trust_state: index === 51 ? "revoked" : "enrolled",
+    availability: "schedulable",
+    remaining_cpu_millis: 2000,
+    remaining_memory_mb: 4096,
+    last_seen_unix_ms: 1_000_000
+  }));
+  vm.runInContext("renderDevices(devices)", context);
+  getElement("device-search").value = "device-52";
+  getElement("device-search").listeners.input();
+  getElement("device-trust-filter").value = "revoked";
+  getElement("device-trust-filter").listeners.change();
+  assert.equal(getElement("devices").children.length, 1);
+
+  const refresh = vm.runInContext("refreshOverview()", context);
+  assert.equal(getElement("device-search").value, "device-52", "search must survive the immediate stale-row clear");
+  assert.equal(getElement("device-trust-filter").value, "revoked", "trust filter must survive the immediate stale-row clear");
+  assert.equal(getElement("devices").children.length, 1, "stale device rows must be cleared even while filters remain");
+  assert.match(collectText(getElement("devices")), /No live device inventory/);
+  await refresh;
+  assert.equal(getElement("device-search").value, "device-52", "search must remain available after a failed refresh");
+  assert.equal(getElement("device-trust-filter").value, "revoked", "trust filter must remain available after a failed refresh");
+  assert.doesNotMatch(collectText(getElement("devices")), /Office workstation/);
+  assert.match(message.textContent, /API is not deployed yet/);
+});
