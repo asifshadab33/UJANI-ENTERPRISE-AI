@@ -664,6 +664,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn current_anchor_read_never_returns_unverified_or_misbound_receipt() {
+        let anchor = FakeAnchor::default();
+        let request = checkpoint("tenant-a", 1, None, [7; 32], "read-reject-test");
+        run(anchor.compare_and_append(None, request)).unwrap();
+
+        assert_eq!(
+            read_and_verify_current_anchor(&anchor, &RejectReceiptVerifier, "tenant-a").await,
+            Err(AnchorError::ReceiptVerificationFailed)
+        );
+
+        let misbound = AnchorReceipt {
+            tenant_id: "tenant-b".into(),
+            position: AnchorPosition {
+                sequence: 1,
+                digest: [7; 32],
+            },
+            provider_key_id: "fake-test-key".into(),
+            trusted_time_unix_ms: 1,
+            signature: vec![0xA5],
+        };
+        anchor
+            .tenants
+            .lock()
+            .unwrap()
+            .insert("tenant-a".into(), misbound);
+
+        assert_eq!(
+            read_and_verify_current_anchor(&anchor, &AcceptReceiptVerifier, "tenant-a").await,
+            Err(AnchorError::InvalidReceipt)
+        );
+    }
+
+    #[tokio::test]
     async fn current_anchor_read_is_tenant_bound_and_signature_verified() {
         let anchor = FakeAnchor::default();
         let checkpoint = checkpoint("tenant-a", 1, None, [7; 32], "read-test");
