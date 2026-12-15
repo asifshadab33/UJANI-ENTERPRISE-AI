@@ -789,7 +789,6 @@ mod tests {
         }));
     }
 
-
     #[tokio::test]
     async fn insecure_issuer_is_rejected_before_identity_adapter_or_membership_lookup() {
         let insecure_policy = IdentityPolicy {
