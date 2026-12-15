@@ -307,7 +307,7 @@ def main():
     clear_end = js.index("\nasync function refreshOverview", clear_start)
     clear_overview = js[clear_start:clear_end]
     refresh_start = js.index("async function refreshOverview()")
-    refresh_end = js.index("\nfunction renderOverview", refresh_start)
+    refresh_end = js.index("\nfunction refreshAfterResume", refresh_start)
     refresh_overview = js[refresh_start:refresh_end]
     assert (
         "demoBanner.hidden = true" in clear_overview
