@@ -303,7 +303,19 @@ def main():
     assert "DEMO · Office workstation" in js and "DEMO · GPU workstation" in js and "DEMO · Internal server" in js, "Every synthetic device must be visibly labelled."
     assert "Synthetic / unverified" in js and "not pinned" in js, "Demo model records must not imply verified or approved artifacts."
     assert "demoButton.addEventListener(\"click\", showDemoData)" in js, "Demo mode must require an explicit user action."
-    assert "demoBanner.hidden = true" in js and "clearOverview();" in js, "Leaving demo mode must clear synthetic records before a live request."
+    clear_start = js.index("function clearOverview(")
+    clear_end = js.index("\\nasync function refreshOverview", clear_start)
+    clear_overview = js[clear_start:clear_end]
+    refresh_start = js.index("async function refreshOverview()")
+    refresh_end = js.index("\\nfunction renderOverview", refresh_start)
+    refresh_overview = js[refresh_start:refresh_end]
+    assert (
+        "demoBanner.hidden = true" in clear_overview
+        and "demoMode = false" in clear_overview
+        and "deviceRecords = [];" in clear_overview
+        and "clearOverview(true);" in refresh_overview
+        and refresh_overview.index("clearOverview(true);") < refresh_overview.index("fetch(API_PATH")
+    ), "Leaving demo mode must clear synthetic records and stale device rows before a live request."
     demo_start = js.index("function showDemoData()")
     demo_end = js.index("function renderList", demo_start)
     demo_renderer = js[demo_start:demo_end]
