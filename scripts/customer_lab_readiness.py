@@ -38,6 +38,12 @@ _VERIFICATION_METHODS = {
     "operator_observation",
 }
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_MANIFEST_FIELDS = {"schema_version", "environment_id", "evidence"}
+_EVIDENCE_FIELDS = {
+    "control_id", "status", "evidence_ref", "sha256",
+    "observed_at_unix_ms", "expires_at_unix_ms", "verified_by",
+    "verification_method",
+}
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
 
@@ -65,6 +71,11 @@ def validate_evidence_manifest(manifest: dict, now_unix_ms: int) -> list[str]:
     errors = []
     if not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != 1:
         return ["manifest.schema_version must be 1"]
+    unknown_manifest_fields = set(manifest) - _MANIFEST_FIELDS
+    if unknown_manifest_fields:
+        return [
+            "manifest contains unknown fields: " + ", ".join(sorted(unknown_manifest_fields))
+        ]
     environment_id = manifest.get("environment_id")
     if not isinstance(environment_id, str) or not _IDENTIFIER.fullmatch(environment_id):
         errors.append("manifest.environment_id is invalid")
@@ -83,6 +94,12 @@ def validate_evidence_manifest(manifest: dict, now_unix_ms: int) -> list[str]:
         prefix = f"evidence[{index}]"
         if not isinstance(record, dict):
             errors.append(f"{prefix} must be an object")
+            continue
+        unknown_record_fields = set(record) - _EVIDENCE_FIELDS
+        if unknown_record_fields:
+            errors.append(
+                f"{prefix} contains unknown fields: " + ", ".join(sorted(unknown_record_fields))
+            )
             continue
         control_id = record.get("control_id")
         if not isinstance(control_id, str) or control_id not in REQUIRED_EVIDENCE:
