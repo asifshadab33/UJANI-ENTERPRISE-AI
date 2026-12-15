@@ -1138,6 +1138,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn composed_router_rejects_caller_supplied_tenant_query_before_identity_or_transaction() {
+        use axum::body::Body;
+        use axum::http::{header::COOKIE, Request, StatusCode};
+        use tower::ServiceExt;
+
+        let f = factory("tenant-a", Ok(valid_overview()), false);
+        let events = f.events.clone();
+        let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
+        let app = router_with_tenant_overview_and_device_telemetry(
+            FakePrincipalVerifier { deny: false },
+            f,
+            Arc::new(NoopTelemetry),
+        );
+        let request = Request::builder()
+            .method("GET")
+            .uri(format!(
+                "{}?tenant_id=tenant-b&role=administrator",
+                crate::OPERATOR_OVERVIEW_PATH
+            ))
+            .header(COOKIE, cookie)
+            .header("x-tenant-id", "tenant-b")
+            .header("x-operator-role", "administrator")
+            .body(Body::empty())
+            .unwrap();
+
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert!(
+            events.lock().unwrap().is_empty(),
+            "query-string authority hints must be rejected before identity verification or tenant transaction work"
+        );
+    }
+
+    #[tokio::test]
     async fn authenticated_http_route_commits_tenant_audit_before_returning_overview() {
         use axum::body::{to_bytes, Body};
         use axum::http::{header::COOKIE, Request, StatusCode};
