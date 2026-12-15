@@ -139,6 +139,25 @@ where
     }
 }
 
+/// Compose the verified-principal tenant transaction with the bounded telemetry route.
+/// The telemetry adapter remains a separate customer-owned trust boundary; it must
+/// authenticate device signatures, current consent and replay state transactionally.
+pub fn router_with_tenant_overview_and_device_telemetry<P, F>(
+    principal_verifier: P,
+    transaction_factory: F,
+    telemetry: std::sync::Arc<dyn crate::DeviceTelemetryIngestService>,
+) -> axum::Router
+where
+    P: AsyncOperatorPrincipalVerifier + 'static,
+    F: TenantOverviewTransactionFactory + Send + Sync + 'static,
+{
+    let overview = TenantOverviewHttpService::new(principal_verifier, transaction_factory);
+    crate::router_with_async_overview_and_device_telemetry(
+        std::sync::Arc::new(overview),
+        telemetry,
+    )
+}
+
 fn map_transaction_boundary_error(error: TenantTransactionBoundaryError) -> OperatorServiceError {
     match error {
         TenantTransactionBoundaryError::PrincipalExpired => OperatorServiceError::Unauthorized,
@@ -556,6 +575,63 @@ mod tests {
                     Ok(principal_at(now_unix_ms))
                 }
             })
+        }
+    }
+
+    struct AcceptViewerVerifier;
+
+    impl IdentityAssertionVerifier for AcceptViewerVerifier {
+        fn verify(
+            &self,
+            _assertion: &[u8],
+            now_unix_ms: u64,
+        ) -> Result<VerifiedIdentityClaims, IdentityError> {
+            Ok(VerifiedIdentityClaims {
+                issuer: "https://id.example.test".into(),
+                audience: "ujani-enterprise-test".into(),
+                subject_id: "viewer-subject".into(),
+                tenant_id: "tenant-a".into(),
+                role: IdentityRole::Viewer,
+                issued_at_unix_ms: now_unix_ms.saturating_sub(1_000),
+                expires_at_unix_ms: now_unix_ms.saturating_add(60_000),
+                tenant_membership_verified: true,
+                account_active: true,
+                required_authentication_satisfied: true,
+            })
+        }
+    }
+
+    struct FakeViewerPrincipalVerifier;
+
+    impl AsyncOperatorPrincipalVerifier for FakeViewerPrincipalVerifier {
+        fn verify_current_principal<'a>(
+            &'a self,
+            _session_token: &'a str,
+            now_unix_ms: u64,
+        ) -> TransactionFuture<'a, Result<VerifiedPrincipal, OperatorServiceError>> {
+            Box::pin(async move {
+                authenticate_identity(
+                    &AcceptViewerVerifier,
+                    &IdentityPolicy {
+                        issuer: "https://id.example.test".into(),
+                        audience: "ujani-enterprise-test".into(),
+                    },
+                    b"verified-viewer-test-assertion",
+                    now_unix_ms,
+                )
+                .map_err(|_| OperatorServiceError::Unauthorized)
+            })
+        }
+    }
+
+    struct NoopTelemetry;
+
+    impl crate::DeviceTelemetryIngestService for NoopTelemetry {
+        fn ingest<'a>(
+            &'a self,
+            _request: crate::DeviceTelemetryHttpRequest,
+        ) -> Pin<Box<dyn Future<Output = Result<(), crate::DeviceTelemetryServiceError>> + Send + 'a>> {
+            Box::pin(async { Ok(()) })
         }
     }
 
@@ -1005,6 +1081,59 @@ mod tests {
         assert_eq!(
             *events.lock().unwrap(),
             vec!["load", "audit", "commit", "rollback"]
+        );
+    }
+
+    #[tokio::test]
+    async fn composed_router_ignores_forged_tenant_and_role_hints() {
+        use axum::body::{to_bytes, Body};
+        use axum::http::{header::COOKIE, Request, StatusCode};
+        use tower::ServiceExt;
+
+        let now_unix_ms = crate::current_unix_time_ms().expect("system clock is available");
+        let mut f = factory("tenant-a", Ok(valid_overview()), false);
+        if let Ok(overview) = &mut f.overview {
+            overview.generated_at_unix_ms = now_unix_ms;
+        }
+        let events = f.events.clone();
+        let audit_events = f.audit_events.clone();
+        let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
+        let app = router_with_tenant_overview_and_device_telemetry(
+            FakeViewerPrincipalVerifier,
+            f,
+            Arc::new(NoopTelemetry),
+        );
+        let request = Request::builder()
+            .method("GET")
+            .uri(crate::OPERATOR_OVERVIEW_PATH)
+            .header(COOKIE, cookie)
+            .header("x-tenant-id", "tenant-b")
+            .header("x-operator-role", "administrator")
+            .body(Body::empty())
+            .unwrap();
+
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(
+            response.into_body(),
+            crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES,
+        )
+        .await
+        .unwrap();
+        let body = std::str::from_utf8(&body).unwrap();
+        assert!(body.contains("\\\"tenant_id\\\":\\\"tenant-a\\\""));
+        assert!(!body.contains("tenant-b"));
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["load", "audit", "commit"],
+            "the tenant transaction must use only the verified principal, even when the router also exposes telemetry"
+        );
+        let recorded = audit_events.lock().unwrap();
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(
+            recorded[0].role,
+            PolicyRole::Viewer,
+            "a forged administrator header must not elevate the verified viewer principal"
         );
     }
 
