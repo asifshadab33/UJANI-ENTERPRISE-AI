@@ -176,6 +176,25 @@ where
     A: ConsentAuditAnchor,
     V: AnchorReceiptVerifier,
 {
+    read_and_verify_current_anchor_with_timeout(
+        anchor,
+        verifier,
+        tenant_id,
+        ANCHOR_PROVIDER_TIMEOUT,
+    )
+    .await
+}
+
+async fn read_and_verify_current_anchor_with_timeout<A, V>(
+    anchor: &A,
+    verifier: &V,
+    tenant_id: &str,
+    timeout: Duration,
+) -> Result<Option<VerifiedAnchorReceipt>, AnchorError>
+where
+    A: ConsentAuditAnchor,
+    V: AnchorReceiptVerifier,
+{
     if tenant_id.is_empty()
         || tenant_id.len() > MAX_TENANT_ID_BYTES
         || !tenant_id
@@ -185,8 +204,7 @@ where
         return Err(AnchorError::InvalidCheckpoint);
     }
 
-    let receipt =
-        await_anchor_provider(anchor.read_current(tenant_id), ANCHOR_PROVIDER_TIMEOUT).await?;
+    let receipt = await_anchor_provider(anchor.read_current(tenant_id), timeout).await?;
 
     let Some(receipt) = receipt else {
         return Ok(None);
@@ -583,6 +601,63 @@ mod tests {
         assert_eq!(
             validate_anchor_receipt(&request, &wrong),
             Err(AnchorError::InvalidReceipt)
+        );
+    }
+
+    #[tokio::test]
+    async fn current_anchor_read_timeout_cancels_provider_and_fails_closed() {
+        use std::future::pending;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        struct DropFlag(Arc<AtomicBool>);
+        impl Drop for DropFlag {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+
+        struct PendingReadAnchor {
+            dropped: Arc<AtomicBool>,
+        }
+
+        impl ConsentAuditAnchor for PendingReadAnchor {
+            fn compare_and_append<'a>(
+                &'a self,
+                _expected_previous: Option<AnchorPosition>,
+                _checkpoint: ConsentAuditCheckpoint,
+            ) -> Pin<Box<dyn Future<Output = Result<AnchorReceipt, AnchorError>> + Send + 'a>> {
+                Box::pin(async { Err(AnchorError::Unavailable) })
+            }
+
+            fn read_current<'a>(
+                &'a self,
+                _tenant_id: &'a str,
+            ) -> Pin<Box<dyn Future<Output = Result<Option<AnchorReceipt>, AnchorError>> + Send + 'a>> {
+                let guard = DropFlag(Arc::clone(&self.dropped));
+                Box::pin(async move {
+                    let _guard = guard;
+                    pending::<Result<Option<AnchorReceipt>, AnchorError>>().await
+                })
+            }
+        }
+
+        let dropped = Arc::new(AtomicBool::new(false));
+        let anchor = PendingReadAnchor {
+            dropped: Arc::clone(&dropped),
+        };
+        let result = read_and_verify_current_anchor_with_timeout(
+            &anchor,
+            &AcceptReceiptVerifier,
+            "tenant-a",
+            Duration::from_millis(5),
+        )
+        .await;
+
+        assert_eq!(result, Err(AnchorError::Unavailable));
+        assert!(
+            dropped.load(Ordering::SeqCst),
+            "timed-out current-anchor read must drop the provider future"
         );
     }
 
