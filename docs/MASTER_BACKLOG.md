@@ -1411,3 +1411,8 @@ This supplement records the later 13 December engineering cycle. It does not cha
 - Dependabot alert listing and branch-protection configuration were not established by the connected GitHub fetch results. Alert count/settings remain unknown, not zero/verified.
 - No local build, physical-device test, production IdP, production PostgreSQL, KMS/HSM, external rollback anchor or customer deployment/recovery drill was performed in this run.
 - Next sequence: advance issue #90's authenticated host/service transaction boundary only where a real provider-neutral safety test can be added without inventing customer infrastructure; preserve remote execution disabled; add shared task-envelope/receipt conformance vectors and stale/revoked model inventory cases; reconcile this register onto current main before merge.
+
+
+### Scheduled workflow evidence — 15 December 2026
+- Enterprise scheduled CI run `49302137605`, scheduled SBOM run `49378884134`, and scheduled Rust dependency audit run `49370596620` completed successfully on the current Enterprise main baseline. The latest main-push CodeQL and customer-hosted adapter checks also passed as recorded above.
+- These are automated repository checks; they do not supply customer IdP, production PostgreSQL, KMS/HSM, physical-device, deployment or recovery evidence.
