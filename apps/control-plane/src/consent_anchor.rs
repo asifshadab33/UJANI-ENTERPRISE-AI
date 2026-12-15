@@ -634,7 +634,8 @@ mod tests {
             fn read_current<'a>(
                 &'a self,
                 _tenant_id: &'a str,
-            ) -> Pin<Box<dyn Future<Output = Result<Option<AnchorReceipt>, AnchorError>> + Send + 'a>> {
+            ) -> Pin<Box<dyn Future<Output = Result<Option<AnchorReceipt>, AnchorError>> + Send + 'a>>
+            {
                 let guard = DropFlag(Arc::clone(&self.dropped));
                 Box::pin(async move {
                     let _guard = guard;
