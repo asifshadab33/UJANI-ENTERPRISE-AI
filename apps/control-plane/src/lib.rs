@@ -1056,9 +1056,10 @@ mod tests {
         request
             .headers_mut()
             .insert("x-user-id", HeaderValue::from_static("attacker-user"));
-        request
-            .headers_mut()
-            .insert("x-ujani-device-key-id", HeaderValue::from_static("device-key-01"));
+        request.headers_mut().insert(
+            "x-ujani-device-key-id",
+            HeaderValue::from_static("device-key-01"),
+        );
 
         let response =
             router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
