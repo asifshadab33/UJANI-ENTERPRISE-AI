@@ -1071,10 +1071,12 @@ mod tests {
         let captured = telemetry.captured.lock().unwrap();
         let headers = &captured.as_ref().expect("ingest request captured").headers;
         assert_eq!(
-            headers.keys().map(|name| name.as_str()).collect::<Vec<_>>(),
-            vec!["x-ujani-device-key-id", "x-ujani-device-signature"],
-            "only the reserved device-authentication namespace may cross the transport boundary"
+            headers.len(),
+            2,
+            "only the two supplied reserved device-authentication fields may cross the transport boundary"
         );
+        assert!(headers.contains_key("x-ujani-device-key-id"));
+        assert!(headers.contains_key("x-ujani-device-signature"));
         assert!(headers.get("x-tenant-id").is_none());
         assert!(headers.get("x-operator-role").is_none());
         assert!(headers.get("x-user-id").is_none());
