@@ -1126,7 +1126,6 @@ mod tests {
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
     }
 
-
     #[tokio::test]
     async fn telemetry_ingress_does_not_forward_caller_tenant_or_role_hints() {
         let telemetry = Arc::new(MockTelemetryService::success());
@@ -1166,7 +1165,6 @@ mod tests {
         assert!(headers.get("x-operator-role").is_none());
         assert!(headers.get("x-user-id").is_none());
     }
-
 
     #[tokio::test]
     async fn telemetry_ingress_rejects_unknown_or_incomplete_device_auth_headers() {
