@@ -826,13 +826,24 @@ fn declared_content_length(headers: &HeaderMap) -> Result<Option<usize>, ()> {
     value.parse::<usize>().map(Some).map_err(|_| ())
 }
 
+const DEVICE_AUTH_HEADER_ALLOWLIST: [&str; 2] = [
+    "x-ujani-device-key-id",
+    "x-ujani-device-signature",
+];
+
 fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
     let mut selected = HeaderMap::new();
     let mut field_count = 0usize;
     let mut byte_count = 0usize;
     for name in headers.keys() {
-        if !name.as_str().starts_with("x-ujani-device-") {
+        let name_text = name.as_str();
+        if !name_text.starts_with("x-ujani-device-") {
             continue;
+        }
+        // Never forward an unrecognised device-prefixed header to the trusted
+        // service. A prefix match is not an authentication-field allowlist.
+        if !DEVICE_AUTH_HEADER_ALLOWLIST.contains(&name_text) {
+            return None;
         }
         let mut values = headers.get_all(name).iter();
         let value = values.next()?;
@@ -843,7 +854,7 @@ fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
         }
         field_count = field_count.checked_add(1)?;
         byte_count = byte_count
-            .checked_add(name.as_str().len())?
+            .checked_add(name_text.len())?
             .checked_add(value.as_bytes().len())?;
         if field_count > MAX_DEVICE_AUTH_HEADER_FIELDS || byte_count > MAX_DEVICE_AUTH_HEADER_BYTES
         {
@@ -851,10 +862,13 @@ fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
         }
         let _ = selected.append(name.clone(), value.clone());
     }
-    // An empty authentication envelope is never useful to the trusted ingest
-    // service. Reject it at the transport boundary instead of dispatching a
-    // request that cannot possibly authenticate.
-    if field_count == 0 {
+    // Both authentication fields are mandatory; an incomplete or empty
+    // envelope must not reach the trusted ingest service.
+    if field_count != DEVICE_AUTH_HEADER_ALLOWLIST.len()
+        || DEVICE_AUTH_HEADER_ALLOWLIST
+            .iter()
+            .any(|required| !selected.contains_key(*required))
+    {
         return None;
     }
     Some(selected)
@@ -990,6 +1004,10 @@ mod tests {
             .header(CONTENT_TYPE, "application/json")
             .body(Body::from(body))
             .unwrap();
+        let _ = request.headers_mut().insert(
+            HeaderName::from_static("x-ujani-device-key-id"),
+            HeaderValue::from_static("device-key-01"),
+        );
         let _ = request.headers_mut().insert(
             HeaderName::from_static("x-ujani-device-signature"),
             HeaderValue::from_static("opaque-test-value"),
