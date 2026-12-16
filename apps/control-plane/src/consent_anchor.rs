@@ -161,6 +161,70 @@ where
     Ok(VerifiedAnchorReceipt { receipt })
 }
 
+/// Read and cryptographically verify the current external checkpoint for a tenant.
+///
+/// This read path is bounded just like compare-and-append. A missing checkpoint
+/// is a valid empty namespace; provider errors, malformed receipts and failed
+/// signature verification fail closed. The tenant is supplied by trusted host
+/// context, never by an HTTP request body.
+pub async fn read_and_verify_current_anchor<A, V>(
+    anchor: &A,
+    verifier: &V,
+    tenant_id: &str,
+) -> Result<Option<VerifiedAnchorReceipt>, AnchorError>
+where
+    A: ConsentAuditAnchor,
+    V: AnchorReceiptVerifier,
+{
+    read_and_verify_current_anchor_with_timeout(
+        anchor,
+        verifier,
+        tenant_id,
+        ANCHOR_PROVIDER_TIMEOUT,
+    )
+    .await
+}
+
+async fn read_and_verify_current_anchor_with_timeout<A, V>(
+    anchor: &A,
+    verifier: &V,
+    tenant_id: &str,
+    timeout: Duration,
+) -> Result<Option<VerifiedAnchorReceipt>, AnchorError>
+where
+    A: ConsentAuditAnchor,
+    V: AnchorReceiptVerifier,
+{
+    if tenant_id.is_empty()
+        || tenant_id.len() > MAX_TENANT_ID_BYTES
+        || !tenant_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    {
+        return Err(AnchorError::InvalidCheckpoint);
+    }
+
+    let receipt = await_anchor_provider(anchor.read_current(tenant_id), timeout).await?;
+
+    let Some(receipt) = receipt else {
+        return Ok(None);
+    };
+
+    if receipt.tenant_id != tenant_id
+        || receipt.position.sequence == 0
+        || receipt.provider_key_id.is_empty()
+        || receipt.provider_key_id.len() > MAX_PROVIDER_KEY_ID_BYTES
+        || receipt.trusted_time_unix_ms == 0
+        || receipt.signature.is_empty()
+        || receipt.signature.len() > 4096
+    {
+        return Err(AnchorError::InvalidReceipt);
+    }
+
+    verifier.verify(&receipt)?;
+    Ok(Some(VerifiedAnchorReceipt { receipt }))
+}
+
 /// Reject a provider response unless it exactly acknowledges the requested
 /// tenant, sequence and chain digest and carries bounded verification metadata.
 /// Call the configured cryptographic verifier after this structural check.
@@ -537,6 +601,123 @@ mod tests {
         assert_eq!(
             validate_anchor_receipt(&request, &wrong),
             Err(AnchorError::InvalidReceipt)
+        );
+    }
+
+    #[tokio::test]
+    async fn current_anchor_read_timeout_cancels_provider_and_fails_closed() {
+        use std::future::pending;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        struct DropFlag(Arc<AtomicBool>);
+        impl Drop for DropFlag {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+
+        struct PendingReadAnchor {
+            dropped: Arc<AtomicBool>,
+        }
+
+        impl ConsentAuditAnchor for PendingReadAnchor {
+            fn compare_and_append<'a>(
+                &'a self,
+                _expected_previous: Option<AnchorPosition>,
+                _checkpoint: ConsentAuditCheckpoint,
+            ) -> Pin<Box<dyn Future<Output = Result<AnchorReceipt, AnchorError>> + Send + 'a>>
+            {
+                Box::pin(async { Err(AnchorError::Unavailable) })
+            }
+
+            fn read_current<'a>(
+                &'a self,
+                _tenant_id: &'a str,
+            ) -> Pin<Box<dyn Future<Output = Result<Option<AnchorReceipt>, AnchorError>> + Send + 'a>>
+            {
+                let guard = DropFlag(Arc::clone(&self.dropped));
+                Box::pin(async move {
+                    let _guard = guard;
+                    pending::<Result<Option<AnchorReceipt>, AnchorError>>().await
+                })
+            }
+        }
+
+        let dropped = Arc::new(AtomicBool::new(false));
+        let anchor = PendingReadAnchor {
+            dropped: Arc::clone(&dropped),
+        };
+        let result = read_and_verify_current_anchor_with_timeout(
+            &anchor,
+            &AcceptReceiptVerifier,
+            "tenant-a",
+            Duration::from_millis(5),
+        )
+        .await;
+
+        assert_eq!(result, Err(AnchorError::Unavailable));
+        assert!(
+            dropped.load(Ordering::SeqCst),
+            "timed-out current-anchor read must drop the provider future"
+        );
+    }
+
+    #[tokio::test]
+    async fn current_anchor_read_never_returns_unverified_or_misbound_receipt() {
+        let anchor = FakeAnchor::default();
+        let request = checkpoint("tenant-a", 1, None, [7; 32], "read-reject-test");
+        run(anchor.compare_and_append(None, request)).unwrap();
+
+        assert_eq!(
+            read_and_verify_current_anchor(&anchor, &RejectReceiptVerifier, "tenant-a").await,
+            Err(AnchorError::ReceiptVerificationFailed)
+        );
+
+        let misbound = AnchorReceipt {
+            tenant_id: "tenant-b".into(),
+            position: AnchorPosition {
+                sequence: 1,
+                digest: [7; 32],
+            },
+            provider_key_id: "fake-test-key".into(),
+            trusted_time_unix_ms: 1,
+            signature: vec![0xA5],
+        };
+        anchor
+            .tenants
+            .lock()
+            .unwrap()
+            .insert("tenant-a".into(), misbound);
+
+        assert_eq!(
+            read_and_verify_current_anchor(&anchor, &AcceptReceiptVerifier, "tenant-a").await,
+            Err(AnchorError::InvalidReceipt)
+        );
+    }
+
+    #[tokio::test]
+    async fn current_anchor_read_is_tenant_bound_and_signature_verified() {
+        let anchor = FakeAnchor::default();
+        let checkpoint = checkpoint("tenant-a", 1, None, [7; 32], "read-test");
+        run(anchor.compare_and_append(None, checkpoint)).unwrap();
+
+        let verified = read_and_verify_current_anchor(&anchor, &AcceptReceiptVerifier, "tenant-a")
+            .await
+            .unwrap()
+            .expect("existing checkpoint should be returned");
+        assert_eq!(verified.receipt().tenant_id, "tenant-a");
+        assert_eq!(verified.receipt().position.sequence, 1);
+
+        assert_eq!(
+            read_and_verify_current_anchor(&anchor, &AcceptReceiptVerifier, "tenant-b")
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            read_and_verify_current_anchor(&anchor, &AcceptReceiptVerifier, "../tenant").await,
+            Err(AnchorError::InvalidCheckpoint)
         );
     }
 }
