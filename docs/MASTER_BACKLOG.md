@@ -1,6 +1,6 @@
 # UJANI Consolidated Master Backlog — Enterprise AI
 
-**Live reconciliation:** 27 November 2026. Default branch `main` at `da1f994843d650d61aaa6059852da7fc2dfcb453`. This is an implementation/evidence snapshot, not a production-readiness claim.
+**Historical baseline:** 27 November 2026 (`da1f994843d650d61aaa6059852da7fc2dfcb453`). See the 16 December live reconciliation below for current branch and PR evidence. This is an implementation/evidence register, not a production-readiness claim.
 
 ## Product boundary
 
@@ -1272,3 +1272,37 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Exact PR-head `e7f61ff3ff9498437d5c9e94eee98478565c8c7e` passed Enterprise policy tests on Ubuntu, Windows and macOS; PostgreSQL 16 and 17 tenant-isolation integration; customer-hosted HTTP adapter tests; CodeQL; Rust dependency audit; SBOM; and security-sensitive change watch.
 - The merge commit's post-merge push workflows are running separately; do not reuse PR-head results as post-merge CI evidence.
 - The projection remains an additive library component. It is not yet called by a production inventory ingestion/persistence path. OIDC/JWKS verification, durable membership resolution, tenant-scoped PostgreSQL transaction composition, audit/checkpoint anti-rollback and customer-managed key provisioning remain release blockers under issues #90/#353/#356. Remote execution remains disabled.
+
+
+## Live reconciliation — 16 December 2026
+
+**Repository baselines**
+- Enterprise `main`: `15bc729cf4fbe7e5fed61054310a74f7fe8c7393` (latest commit: `fix(inventory): reject invalid server clock at freshness boundary`, 14 Dec).
+- Public AI `main`: `8049197557e5e0ea23995c8c553565735146d605`. Public remains independently usable; no shared-contract change is proposed.
+- The current shared model/runtime inventory v2 schema and task-contract v1 schema remain compatibility-sensitive artifacts. Enterprise's v2 typed projection is now present on main (`feee1b4456add6fdac2468fa09b5b2134c97d109`), but authenticated durable host composition and live operator ingestion remain unproven. Preserve v1 compatibility and do not infer that Public local inventory is automatically transmitted.
+
+**Current Enterprise draft PR evidence**
+- #494 `fecdd5a930abd598ad1898f783ce97a469f9d0ad`: async operator overview + telemetry router composition. Exact-head Customer-hosted HTTP adapter, Enterprise CI, CodeQL, Rust dependency audit, SBOM and security-sensitive change watch all passed (16 Dec run set). This composes injected services; it is not a deployed listener or proof of production identity/database/device authentication.
+- #499 `f4825d89a838868cc40014b221f19247f110ed06`: bounded, tenant-bound, cryptographically verified current consent-anchor reads. All six exact-head workflows passed (15 Dec). This remains a provider-neutral interface; no independently administered production anchor or external anti-rollback deployment is connected.
+- #498 `7fc3d2663b650f138c56edfd5132703a2c973444`: preserve operator device filters during live refresh. Five exact-head workflows passed (15 Dec). The change preserves local filters, not stale fleet rows. Older #479 is based on stale main and is not equivalent current-head merge evidence.
+- #495 `0311b0f83e6f320fbd80a0cf1c375f282fd3e725`, #496 `d2bf8d163174fc2ccb8ad6b151210dd45e03c189`, and #497 `760c72758a9e3fe677b5e288ec19d257f8aac20d` remain separate draft hardening changes; inspect each exact head and current checks before any merge decision.
+- #480 is a draft documentation branch based on stale main `c144fe95c7a4f4e198c1cbad027d1d7107c96913`; do not use its old base/status snapshot as current evidence. Do not merge stale or duplicate PRs solely because they remain open.
+
+**P0/P1 reconciliation**
+- Implemented in repository: monotonic telemetry generation/sequence checks, authenticated-device telemetry SQL admission primitives, transactional lease lifecycle and expiry/reconciliation migrations, lock-order correction, owner + organisation consent persistence/revocation, device-authority-triggered lease revocation, and typed model/runtime inventory v2 projection/preflight components.
+- Unit/integration test assets exist for telemetry replay/order/concurrency, lease admission/expiry/concurrency, owner-consent admission/renewal/revocation, and inventory schema/projection. Their presence is not proof that a production host invokes them.
+- Exact-head CI-verified: current Enterprise main CI, CodeQL and Rust dependency audit passed on the main SHA (16 Dec); PR #494 and #499 checks passed on their exact heads as listed above.
+- Still blocked before production admission: deployable HTTPS control-plane listener; real customer OIDC/JWKS verification and durable membership/role resolution; production PostgreSQL driver/pool and trusted transaction composition; authenticated device HTTP agent integration; independent production anchor/key verification and deployment; configured OS-protected or customer KMS/HSM key custody and rotation/recovery; production audit/ledger durability and backup/restore drills; real-device thermal/power/interactive-state validation.
+- The existing `ujani.tenant_id` PostgreSQL session setting is a tenant selector, not authentication. Only a trusted service holding the DB credential may set transaction-local tenant context from a verified principal. RLS tests do not prove safety against arbitrary SQL from a role able to set that context.
+- Remote execution, worker dispatch, model download and autonomous containment remain disabled. No production readiness or distributed execution claim is made.
+
+**Next ordered Enterprise work**
+1. Complete the customer-hosted authenticated service boundary without fabricating IdP, PostgreSQL or key-provider integrations. The repository-only editing environment cannot safely produce a real production deployment without a reproducible Rust dependency-resolution/build environment and customer-selected infrastructure.
+2. Close the authenticated telemetry + inventory v2 host path: full Draft 2020-12 validation, device signature verification, durable replay, tenant/owner/admin consent rechecks, typed projection, persistence and audit in one transaction.
+3. Implement a provider-backed key-custody boundary with deployment-appropriate OS protection or optional customer KMS/HSM, plus rotation/recovery and independently administered anti-rollback anchoring.
+4. Continue service-backed operator workflows for device trust, resource evidence freshness, model/runtime capability availability, reservations, leases, approvals/denials, receipts and failures; clearly label any demo data.
+5. Validate concurrency, cancellation, crash/power-loss recovery and customer deployment with actual PostgreSQL/IdP/key-provider infrastructure and physical devices.
+
+**Cross-repository status**
+- Public PR #631 head `f4da1bbe0023d8b1f4bdce3c82e26ef53e77490d` is open/draft against Public main `8049197557e5e0ea23995c8c553565735146d605`; its latest CI and CodeQL/SBOM checks passed, but the installer-size audit failed. The source-order guard is not runtime authorization evidence.
+- Public's shared schema producer remains local-only by default. Enterprise does not ingest Public's local model inventory automatically; any organisation-enrolled report requires a separate owner-authorised, authenticated Enterprise submission. No breaking shared-contract change is warranted by the current evidence.
