@@ -1126,6 +1126,35 @@ mod tests {
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
     }
 
+
+    #[tokio::test]
+    async fn telemetry_ingress_rejects_unknown_or_incomplete_device_auth_headers() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+
+        let mut unknown = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        let _ = unknown.headers_mut().insert(
+            HeaderName::from_static("x-ujani-device-debug"),
+            HeaderValue::from_static("must-not-forward"),
+        );
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(unknown)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+
+        let mut missing_key_id = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        let _ = missing_key_id.headers_mut().remove("x-ujani-device-key-id");
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(missing_key_id)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+    }
+
     #[tokio::test]
     async fn telemetry_ingress_bounds_device_auth_header_fields_and_bytes_before_dispatch() {
         let telemetry = Arc::new(MockTelemetryService::success());
