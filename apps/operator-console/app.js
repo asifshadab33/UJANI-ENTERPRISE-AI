@@ -1063,7 +1063,7 @@ function renderOverview(data) {
   notice.hidden = true;
   setConnection("Connected · live snapshot", "online");
 }
-function clearOverview() {
+function clearOverview(preserveDeviceView = false) {
   demoMode = false;
   serverTimeAnchorUnixMs = null;
   serverTimeAnchorMonotonicMs = null;
@@ -1074,7 +1074,12 @@ function clearOverview() {
     byId(id).textContent = "—";
   }
   byId("updated").textContent = "No current live snapshot";
-  renderDevices([]);
+  if (preserveDeviceView) {
+    deviceRecords = [];
+    renderDevicePage();
+  } else {
+    renderDevices([]);
+  }
   renderTaskMatchChoices([]);
   renderSecurityProviderInventory(null);
   byId("model-count").textContent = "No current inventory";
@@ -1095,7 +1100,7 @@ async function refreshOverview() {
   refreshInFlight = true;
   refreshButton.disabled = true;
   demoButton.disabled = true;
-  clearOverview();
+  clearOverview(true);
   notice.hidden = false;
   setConnection("Connecting…", "unknown");
   const controller = new AbortController();
@@ -1115,7 +1120,7 @@ async function refreshOverview() {
     const payload = await readBoundedJson(response);
     renderOverview(payload);
   } catch (error) {
-    clearOverview();
+    clearOverview(true);
     setConnection("Not connected", "error");
     notice.hidden = false;
     const heading = notice.querySelector("strong");
