@@ -1044,6 +1044,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn telemetry_ingress_does_not_forward_caller_tenant_or_role_hints() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+        let mut request = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        request
+            .headers_mut()
+            .insert("x-tenant-id", HeaderValue::from_static("attacker-tenant"));
+        request
+            .headers_mut()
+            .insert("x-operator-role", HeaderValue::from_static("administrator"));
+        request
+            .headers_mut()
+            .insert("x-user-id", HeaderValue::from_static("attacker-user"));
+        request
+            .headers_mut()
+            .insert("x-ujani-device-key-id", HeaderValue::from_static("device-key-01"));
+
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(request)
+                .await
+                .unwrap();
+
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 1);
+        let captured = telemetry.captured.lock().unwrap();
+        let headers = &captured.as_ref().expect("ingest request captured").headers;
+        assert_eq!(
+            headers.keys().map(|name| name.as_str()).collect::<Vec<_>>(),
+            vec!["x-ujani-device-key-id", "x-ujani-device-signature"],
+            "only the reserved device-authentication namespace may cross the transport boundary"
+        );
+        assert!(headers.get("x-tenant-id").is_none());
+        assert!(headers.get("x-operator-role").is_none());
+        assert!(headers.get("x-user-id").is_none());
+    }
+
+    #[tokio::test]
     async fn telemetry_ingress_rejects_query_and_cross_site_requests_before_dispatch() {
         let telemetry = Arc::new(MockTelemetryService::success());
         let query =
