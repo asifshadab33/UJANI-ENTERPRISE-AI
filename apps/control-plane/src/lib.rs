@@ -826,10 +826,8 @@ fn declared_content_length(headers: &HeaderMap) -> Result<Option<usize>, ()> {
     value.parse::<usize>().map(Some).map_err(|_| ())
 }
 
-const DEVICE_AUTH_HEADER_ALLOWLIST: [&str; 2] = [
-    "x-ujani-device-key-id",
-    "x-ujani-device-signature",
-];
+const DEVICE_AUTH_HEADER_ALLOWLIST: [&str; 2] =
+    ["x-ujani-device-key-id", "x-ujani-device-signature"];
 
 fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
     let mut selected = HeaderMap::new();
