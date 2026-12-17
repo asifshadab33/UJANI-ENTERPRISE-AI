@@ -14,6 +14,9 @@
 //! contracts and test fakes only. The router does not instantiate them as production
 //! identity, database-transaction or external-anchor authority.
 
+/// Bounded, opt-in device model/runtime inventory v2 HTTP ingress.
+pub mod model_inventory_http;
+
 /// Provider-neutral verified identity and tenant transaction boundary.
 pub mod authenticated_principal;
 /// Contract for an independently administered monotonic consent-audit anchor.
