@@ -68,11 +68,7 @@ pub trait DeviceModelInventoryIngestService: Send + Sync + 'static {
     fn ingest<'a>(
         &'a self,
         request: DeviceModelInventoryHttpRequest,
-    ) -> Pin<
-        Box<
-            dyn Future<Output = Result<(), DeviceModelInventoryServiceError>> + Send + 'a,
-        >,
-    >;
+    ) -> Pin<Box<dyn Future<Output = Result<(), DeviceModelInventoryServiceError>> + Send + 'a>>;
 }
 
 #[derive(Clone)]
@@ -235,8 +231,7 @@ fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
         byte_count = byte_count
             .checked_add(name.as_str().len())?
             .checked_add(value.as_bytes().len())?;
-        if field_count > MAX_DEVICE_AUTH_HEADER_FIELDS
-            || byte_count > MAX_DEVICE_AUTH_HEADER_BYTES
+        if field_count > MAX_DEVICE_AUTH_HEADER_FIELDS || byte_count > MAX_DEVICE_AUTH_HEADER_BYTES
         {
             return None;
         }
@@ -422,11 +417,8 @@ mod tests {
         fn ingest<'a>(
             &'a self,
             request: DeviceModelInventoryHttpRequest,
-        ) -> Pin<
-            Box<
-                dyn Future<Output = Result<(), DeviceModelInventoryServiceError>> + Send + 'a,
-            >,
-        > {
+        ) -> Pin<Box<dyn Future<Output = Result<(), DeviceModelInventoryServiceError>> + Send + 'a>>
+        {
             Box::pin(async move {
                 self.calls.fetch_add(1, Ordering::SeqCst);
                 *self.captured.lock().unwrap() = Some(CapturedRequest {
@@ -504,10 +496,7 @@ mod tests {
         let captured = service.captured.lock().unwrap();
         let captured = captured.as_ref().unwrap();
         assert_eq!(captured.device_id, "device-01");
-        assert_eq!(
-            captured.path,
-            "/api/v1/devices/device-01/model-inventory"
-        );
+        assert_eq!(captured.path, "/api/v1/devices/device-01/model-inventory");
         assert_eq!(captured.body, raw_body);
         assert_eq!(captured.headers.len(), 2);
         assert_eq!(captured.headers[DEVICE_KEY_ID_HEADER], "key-01");
@@ -527,9 +516,10 @@ mod tests {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
         let mut unknown = request(br#"{"schema_version":2}"#.to_vec());
-        unknown
-            .headers_mut()
-            .insert("x-ujani-device-tenant", HeaderValue::from_static("tenant-a"));
+        unknown.headers_mut().insert(
+            "x-ujani-device-tenant",
+            HeaderValue::from_static("tenant-a"),
+        );
         let response = router(service.clone()).oneshot(unknown).await.unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
@@ -559,10 +549,9 @@ mod tests {
         assert_eq!(query.status(), StatusCode::NOT_FOUND);
 
         let mut cross_site = request(br#"{"schema_version":2}"#.to_vec());
-        cross_site.headers_mut().insert(
-            "sec-fetch-site",
-            HeaderValue::from_static("cross-site"),
-        );
+        cross_site
+            .headers_mut()
+            .insert("sec-fetch-site", HeaderValue::from_static("cross-site"));
         let response = router(service.clone()).oneshot(cross_site).await.unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
 
