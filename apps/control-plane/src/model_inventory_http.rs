@@ -452,11 +452,8 @@ mod tests {
         fn ingest<'a>(
             &'a self,
             _request: DeviceModelInventoryHttpRequest,
-        ) -> Pin<
-            Box<
-                dyn Future<Output = Result<(), DeviceModelInventoryServiceError>> + Send + 'a,
-            >,
-        > {
+        ) -> Pin<Box<dyn Future<Output = Result<(), DeviceModelInventoryServiceError>> + Send + 'a>>
+        {
             let dropped = self.dropped.clone();
             let calls = self.calls.clone();
             Box::pin(async move {
