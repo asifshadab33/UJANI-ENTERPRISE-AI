@@ -860,6 +860,7 @@ test("an invalidated task-match request cannot clear a newer request's in-flight
   const start = () => vm.runInContext(
     "taskMatchChoices = [{ deviceId: 'device-01', modelRef: 'qwen3:4b', inventoryGeneratedAt: 1000 }];"
       + "byId('task-match-target').value = '0';"
+      + "byId('task-match-capability').value = 'chat';"
       + "runModelTaskMatch()",
     context
   );
