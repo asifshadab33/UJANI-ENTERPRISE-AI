@@ -823,3 +823,70 @@ test("live refresh preserves device search and filters while clearing stale rows
   assert.doesNotMatch(collectText(getElement("devices")), /Office workstation/);
   assert.match(message.textContent, /API is not deployed yet/);
 });
+
+
+test("an invalidated task-match request cannot clear a newer request's in-flight state", async () => {
+  const source = await readAppSource();
+  const elements = new Map();
+  const getElement = (id) => {
+    if (!elements.has(id)) elements.set(id, new FakeElement());
+    return elements.get(id);
+  };
+  const pending = [];
+  const fetchMock = (url, options = {}) => {
+    if (url === "./model-catalog.json") return Promise.reject(new Error("catalogue unavailable in fixture"));
+    if (url !== "/api/v1/operator/model-task-match") throw new Error("Unexpected request: " + url);
+    return new Promise((resolve) => pending.push({ resolve, signal: options.signal }));
+  };
+  const context = vm.createContext({
+    document: {
+      getElementById: getElement,
+      createElement: () => new FakeElement(),
+      addEventListener: () => {},
+      hidden: false
+    },
+    window: { setTimeout: () => 1, clearTimeout: () => {}, addEventListener: () => {} },
+    fetch: fetchMock,
+    AbortController,
+    TextDecoder,
+    Uint8Array,
+    Date,
+    performance: { now: () => 100 },
+    console
+  });
+  vm.runInContext(source, context);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const start = () => vm.runInContext(
+    "taskMatchChoices = [{ deviceId: 'device-01', modelRef: 'qwen3:4b', inventoryGeneratedAt: 1000 }];"
+      + "byId('task-match-target').value = '0';"
+      + "byId('task-match-capability').value = 'chat';"
+      + "runModelTaskMatch()",
+    context
+  );
+
+  const first = start();
+  assert.equal(pending.length, 1);
+  const oldSignal = pending[0].signal;
+
+  vm.runInContext("renderTaskMatchChoices([])", context);
+  assert.equal(oldSignal.aborted, true, "inventory refresh invalidates the old request");
+
+  const second = start();
+  assert.equal(pending.length, 2);
+  assert.equal(getElement("task-match-run").disabled, true);
+
+  pending[0].resolve({ status: 404, ok: false });
+  await first;
+  assert.equal(getElement("task-match-run").disabled, true,
+    "the stale request's finally block must not re-enable the newer request's button");
+
+  const third = start();
+  assert.equal(pending.length, 2, "a third request must remain blocked while the second is in flight");
+
+  // Complete the newer request with a route-not-enabled response.
+  pending[1].resolve({ status: 404, ok: false });
+  await second;
+  await third;
+  assert.equal(getElement("task-match-run").disabled, false);
+});
