@@ -1333,4 +1333,48 @@ mod tests {
             "identity rejection must happen before tenant transaction begin, query, audit or commit"
         );
     }
+
+    #[tokio::test]
+    async fn authenticated_http_route_fails_closed_when_transaction_begin_times_out() {
+        use axum::body::{to_bytes, Body};
+        use axum::http::{header::COOKIE, Request, StatusCode};
+        use tower::ServiceExt;
+
+        let factory = PendingBeginFactory {
+            started: Arc::new(AtomicBool::new(false)),
+            dropped: Arc::new(AtomicBool::new(false)),
+        };
+        let started = Arc::clone(&factory.started);
+        let dropped = Arc::clone(&factory.dropped);
+        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, factory);
+        let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
+        let request = Request::builder()
+            .method("GET")
+            .uri(crate::OPERATOR_OVERVIEW_PATH)
+            .header(COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap();
+
+        let response = crate::router_with_async_overview_service(Arc::new(service))
+            .oneshot(request)
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = to_bytes(
+            response.into_body(),
+            crate::MAX_OPERATOR_OVERVIEW_RESPONSE_BYTES,
+        )
+        .await
+        .unwrap();
+        let body = std::str::from_utf8(&body).unwrap();
+        assert!(body.contains("service_unavailable"));
+        assert!(!body.contains("tenant-a"));
+        assert!(started.load(Ordering::SeqCst));
+        assert!(
+            dropped.load(Ordering::SeqCst),
+            "timed-out begin future must be dropped before the HTTP request fails"
+        );
+    }
+
 }
