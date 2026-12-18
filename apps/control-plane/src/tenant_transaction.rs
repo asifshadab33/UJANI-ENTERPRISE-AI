@@ -1346,7 +1346,8 @@ mod tests {
         };
         let started = Arc::clone(&factory.started);
         let dropped = Arc::clone(&factory.dropped);
-        let service = TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, factory);
+        let service =
+            TenantOverviewHttpService::new(FakePrincipalVerifier { deny: false }, factory);
         let cookie = format!("__Host-ujani_operator_session=01020304.{}", "ab".repeat(32));
         let request = Request::builder()
             .method("GET")
