@@ -1182,7 +1182,7 @@ mod tests {
     #[tokio::test]
     async fn telemetry_ingress_does_not_forward_caller_tenant_or_role_hints() {
         let telemetry = Arc::new(MockTelemetryService::success());
-        let mut request = telemetry_request(br#"{\"schema_version\":2}"#.to_vec());
+        let mut request = telemetry_request(br#"{"schema_version":2}"#.to_vec());
         request
             .headers_mut()
             .insert("x-tenant-id", HeaderValue::from_static("attacker-tenant"));
@@ -1219,7 +1219,7 @@ mod tests {
     async fn telemetry_ingress_rejects_unknown_or_incomplete_device_auth_headers() {
         let telemetry = Arc::new(MockTelemetryService::success());
 
-        let mut unknown = telemetry_request(br#"{\"schema_version\":2}"#.to_vec());
+        let mut unknown = telemetry_request(br#"{"schema_version":2}"#.to_vec());
         unknown.headers_mut().insert(
             "x-ujani-device-debug",
             HeaderValue::from_static("must-not-forward"),
@@ -1232,7 +1232,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
 
-        let mut missing_key_id = telemetry_request(br#"{\"schema_version\":2}"#.to_vec());
+        let mut missing_key_id = telemetry_request(br#"{"schema_version":2}"#.to_vec());
         missing_key_id.headers_mut().remove("x-ujani-device-key-id");
         let response =
             router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
