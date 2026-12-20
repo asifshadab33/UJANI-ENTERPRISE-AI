@@ -32,7 +32,7 @@ This register is an execution aid, not a production-readiness claim. It preserve
 | E0-6 | OS isolation and resource enforcement | #20, release gates | Policy admission checks include consent, freshness, activity, power, thermal and resource constraints | OS-enforced CPU/memory/storage/time/network/filesystem isolation and platform escape/stress review |
 | E1-1 | Authenticated resource inventory and capacity admission | #21, #23 | Resource/capacity policy and telemetry evidence primitives exist | Real agent data, freshness/confidence labels, OS reserve/active lease accounting, concurrent reservations and recovery |
 | E1-2 | Operator Control Plane service-backed overview | #21, #90 | Tenant-bound read-only service core and overview contract exist; no live HTTP/DB/OIDC deployment | Production repository, durable audit sink, live route and UI, clear stale/offline/untrusted states |
-| E1-3 | Model/runtime intelligence for enrolled devices | #257 | Evidence-qualified matcher exists, but **wire-version gap confirmed**: `model_inventory.rs` still declares schema version 1 while shared v2 JSON Schema is present | Implement explicit v2 typed support while preserving v1 compatibility; privacy-minimised descriptor ingestion, provenance/freshness, unknown-field, unsupported-runtime, empty-model, resource-mismatch, revocation and policy-conflict tests |
+| E1-3 | Model/runtime intelligence for enrolled devices | #257 | Typed v2 projection, strict schema-validated-value constructor, bounded ingest/preflight and SQL admission migration exist alongside legacy v1; register's earlier v1-only gap statement is stale | Complete production service composition: authenticate enrolled device, validate full v2 JSON Schema, recheck trust/key generation and dual consent, atomically claim replay revision and persist inventory plus audit; connect read-only operator projection |
 | E1-4 | Model-to-task operator workflow | #21, #257 | Advisory match service method exists; route/UI not wired end-to-end | Authenticated API route, selected device/model display, resource-fit explanation; no implicit reservation/dispatch |
 | E2-1 | Read-only endpoint security sensor | #38 | Importer/health probe foundations exist; no authenticated production agent ingestion | Minimal sensor, signed bounded events, tenant/device binding, replay/freshness/revocation and privacy tests |
 | E2-2 | Collective Defence correlation | #35 | Design/policy foundations only | Explicit organisation AND participant opt-in, bounded event sharing, false-positive review, response approval and audit |
@@ -63,3 +63,12 @@ This register is an execution aid, not a production-readiness claim. It preserve
 ## Current safety decision
 
 **Not production-ready for remote worker execution.** No job dispatch, remote execution, autonomous containment or endpoint-control actions are authorized by this register.
+
+
+## Evidence update — 20 December 2026
+
+- Current Enterprise `main`: `d2c663a194e3843cc6f2f2c4d2a88ca0158dab98`.
+- The earlier E1-3 statement that only v1 typed inventory exists is superseded. `crates/ujani-enterprise-policy/src/model_inventory_v2.rs` provides a strict typed v2 projection; `model_inventory_v2_ingest.rs` provides bounded authenticated intake primitives; `model_inventory_v2_preflight.rs` enforces freshness, privacy and consent-context preflight. This is not a complete production ingestion service.
+- PR #508 adds the missing-device-signature negative regression to the current-main telemetry HTTP adapter. Implementation commit `c88d9a48e4185d8cd25f16b1316117a77922f191`; exact-head CI is pending. No local Rust build, formatting, Clippy or test run is claimed.
+- Keep PR #507's header allowlist transport fix and #508's missing-signature regression separate from cryptographic signature verification, tenant resolution, replay, dual-consent transaction and durable audit. Those remain P0 service work.
+- No remote execution or worker dispatch is enabled; no physical device or customer OIDC/PostgreSQL integration verification is claimed.
