@@ -1324,3 +1324,29 @@ This delta supersedes the earlier 20 December snapshot above where it conflicts.
 - Public issue #120 remains open for command-specific capability/consent, alternate invocation, filesystem scope and receipt completeness. Issue #542 dependency remediation remains open; dependency-alert enumeration was unavailable through the current GitHub connection.
 - Enterprise issues #90/#353 and #356 remain P0 blockers for a deployable customer OIDC/tenant database service and independently administered monotonic anti-rollback anchor. Customer identity-provider and external anchor configuration are still required.
 - Neither product is release-ready. No local build/test or physical-device validation was performed in this cycle. Remote execution/worker dispatch remains disabled.
+
+
+## Verification update — 20 December 2026, 19:00 UTC
+
+This is the latest exact-head reconciliation and supersedes the earlier pending workflow statements above.
+
+### Live refs and completed work
+- Enterprise `main`: `d2c663a194e3843cc6f2f2c4d2a88ca0158dab98`.
+- Public `main`: `e8aaa76ba2d7bdf355ff208ce5c5c29a22c0d4c0`.
+- Earlier today, Enterprise #503 merged as `d2c663a194e3843cc6f2f2c4d2a88ca0158dab98`, adding bounded model/runtime inventory v2 HTTP ingress. Public #634 merged as `e8aaa76ba2d7bdf355ff208ce5c5c29a22c0d4c0`; Enterprise #505 merged as `004a4f32cc2881174fd9d24d1f414f2fa428dc8a`. Do not conflate these distinct merges.
+
+### Exact-head PR evidence
+- Enterprise #507 head `a7ac12de3a7080ae1404ee56cd757d11469b2d0e`, based on current Enterprise main, restricts device-prefixed telemetry headers to exactly `x-ujani-device-key-id` and `x-ujani-device-signature`; unknown, duplicate, missing or incomplete authentication headers are rejected before injected-service dispatch. Exact-head runs all passed: customer-hosted HTTP adapter `50642802308`, Rust dependency audit `50642802370`, CodeQL `50642802312`, SBOM `50642802384`, security change watch `50642802301`, Enterprise CI `50642802342` (Ubuntu, Windows, macOS policy tests and PostgreSQL 16/17 tenant-isolation integration). The PR remains draft and has no substantive review; CodeRabbit explicitly reports draft review was skipped. Do not merge until review is completed and the unchanged head remains green.
+- Enterprise #506 current register head is `fe8fdb2a0aa69384de552b33548f9477dd319171`; exact-head CI `50642971257`, CodeQL `50642971253`, Rust dependency audit `50642971232`, SBOM `50642971272`, and security change watch `50642971241` all passed.
+- Public #640 head `7702de96943432c7a1f1c597ec1fccef4e9172c9` is its current-main 38-command IPC denial-before-dispatch successor; all exact-head checks passed, but its PR remains draft/unreviewed. Older Public #636 overlaps this test matrix and must not be merged as a duplicate.
+- Earlier Enterprise #502 is the pre-#503 header allowlist implementation and is not the current-main successor. #507 is the current-main branch; do not merge both copies. #504 remains a distinct transaction-begin timeout regression and does not establish production PostgreSQL pool rollback/reset behaviour.
+
+### Shared task and model inventory contracts
+- Task-contract v1 schema is byte-identical in Public and Enterprise (blob SHA `566a0d72babd58636a3ef40e55b5c44168776522`). Model/runtime inventory v2 schema is byte-identical (blob SHA `6f1d5a6dd3b70a4b5e78203a20a67b71ed35a489`); the Public-local v2 conformance vector is also byte-identical (blob SHA `4847287cc164b052f9be05cc0106ecbde5743846`). No wire-schema incompatibility was found. No shared schema change or cross-product runtime dependency is required.
+- Public's v2 producer is local-only and currently Ollama-specific; it does not transmit inventory to Enterprise. Enterprise's typed parser/preflight and #503 ingress adapter are separate components. The ingress adapter verifies enrolled-device request authentication and owner opt-in, but the module contract explicitly delegates full JSON Schema validation, organisation/admin authorisation, tenant/key/consent-generation rechecks, durable replay claims, atomic persistence and audit receipt to the hosting service. This is not yet a production service-backed fleet inventory workflow or a proof of authorised operator-visible data.
+- The descriptor is inventory metadata only, never a task grant. Do not share prompts, private content, user files, credentials or filesystem paths. Keep unknown/stale evidence non-authoritative and owner/admin revocation fail-closed.
+
+### Remaining P0 and release gates
+- Issues #20, #90, #353 and #356 remain open for authoritative device identity/enrolment and key lifecycle, production customer-hosted HTTPS/OIDC/JWKS and membership lookup, durable tenant transaction composition, replay-resistant admission, protected key custody, independent anti-rollback anchoring, persistence/recovery and deployment. Remote worker execution remains disabled.
+- Main push workflows on Enterprise `d2c663a...` passed: CI `50642630788`, HTTP adapter `50642630760`, CodeQL `50642630772`, Rust dependency audit `50642630821`, SBOM `50642630798`. CI includes Windows/macOS/Linux and PostgreSQL 16/17 jobs; these are hosted integration tests, not customer deployment validation.
+- No customer IdP/JWKS, production PostgreSQL deployment, KMS/HSM/TPM key custody, production TLS, backup/restore/rollback, physical worker isolation, manual device test or release signing was performed. Enterprise remains pre-alpha and not production-ready; no remote execution or worker dispatch.
