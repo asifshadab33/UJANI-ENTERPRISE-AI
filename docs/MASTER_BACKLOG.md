@@ -1301,3 +1301,26 @@ This entry supersedes earlier Enterprise main/PR snapshots where they conflict. 
 - Main workflows listed above are post-merge pending, not green.
 - Hosted PostgreSQL 16/17 integration tests are automated CI evidence only; customer IdP/JWKS, real PostgreSQL deployment, protected KMS/HSM/TPM key custody, production TLS/cookies, backup/restore, rollback and physical worker isolation remain unverified.
 - Enterprise remains pre-alpha and not production-ready. Remote execution must remain disabled until the full trust, dual-consent, replay, lease, isolation and signed-receipt lifecycle passes end to end.
+
+
+## Follow-up evidence — 20 December 2026, evening
+
+This delta supersedes the earlier 20 December snapshot above where it conflicts.
+
+### Enterprise current integration
+- Enterprise main now includes bounded model/runtime inventory v2 HTTP ingress via PR #503, merged as `d2c663a194e3843cc6f2f2c4d2a88ca0158dab98`. The route is explicitly injected and does not authenticate devices or persist inventory itself.
+- Post-merge Enterprise CI passed on the merge SHA, including policy tests on Windows/macOS/Linux and customer-hosted PostgreSQL 16/17 tenant-isolation jobs. SBOM passed. At the latest check, CodeQL, Rust dependency audit and the customer-hosted HTTP-adapter workflow were still running; verify their final conclusions before calling all post-merge checks complete.
+- PR #507 ports the telemetry authentication-header allowlist onto current main; head `a7ac12de3a7080ae1404ee56cd757d11469b2d0e`. Exact-head CI, adapter, CodeQL, RustSec and SBOM were queued/in progress at last inspection; no pass is claimed yet.
+- Earlier PR #502 is now behind/diverged after #503; #507 is its current-main successor. Preserve the old branch; do not merge both copies.
+- PR #504 remains an HTTP-level transaction-begin timeout regression. It does not prove production PostgreSQL pool rollback/reset semantics after cancellation.
+
+### Public current integration
+- Public main remains `e8aaa76ba2d7bdf355ff208ce5c5c29a22c0d4c0`, including merged PR #634's per-stage local policy gates for document analysis, summarisation and requested translation.
+- PR #640 ports the sensitive IPC denial-before-dispatch matrix onto that exact main baseline; head `7702de96943432c7a1f1c597ec1fccef4e9172c9`. At last inspection, Rust core tests, TypeScript build, frontend dependency audit, workflow lint, SBOM, IPC manifest parity and security change watch passed; platform native tests, Rust lint/audit, Android compatibility, CodeQL and installer-size audit remained in progress. Unsigned preview installer generation was skipped by policy. No complete exact-head pass is claimed yet.
+- Older PR #636 is based on the prior main and overlaps the 38-command matrix. PR #640 is the current-main successor; retain the older branch and reconcile/close it only after #640 is verified.
+
+### Shared backlog and release boundary
+- No shared schema or protocol change was made. Public's local inventory producer remains independent; Enterprise inventory admission remains separately consent- and identity-gated.
+- Public issue #120 remains open for command-specific capability/consent, alternate invocation, filesystem scope and receipt completeness. Issue #542 dependency remediation remains open; dependency-alert enumeration was unavailable through the current GitHub connection.
+- Enterprise issues #90/#353 and #356 remain P0 blockers for a deployable customer OIDC/tenant database service and independently administered monotonic anti-rollback anchor. Customer identity-provider and external anchor configuration are still required.
+- Neither product is release-ready. No local build/test or physical-device validation was performed in this cycle. Remote execution/worker dispatch remains disabled.
