@@ -1326,7 +1326,7 @@ This delta supersedes the earlier 20 December snapshot above where it conflicts.
 - Neither product is release-ready. No local build/test or physical-device validation was performed in this cycle. Remote execution/worker dispatch remains disabled.
 
 
-## Verification update — 20 December 2026, 19:00 UTC
+## Verification update — 20 December 2026, 16:05 UTC
 
 This is the latest exact-head reconciliation and supersedes the earlier pending workflow statements above.
 
