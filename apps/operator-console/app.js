@@ -352,8 +352,14 @@ async function runModelTaskMatch() {
       : error instanceof Error ? error.message : "Task matching is unavailable. No action was taken.";
   } finally {
     window.clearTimeout(timeout);
-    taskMatchInFlight = false;
-    button.disabled = taskMatchChoices.length === 0;
+    // A refresh/demo transition may have invalidated this request and started
+    // a newer one. Only the request that still owns the generation/controller
+    // may release the shared in-flight state or re-enable the control.
+    if (generation === taskMatchGeneration && taskMatchRequestController === controller) {
+      taskMatchRequestController = null;
+      taskMatchInFlight = false;
+      button.disabled = taskMatchChoices.length === 0 || byId("task-match-target").value === "";
+    }
   }
 }
 
