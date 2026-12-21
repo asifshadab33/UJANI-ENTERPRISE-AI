@@ -479,6 +479,40 @@ mod tests {
         request
     }
 
+    #[test]
+    fn declared_content_length_rejects_ambiguous_or_malformed_request_framing() {
+        let headers = HeaderMap::new();
+        assert_eq!(declared_content_length(&headers), Ok(None));
+
+        let mut valid = HeaderMap::new();
+        valid.insert(CONTENT_LENGTH, HeaderValue::from_static("123"));
+        assert_eq!(declared_content_length(&valid), Ok(Some(123)));
+
+        let mut duplicate = HeaderMap::new();
+        duplicate.append(CONTENT_LENGTH, HeaderValue::from_static("12"));
+        duplicate.append(CONTENT_LENGTH, HeaderValue::from_static("12"));
+        assert_eq!(declared_content_length(&duplicate), Err(()));
+
+        for malformed in ["", "+12", "-1", "12x", " 12", "184467440737095516160"] {
+            let mut headers = HeaderMap::new();
+            headers.insert(CONTENT_LENGTH, HeaderValue::from_str(malformed).unwrap());
+            assert_eq!(
+                declared_content_length(&headers),
+                Err(()),
+                "malformed Content-Length must fail closed: {malformed:?}"
+            );
+        }
+
+        let mut transfer_encoding_only = HeaderMap::new();
+        transfer_encoding_only.insert(TRANSFER_ENCODING, HeaderValue::from_static("chunked"));
+        assert_eq!(declared_content_length(&transfer_encoding_only), Err(()));
+
+        let mut conflicting = HeaderMap::new();
+        conflicting.insert(CONTENT_LENGTH, HeaderValue::from_static("12"));
+        conflicting.insert(TRANSFER_ENCODING, HeaderValue::from_static("chunked"));
+        assert_eq!(declared_content_length(&conflicting), Err(()));
+    }
+
     #[tokio::test]
     async fn ingress_preserves_exact_body_and_only_allowlisted_device_headers() {
         let service = Arc::new(MockService::success());
