@@ -691,5 +691,4 @@ mod tests {
             "ambiguous framing must be rejected before ingest is invoked"
         );
     }
-
 }
