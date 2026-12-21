@@ -274,7 +274,12 @@ fn is_json_content_type(headers: &HeaderMap) -> bool {
     {
         return false;
     }
-    parameters.all(|parameter| parameter.trim().eq_ignore_ascii_case("charset=utf-8"))
+    match parameters.next() {
+        None => true,
+        Some(parameter) => {
+            parameter.trim().eq_ignore_ascii_case("charset=utf-8") && parameters.next().is_none()
+        }
+    }
 }
 
 fn declared_content_length(headers: &HeaderMap) -> Result<Option<usize>, ()> {
@@ -479,6 +484,72 @@ mod tests {
         request
     }
 
+    #[test]
+    fn json_content_type_rejects_duplicate_or_unknown_parameters() {
+        let mut headers = HeaderMap::new();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        assert!(is_json_content_type(&headers));
+
+        headers.insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/json; charset=utf-8"),
+        );
+        assert!(is_json_content_type(&headers));
+
+        for invalid in [
+            "application/json; charset=utf-8; charset=utf-8",
+            "application/json; charset=utf-8; charset=iso-8859-1",
+            "application/json; boundary=anything",
+            "application/json;",
+        ] {
+            headers.insert(CONTENT_TYPE, HeaderValue::from_str(invalid).unwrap());
+            assert!(
+                !is_json_content_type(&headers),
+                "ambiguous or unsupported content type must fail closed: {invalid:?}"
+            );
+        }
+
+        headers.append(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/json; charset=utf-8"),
+        );
+        assert!(!is_json_content_type(&headers));
+    }
+
+    #[test]
+    fn declared_content_length_rejects_ambiguous_or_malformed_request_framing() {
+        let headers = HeaderMap::new();
+        assert_eq!(declared_content_length(&headers), Ok(None));
+
+        let mut valid = HeaderMap::new();
+        valid.insert(CONTENT_LENGTH, HeaderValue::from_static("123"));
+        assert_eq!(declared_content_length(&valid), Ok(Some(123)));
+
+        let mut duplicate = HeaderMap::new();
+        duplicate.append(CONTENT_LENGTH, HeaderValue::from_static("12"));
+        duplicate.append(CONTENT_LENGTH, HeaderValue::from_static("12"));
+        assert_eq!(declared_content_length(&duplicate), Err(()));
+
+        for malformed in ["", "+12", "-1", "12x", " 12", "184467440737095516160"] {
+            let mut headers = HeaderMap::new();
+            headers.insert(CONTENT_LENGTH, HeaderValue::from_str(malformed).unwrap());
+            assert_eq!(
+                declared_content_length(&headers),
+                Err(()),
+                "malformed Content-Length must fail closed: {malformed:?}"
+            );
+        }
+
+        let mut transfer_encoding_only = HeaderMap::new();
+        transfer_encoding_only.insert(TRANSFER_ENCODING, HeaderValue::from_static("chunked"));
+        assert_eq!(declared_content_length(&transfer_encoding_only), Err(()));
+
+        let mut conflicting = HeaderMap::new();
+        conflicting.insert(CONTENT_LENGTH, HeaderValue::from_static("12"));
+        conflicting.insert(TRANSFER_ENCODING, HeaderValue::from_static("chunked"));
+        assert_eq!(declared_content_length(&conflicting), Err(()));
+    }
+
     #[tokio::test]
     async fn ingress_preserves_exact_body_and_only_allowlisted_device_headers() {
         let service = Arc::new(MockService::success());
@@ -608,5 +679,53 @@ mod tests {
         assert_eq!(response.headers()["cache-control"], "no-store");
         assert_eq!(response.headers()["x-content-type-options"], "nosniff");
         assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+    }
+
+    #[tokio::test]
+    async fn rejects_ambiguous_request_framing_before_ingest_dispatch() {
+        let service = Arc::new(MockService::success());
+
+        let mut duplicate = request(br#"{"schema_version":2}"#.to_vec());
+        duplicate
+            .headers_mut()
+            .append(CONTENT_LENGTH, HeaderValue::from_static("12"));
+        duplicate
+            .headers_mut()
+            .append(CONTENT_LENGTH, HeaderValue::from_static("12"));
+        let response = router(service.clone()).oneshot(duplicate).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let mut malformed = request(br#"{"schema_version":2}"#.to_vec());
+        malformed
+            .headers_mut()
+            .insert(CONTENT_LENGTH, HeaderValue::from_static("12x"));
+        let response = router(service.clone()).oneshot(malformed).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let mut transfer_encoding_only = request(br#"{"schema_version":2}"#.to_vec());
+        transfer_encoding_only
+            .headers_mut()
+            .insert(TRANSFER_ENCODING, HeaderValue::from_static("chunked"));
+        let response = router(service.clone())
+            .oneshot(transfer_encoding_only)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let mut conflicting = request(br#"{"schema_version":2}"#.to_vec());
+        conflicting
+            .headers_mut()
+            .insert(CONTENT_LENGTH, HeaderValue::from_static("12"));
+        conflicting
+            .headers_mut()
+            .insert(TRANSFER_ENCODING, HeaderValue::from_static("chunked"));
+        let response = router(service.clone()).oneshot(conflicting).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        assert_eq!(
+            service.calls.load(Ordering::SeqCst),
+            0,
+            "ambiguous framing must be rejected before ingest is invoked"
+        );
     }
 }
