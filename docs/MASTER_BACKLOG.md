@@ -1366,3 +1366,6 @@ This is the latest exact-head reconciliation and supersedes the earlier pending 
 - Dependabot PR #492 upgraded the pinned GitHub CodeQL Action init/analyze references from `915412ff23e8b7659517e607487dbeae018f2934` (4.39.5) to `536ab0cf61cdc964bbc218ac93b5274e7c297b2c` (4.39.7), addressing the upstream GHSA noted in the PR.
 - Exact PR head `19c976d7cf86ba284d0754c2206517df5f99bce5` passed Enterprise CI, CodeQL, SBOM, Rust dependency audit and security-sensitive change watch. PR #492 was squash-merged with expected-head protection; merge commit `a519095a8e5cac36641441c196062cdbe76359e3`.
 - Post-merge main-push CI, CodeQL, SBOM and Rust dependency audit were queued when recorded. PR-head checks are not substituted for post-merge checks.
+
+
+- Final exact-head result for Enterprise PR #510 `231c1064a3a0fb729a711bce64a7f7f592b049b0`: Enterprise CI passed, customer-hosted HTTP adapter passed (formatting, isolated tests and Clippy), RustSec audit passed, SBOM passed, CodeQL passed, and security-sensitive change watch passed. This is PR-head CI evidence only; the PR remains draft/unmerged and no customer deployment or production ingestion composition is established.
