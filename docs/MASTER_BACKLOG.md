@@ -1352,3 +1352,10 @@ This is the latest exact-head reconciliation and supersedes the earlier pending 
 - No customer IdP/JWKS, production PostgreSQL deployment, KMS/HSM/TPM key custody, production TLS, backup/restore/rollback, physical worker isolation, manual device test or release signing was performed. Enterprise remains pre-alpha and not production-ready; no remote execution or worker dispatch.
 
 - Documentation drift note: Public and Enterprise `docs/INTEGRATION_CONTRACT_DRAFT.md` are not byte-identical (Public blob `998d162c60e2762ab3f4975ecfc6b8582eb9a578`; Enterprise blob `973811d4298d678b06b938d4c791032d9e6443f7`). Their historical/implementation-status prose differs, so do not treat those prose copies as the normative wire definition. The shared v1 JSON schema and parser/vector checks remain the compatibility authority; align the prose in a dedicated documentation pass while preserving product-specific implementation status.
+
+
+
+## Regression evidence update — 21 December 2026
+- Enterprise PR #510 adds fail-closed JSON Content-Type validation: exactly one Content-Type header; `application/json` with no parameter or one `charset=utf-8`; duplicate, conflicting, empty and unknown parameters are rejected. Regression test: `json_content_type_rejects_duplicate_or_unknown_parameters`.
+- Exact PR head: `231c1064a3a0fb729a711bce64a7f7f592b049b0`, based on main `d2c663a194e3843cc6f2f2c4d2a88ca0158dab98`. Formatting, isolated HTTP tests, Clippy, Enterprise Linux/Windows/macOS policy tests and PostgreSQL 16/17 tenant isolation passed. SBOM, RustSec and security-sensitive change watch passed; CodeQL and the adapter dependency audit remained in progress at this register update.
+- PR #510 remains draft and unmerged. No production listener, verified customer OIDC/JWKS, durable replay/persistence composition or deployed inventory consumer is implied. No remote execution is enabled.
