@@ -1272,3 +1272,29 @@ Snapshot: GitHub open-PR search returned 17 Enterprise open PRs. This is an open
 - Exact PR-head `e7f61ff3ff9498437d5c9e94eee98478565c8c7e` passed Enterprise policy tests on Ubuntu, Windows and macOS; PostgreSQL 16 and 17 tenant-isolation integration; customer-hosted HTTP adapter tests; CodeQL; Rust dependency audit; SBOM; and security-sensitive change watch.
 - The merge commit's post-merge push workflows are running separately; do not reuse PR-head results as post-merge CI evidence.
 - The projection remains an additive library component. It is not yet called by a production inventory ingestion/persistence path. OIDC/JWKS verification, durable membership resolution, tenant-scoped PostgreSQL transaction composition, audit/checkpoint anti-rollback and customer-managed key provisioning remain release blockers under issues #90/#353/#356. Remote execution remains disabled.
+
+
+## Live engineering reconciliation — 18 December 2026
+
+This entry supplements the historical 27 November backlog snapshot. Current default-branch baseline: Enterprise `main` `c4dab170f37e83aa34abf5c2e4e04add0be2fceb`; Public AI `main` `bb96c78a9e2bd919b403036f64e548acf5e0c64a`. Product repositories remain independent.
+
+### Current PR and issue status
+- **#503 — model inventory v2 HTTP ingress:** open; bounded opt-in transport only. It forwards exact bytes and allowlisted device-auth headers to an injected service. It does not itself verify signatures, current enrollment, tenant, owner/admin consent, full schema, replay or durable atomic persistence.
+- **#504 — tenant transaction begin timeout regression:** open draft; current code head `c52164333448255854c99299ecabf1b08e9de685` (test implementation `a00907dd52c9715d70c1e6ec0781a92d09843a5e`, followed by the final rustfmt correction). Adds an HTTP-level fail-closed timeout regression and verifies the pending begin future is dropped. Initial exact-head CI failed at rustfmt before tests; formatting was corrected and a new run started. No passing result is asserted in this entry. This test does not prove that a future PostgreSQL pool adapter safely resets/rolls back a connection after cancellation.
+- **#505 — operator-console stale task-match request race:** open draft; protects newer request state from an invalidated request's late `finally` block. No new endpoint or execution authority.
+- **#494 — async tenant overview/telemetry router**, #497 — closed-field readiness validation, #499 — bounded consent-anchor reads, and #478 — typed inventory v2 projection are merged foundations, not a complete deployed host.
+- **#90** remains open for the authenticated self-hosted control plane; **#353** remains open for a verified-principal-bound tenant database transaction; **#356** remains open for a separately administered monotonic anti-rollback anchor. These are release-blocking for any worker pilot.
+
+### Next acceptance sequence
+1. Compose a real customer-hosted OIDC verifier and HTTPS host using verified issuer/audience/state/nonce, membership and role checks; mint server-side principals only after verification.
+2. Bind the principal to one bounded tenant-scoped PostgreSQL transaction; enforce tenant/role context in the repository/database; test cancellation, rollback, connection reuse, concurrency and cross-tenant isolation with PostgreSQL 16/17.
+3. Connect model inventory v2 to full schema validation, device/key trust recheck, owner consent plus administrator authorisation, replay/idempotency claim, and inventory+audit atomic commit.
+4. Implement the separately administered monotonic anchor and keep consent/lease authority pending until accepted and verified.
+5. Only after these foundations, proceed to durable reservation/lease admission, authenticated device agent, OS isolation and receipt-verified execution.
+
+### Evidence limitations
+- PR #504 exact-head CI after formatting correction was still running when this entry was prepared; no result is claimed.
+- Branch and closed-PR listings were limited to the first 100 entries; stale branch cleanup is not complete.
+- Dependabot alert enumeration was unavailable through the connected GitHub interface; open dependency-update PRs remain to be reviewed.
+- No local Rust build/test, real customer OIDC/PostgreSQL deployment, external anchor service, customer KMS/HSM, OS key-store matrix or physical-device verification was available in this cycle.
+- Do not enable remote execution, model distribution, or Collective Defence from these partial foundations.
