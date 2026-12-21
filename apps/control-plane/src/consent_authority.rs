@@ -802,7 +802,8 @@ mod tests {
             _session: &'a OperatorSessionClaims,
             _checkpoint: &'a ConsentAuditCheckpoint,
             _receipt: &'a VerifiedAnchorReceipt,
-        ) -> Pin<Box<dyn Future<Output = Result<(), PendingCheckpointStoreError>> + Send + 'a>> {
+        ) -> Pin<Box<dyn Future<Output = Result<(), PendingCheckpointStoreError>> + Send + 'a>>
+        {
             if self.stall_mark {
                 Box::pin(DropObservedMark(&self.mark_dropped))
             } else {
