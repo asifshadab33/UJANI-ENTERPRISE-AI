@@ -79,3 +79,10 @@ This register is an execution aid, not a production-readiness claim. It preserve
 - The first hosted run for PR #508's prior head `77f619168fa420e7ee290b4591d22daacadf9ce5` completed the dependency audit but failed the control-plane test job at `cargo fmt --check`. The job log identified one remaining formatter-only diff: `DEVICE_AUTH_HEADER_ALLOWLIST` must wrap its array assignment across two lines. Because formatting failed first, the HTTP tests and Clippy were skipped; no behavioral failure was observed and no behavioral pass was obtained.
 - Corrected that exact formatter diff in source commit `994c6922446491f323e57af9ad611a8db5c15c2b`. The correction is not yet verified: fresh exact-head workflow results must run on this commit before claiming tests, Clippy or formatting pass.
 - The prior run's dependency-audit, SBOM and security-watch successes are tied to the predecessor head and are not carried forward as exact-head evidence.
+
+
+## Duplicate authentication-field regression expansion — 21 December 2026
+
+- Extended the telemetry HTTP regression to exercise duplicate `x-ujani-device-key-id` and duplicate `x-ujani-device-signature` independently. Both cases require HTTP 400 and zero calls to the trusted telemetry service.
+- Source commit: `61de422ae9cd634b9e9e448a025e0bdcbe51c5e9`. The subsequent register commit records this evidence; the resulting PR head must be used for all new CI conclusions.
+- Together with the existing missing-key, missing-signature, unknown-device-header, caller tenant/role-hint stripping and missing-envelope tests, this covers both duplicate authentication fields at the transport boundary. It still does not verify cryptographic signatures or establish device/tenant identity, consent, replay protection or durable persistence.
