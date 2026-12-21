@@ -63,3 +63,13 @@ This register is an execution aid, not a production-readiness claim. It preserve
 ## Current safety decision
 
 **Not production-ready for remote worker execution.** No job dispatch, remote execution, autonomous containment or endpoint-control actions are authorized by this register.
+
+## Consent checkpoint store timeout hardening — 21 December 2026
+
+- PR #509 (branch `hardening/consent-checkpoint-store-timeouts-20261221`) bounds both local store phases in the consent checkpoint handshake: loading the authoritative pending checkpoint and confirming the verified external receipt locally.
+- Source implementation commit: `35d6169c9349eae200be361373da8f6fe2680d84`; cancellation regression follow-ups: `bbb32db8127638c85c77ad1354734682488d248d`, `8ad0787a4bb66783023a0c6d56244beb9c22f2f4`, `c36261f69ea0682e7e48bc909c55e14edc47d59a`. The local load timeout fails closed; a timeout while marking the checkpoint anchored is reported as an unknown outcome, never as success, because the database may have committed before the response stalled.
+- Added regression tests for a stalled pending-checkpoint load, a stalled local confirmation, and explicit proof that both timed-out store futures (load and local confirmation) are dropped before the coordinator returns. Production timeout is five seconds; tests use a shorter bounded timeout.
+- Exact-head hosted formatting, tests, Clippy, dependency audit, CodeQL and SBOM are pending. The register update itself creates a new head and requires a fresh exact-head CI run.
+- This is orchestration hardening only. The customer-hosted PostgreSQL adapter must still implement cancellation-safe I/O, rollback/reset before connection reuse, exact pending-tuple compare-and-set, database-clock revocation/expiry checks and durable commit confirmation. No OIDC provider, production DB adapter or remote execution is delivered by this PR.
+- The earlier exact-head verification on source commit `0aa2399c3d6c35196cc310030b3b5a702edbabea` passed control-plane adapter formatting, tests, Clippy, full Enterprise CI with PostgreSQL 16/17 integration and Windows/macOS/Ubuntu policy tests, Rust dependency audit, SBOM, security-sensitive change watch and CodeQL. That evidence does not validate the later cancellation regression.
+- Latest implementation head: `c36261f69ea0682e7e48bc909c55e14edc47d59a`. A rustfmt-only CI failure on the preceding source commit was corrected by this commit; fresh exact-head checks are required. Fresh exact-head workflows are required; no test, formatting, Clippy or security pass is claimed for this latest head until those runs complete.
