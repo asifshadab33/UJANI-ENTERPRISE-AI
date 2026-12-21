@@ -776,6 +776,7 @@ mod tests {
     struct DropObservedStore {
         load_dropped: AtomicBool,
         mark_dropped: AtomicBool,
+        stall_load: bool,
         stall_mark: bool,
     }
 
@@ -794,7 +795,12 @@ mod tests {
                     + 'a,
             >,
         > {
-            Box::pin(DropObservedPending(&self.load_dropped))
+            if self.stall_load {
+                Box::pin(DropObservedPending(&self.load_dropped))
+            } else {
+                let checkpoint = pending();
+                Box::pin(async move { Ok(Some(checkpoint)) })
+            }
         }
 
         fn mark_anchored<'a>(
@@ -817,6 +823,7 @@ mod tests {
         let store = DropObservedStore {
             load_dropped: AtomicBool::new(false),
             mark_dropped: AtomicBool::new(false),
+            stall_load: true,
             stall_mark: false,
         };
         let (session_verifier, token) = session(OperatorRole::Administrator);
@@ -842,6 +849,7 @@ mod tests {
         let store = DropObservedStore {
             load_dropped: AtomicBool::new(false),
             mark_dropped: AtomicBool::new(false),
+            stall_load: false,
             stall_mark: true,
         };
         let (session_verifier, token) = session(OperatorRole::Administrator);
