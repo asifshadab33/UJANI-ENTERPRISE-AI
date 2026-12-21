@@ -643,4 +643,53 @@ mod tests {
         assert_eq!(response.headers()["x-content-type-options"], "nosniff");
         assert_eq!(response.headers()["referrer-policy"], "no-referrer");
     }
+
+    #[tokio::test]
+    async fn rejects_ambiguous_request_framing_before_ingest_dispatch() {
+        let service = Arc::new(MockService::success());
+
+        let mut duplicate = request(br#"{\"schema_version\":2}"#.to_vec());
+        duplicate
+            .headers_mut()
+            .append(CONTENT_LENGTH, HeaderValue::from_static("12"));
+        duplicate
+            .headers_mut()
+            .append(CONTENT_LENGTH, HeaderValue::from_static("12"));
+        let response = router(service.clone()).oneshot(duplicate).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let mut malformed = request(br#"{\"schema_version\":2}"#.to_vec());
+        malformed
+            .headers_mut()
+            .insert(CONTENT_LENGTH, HeaderValue::from_static("12x"));
+        let response = router(service.clone()).oneshot(malformed).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let mut transfer_encoding_only = request(br#"{\"schema_version\":2}"#.to_vec());
+        transfer_encoding_only
+            .headers_mut()
+            .insert(TRANSFER_ENCODING, HeaderValue::from_static("chunked"));
+        let response = router(service.clone())
+            .oneshot(transfer_encoding_only)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let mut conflicting = request(br#"{\"schema_version\":2}"#.to_vec());
+        conflicting
+            .headers_mut()
+            .insert(CONTENT_LENGTH, HeaderValue::from_static("12"));
+        conflicting
+            .headers_mut()
+            .insert(TRANSFER_ENCODING, HeaderValue::from_static("chunked"));
+        let response = router(service.clone()).oneshot(conflicting).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        assert_eq!(
+            service.calls.load(Ordering::SeqCst),
+            0,
+            "ambiguous framing must be rejected before ingest is invoked"
+        );
+    }
+
 }
