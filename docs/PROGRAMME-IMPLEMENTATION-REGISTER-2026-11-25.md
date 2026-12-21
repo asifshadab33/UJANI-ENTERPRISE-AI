@@ -66,7 +66,7 @@ This register is an execution aid, not a production-readiness claim. It preserve
 
 ## Consent checkpoint store timeout hardening — 21 December 2026
 
-- Provider-neutral consent checkpoint orchestration is being hardened in successor PR #513, branch `hardening/consent-checkpoint-store-timeouts-mainline2-20261221`. The earlier draft #509 was superseded after the tenant transaction boundary merged; draft #511 was then superseded after inventory HTTP framing merged. The current successor is based on Enterprise main `dc0e919310f84d51b5052e6b95c2ef6a5a8c2ddd`.
+- Provider-neutral consent checkpoint orchestration is being hardened in successor PR #512, branch `hardening/consent-checkpoint-store-timeouts-mainline2-20261221`. The earlier draft #509 was superseded after the tenant transaction boundary merged; draft #511 was then superseded after inventory HTTP framing merged. The current successor is based on Enterprise main `dc0e919310f84d51b5052e6b95c2ef6a5a8c2ddd`.
 - The implementation bounds both local store phases: loading the authoritative pending checkpoint and confirming a verified external anchor receipt locally. Load timeout fails closed; local confirmation timeout returns an unknown outcome, never success.
 - Regression tests independently stall each phase and observe that the exact in-flight future is dropped. The confirmation test completes loading and reaches `mark_anchored` before stalling. Production timeout is five seconds; tests use a shorter bounded timeout.
 - Related transaction boundary PR #504 merged as `e81f4877efefd0a78ad1c6f220704deb25a45692`; it bounds tenant transaction begin/load/audit/commit and proves a stalled begin future is dropped. Inventory HTTP framing PR #510 merged as `dc0e919310f84d51b5052e6b95c2ef6a5a8c2ddd`.
