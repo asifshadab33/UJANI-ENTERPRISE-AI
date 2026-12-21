@@ -153,7 +153,9 @@ mod tests {
     use super::*;
     use crate::consent_anchor::{AnchorReceipt, CHECKPOINT_SCHEMA_VERSION};
     use std::collections::{HashMap, HashSet};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Mutex;
+    use std::task::{Context, Poll};
     use ujani_enterprise_policy::operator_control_plane::{
         OperatorSessionKeyRing, OperatorSessionProviderVerifier,
     };
@@ -737,6 +739,77 @@ mod tests {
                 Box::pin(std::future::ready(Ok(())))
             }
         }
+    }
+
+    struct DropObservedPending<'a>(&'a AtomicBool);
+
+    impl Future for DropObservedPending<'_> {
+        type Output = Result<Option<ConsentAuditCheckpoint>, PendingCheckpointStoreError>;
+
+        fn poll(self: Pin<&mut Self>, _context: &mut Context<'_>) -> Poll<Self::Output> {
+            Poll::Pending
+        }
+    }
+
+    impl Drop for DropObservedPending<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    struct DropObservedStore {
+        load_dropped: AtomicBool,
+    }
+
+    impl PendingConsentCheckpointStore for DropObservedStore {
+        fn load_pending<'a>(
+            &'a self,
+            _session: &'a OperatorSessionClaims,
+        ) -> Pin<
+            Box<
+                dyn Future<
+                        Output = Result<
+                            Option<ConsentAuditCheckpoint>,
+                            PendingCheckpointStoreError,
+                        >,
+                    > + Send
+                    + 'a,
+            >,
+        > {
+            Box::pin(DropObservedPending(&self.load_dropped))
+        }
+
+        fn mark_anchored<'a>(
+            &'a self,
+            _session: &'a OperatorSessionClaims,
+            _checkpoint: &'a ConsentAuditCheckpoint,
+            _receipt: &'a VerifiedAnchorReceipt,
+        ) -> Pin<Box<dyn Future<Output = Result<(), PendingCheckpointStoreError>> + Send + 'a>> {
+            Box::pin(std::future::ready(Ok(())))
+        }
+    }
+
+    #[tokio::test]
+    async fn timed_out_checkpoint_load_drops_the_in_flight_store_future() {
+        let store = DropObservedStore {
+            load_dropped: AtomicBool::new(false),
+        };
+        let (session_verifier, token) = session(OperatorRole::Administrator);
+        let result = anchor_pending_consent_checkpoint(
+            &store,
+            &Anchor::default(),
+            &Verify(true),
+            &session_verifier,
+            &token,
+            1_000_001,
+        )
+        .await;
+
+        assert_eq!(result, Err(ConsentAnchorWorkflowError::StoreTimedOut));
+        assert!(
+            store.load_dropped.load(Ordering::SeqCst),
+            "timeout must drop the pending store future before returning"
+        );
     }
 
     #[tokio::test]
