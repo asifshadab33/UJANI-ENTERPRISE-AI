@@ -1262,20 +1262,40 @@ mod tests {
     #[tokio::test]
     async fn telemetry_ingress_rejects_duplicate_device_auth_headers_before_dispatch() {
         let telemetry = Arc::new(MockTelemetryService::success());
-        let mut duplicate = telemetry_request(br#"{"schema_version":2}"#.to_vec());
-        let _ = duplicate.headers_mut().append(
-            HeaderName::from_static("x-ujani-device-signature"),
-            HeaderValue::from_static("second-value"),
-        );
 
+        let mut duplicate_key_id = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        let _ = duplicate_key_id.headers_mut().append(
+            HeaderName::from_static("x-ujani-device-key-id"),
+            HeaderValue::from_static("second-key-id"),
+        );
         let response =
             router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
-                .oneshot(duplicate)
+                .oneshot(duplicate_key_id)
                 .await
                 .unwrap();
-
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            telemetry.calls.load(Ordering::SeqCst),
+            0,
+            "duplicate key IDs must be rejected before trusted-service dispatch"
+        );
+
+        let mut duplicate_signature = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        let _ = duplicate_signature.headers_mut().append(
+            HeaderName::from_static("x-ujani-device-signature"),
+            HeaderValue::from_static("second-signature"),
+        );
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(duplicate_signature)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            telemetry.calls.load(Ordering::SeqCst),
+            0,
+            "duplicate signatures must be rejected before trusted-service dispatch"
+        );
     }
 
     #[tokio::test]
