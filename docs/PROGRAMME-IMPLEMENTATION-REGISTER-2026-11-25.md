@@ -63,3 +63,11 @@ This register is an execution aid, not a production-readiness claim. It preserve
 ## Current safety decision
 
 **Not production-ready for remote worker execution.** No job dispatch, remote execution, autonomous containment or endpoint-control actions are authorized by this register.
+
+## Consent checkpoint store timeout hardening — 21 December 2026
+
+- PR #509 (branch `hardening/consent-checkpoint-store-timeouts-20261221`) bounds both local store phases in the consent checkpoint handshake: loading the authoritative pending checkpoint and confirming the verified external receipt locally.
+- Source implementation commit: `35d6169c9349eae200be361373da8f6fe2680d84`. The local load timeout fails closed; a timeout while marking the checkpoint anchored is reported as an unknown outcome, never as success, because the database may have committed before the response stalled.
+- Added regression tests for a stalled pending-checkpoint load and a stalled local confirmation. Production timeout is five seconds; tests use a shorter bounded timeout.
+- Exact-head hosted formatting, tests, Clippy, dependency audit, CodeQL and SBOM are pending. The register update itself creates a new head and requires a fresh exact-head CI run.
+- This is orchestration hardening only. The customer-hosted PostgreSQL adapter must still implement cancellation-safe I/O, rollback/reset before connection reuse, exact pending-tuple compare-and-set, database-clock revocation/expiry checks and durable commit confirmation. No OIDC provider, production DB adapter or remote execution is delivered by this PR.
