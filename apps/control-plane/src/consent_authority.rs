@@ -757,8 +757,26 @@ mod tests {
         }
     }
 
+    struct DropObservedMark<'a>(&'a AtomicBool);
+
+    impl Future for DropObservedMark<'_> {
+        type Output = Result<(), PendingCheckpointStoreError>;
+
+        fn poll(self: Pin<&mut Self>, _context: &mut Context<'_>) -> Poll<Self::Output> {
+            Poll::Pending
+        }
+    }
+
+    impl Drop for DropObservedMark<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
     struct DropObservedStore {
         load_dropped: AtomicBool,
+        mark_dropped: AtomicBool,
+        stall_mark: bool,
     }
 
     impl PendingConsentCheckpointStore for DropObservedStore {
@@ -785,7 +803,11 @@ mod tests {
             _checkpoint: &'a ConsentAuditCheckpoint,
             _receipt: &'a VerifiedAnchorReceipt,
         ) -> Pin<Box<dyn Future<Output = Result<(), PendingCheckpointStoreError>> + Send + 'a>> {
-            Box::pin(std::future::ready(Ok(())))
+            if self.stall_mark {
+                Box::pin(DropObservedMark(&self.mark_dropped))
+            } else {
+                Box::pin(std::future::ready(Ok(())))
+            }
         }
     }
 
@@ -793,6 +815,8 @@ mod tests {
     async fn timed_out_checkpoint_load_drops_the_in_flight_store_future() {
         let store = DropObservedStore {
             load_dropped: AtomicBool::new(false),
+            mark_dropped: AtomicBool::new(false),
+            stall_mark: false,
         };
         let (session_verifier, token) = session(OperatorRole::Administrator);
         let result = anchor_pending_consent_checkpoint(
@@ -809,6 +833,31 @@ mod tests {
         assert!(
             store.load_dropped.load(Ordering::SeqCst),
             "timeout must drop the pending store future before returning"
+        );
+    }
+
+    #[tokio::test]
+    async fn timed_out_local_confirmation_drops_store_future_and_reports_unknown() {
+        let store = DropObservedStore {
+            load_dropped: AtomicBool::new(false),
+            mark_dropped: AtomicBool::new(false),
+            stall_mark: true,
+        };
+        let (session_verifier, token) = session(OperatorRole::Administrator);
+        let result = anchor_pending_consent_checkpoint(
+            &store,
+            &Anchor::default(),
+            &Verify(true),
+            &session_verifier,
+            &token,
+            1_000_001,
+        )
+        .await;
+
+        assert_eq!(result, Err(ConsentAnchorWorkflowError::StoreOutcomeUnknown));
+        assert!(
+            store.mark_dropped.load(Ordering::SeqCst),
+            "timeout must drop the local confirmation future before returning"
         );
     }
 
