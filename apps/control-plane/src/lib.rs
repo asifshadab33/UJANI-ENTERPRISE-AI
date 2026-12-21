@@ -1242,7 +1242,9 @@ mod tests {
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
 
         let mut missing_signature = telemetry_request(br#"{"schema_version":2}"#.to_vec());
-        missing_signature.headers_mut().remove("x-ujani-device-signature");
+        missing_signature
+            .headers_mut()
+            .remove("x-ujani-device-signature");
         let response =
             router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
                 .oneshot(missing_signature)
