@@ -778,5 +778,4 @@ mod tests {
         .await;
         assert_eq!(result, Err(ConsentAnchorWorkflowError::StoreOutcomeUnknown));
     }
-
 }
