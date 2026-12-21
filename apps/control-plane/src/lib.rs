@@ -853,6 +853,13 @@ fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
         if values.next().is_some() {
             return None;
         }
+        // The downstream cryptographic verifier owns signature decoding and
+        // verification, but the HTTP boundary rejects empty, whitespace-only,
+        // control-bearing or non-ASCII envelopes before buffering the body.
+        let text = value.to_str().ok()?;
+        if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_graphic()) {
+            return None;
+        }
         field_count = field_count.checked_add(1)?;
         byte_count = byte_count
             .checked_add(name_text.len())?
@@ -1257,6 +1264,40 @@ mod tests {
             0,
             "missing signature must be rejected before trusted-service dispatch"
         );
+
+        for (header, value) in [
+            ("x-ujani-device-key-id", ""),
+            ("x-ujani-device-key-id", " "),
+            ("x-ujani-device-signature", ""),
+            ("x-ujani-device-signature", "  "),
+        ] {
+            let mut invalid = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+            invalid.headers_mut().insert(header, HeaderValue::from_static(value));
+            let response = router_with_device_telemetry(
+                Arc::new(MockService::success()),
+                telemetry.clone(),
+            )
+            .oneshot(invalid)
+            .await
+            .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+        }
+
+        let mut non_ascii = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        non_ascii.headers_mut().insert(
+            "x-ujani-device-signature",
+            HeaderValue::from_bytes(&[0xff]).unwrap(),
+        );
+        let response = router_with_device_telemetry(
+            Arc::new(MockService::success()),
+            telemetry.clone(),
+        )
+        .oneshot(non_ascii)
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
     }
 
     #[tokio::test]
