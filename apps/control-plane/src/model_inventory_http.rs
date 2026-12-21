@@ -274,7 +274,12 @@ fn is_json_content_type(headers: &HeaderMap) -> bool {
     {
         return false;
     }
-    parameters.all(|parameter| parameter.trim().eq_ignore_ascii_case("charset=utf-8"))
+    match parameters.next() {
+        None => true,
+        Some(parameter) => {
+            parameter.trim().eq_ignore_ascii_case("charset=utf-8") && parameters.next().is_none()
+        }
+    }
 }
 
 fn declared_content_length(headers: &HeaderMap) -> Result<Option<usize>, ()> {
@@ -477,6 +482,39 @@ mod tests {
             .headers_mut()
             .insert("cookie", HeaderValue::from_static("must-not-be-forwarded"));
         request
+    }
+
+
+    #[test]
+    fn json_content_type_rejects_duplicate_or_unknown_parameters() {
+        let mut headers = HeaderMap::new();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        assert!(is_json_content_type(&headers));
+
+        headers.insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/json; charset=utf-8"),
+        );
+        assert!(is_json_content_type(&headers));
+
+        for invalid in [
+            "application/json; charset=utf-8; charset=utf-8",
+            "application/json; charset=utf-8; charset=iso-8859-1",
+            "application/json; boundary=anything",
+            "application/json;",
+        ] {
+            headers.insert(CONTENT_TYPE, HeaderValue::from_str(invalid).unwrap());
+            assert!(
+                !is_json_content_type(&headers),
+                "ambiguous or unsupported content type must fail closed: {invalid:?}"
+            );
+        }
+
+        headers.append(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/json; charset=utf-8"),
+        );
+        assert!(!is_json_content_type(&headers));
     }
 
     #[test]
