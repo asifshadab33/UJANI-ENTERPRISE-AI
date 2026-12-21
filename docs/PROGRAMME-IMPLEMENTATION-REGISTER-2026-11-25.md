@@ -72,3 +72,10 @@ This register is an execution aid, not a production-readiness claim. It preserve
 - PR #508 carries the current-main telemetry HTTP header allowlist and missing-device-signature negative regression. Initial exact-head CI at `c37ac6d7b9d084a18ad511fc1c456ca14b9002e7` failed only at `cargo fmt --check`; the workflow log identified the test's chained `headers_mut().remove(...)` formatting. Follow-up commits `0ebc4c593456fc97ea7d5dd5f28867c1d625f809` and `9fa9dd538de0d544e5adeee30476fcf7afa292b4` applied the formatter's required layout. Current PR head is `9fa9dd538de0d544e5adeee30476fcf7afa292b4`; no fresh workflow run has yet appeared for this head, so tests/Clippy remain unverified. Local Rust tooling and GitHub network access are unavailable in this environment.
 - Keep PR #507's header allowlist transport fix and #508's missing-signature regression separate from cryptographic signature verification, tenant resolution, replay, dual-consent transaction and durable audit. Those remain P0 service work.
 - No remote execution or worker dispatch is enabled; no physical device or customer OIDC/PostgreSQL integration verification is claimed.
+
+
+## Exact-head regression correction — 21 December 2026
+
+- The first hosted run for PR #508's prior head `77f619168fa420e7ee290b4591d22daacadf9ce5` completed the dependency audit but failed the control-plane test job at `cargo fmt --check`. The job log identified one remaining formatter-only diff: `DEVICE_AUTH_HEADER_ALLOWLIST` must wrap its array assignment across two lines. Because formatting failed first, the HTTP tests and Clippy were skipped; no behavioral failure was observed and no behavioral pass was obtained.
+- Corrected that exact formatter diff in source commit `994c6922446491f323e57af9ad611a8db5c15c2b`. The correction is not yet verified: fresh exact-head workflow results must run on this commit before claiming tests, Clippy or formatting pass.
+- The prior run's dependency-audit, SBOM and security-watch successes are tied to the predecessor head and are not carried forward as exact-head evidence.
