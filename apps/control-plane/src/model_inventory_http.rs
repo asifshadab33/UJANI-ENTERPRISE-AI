@@ -648,7 +648,7 @@ mod tests {
     async fn rejects_ambiguous_request_framing_before_ingest_dispatch() {
         let service = Arc::new(MockService::success());
 
-        let mut duplicate = request(br#"{\"schema_version\":2}"#.to_vec());
+        let mut duplicate = request(br#"{"schema_version":2}"#.to_vec());
         duplicate
             .headers_mut()
             .append(CONTENT_LENGTH, HeaderValue::from_static("12"));
@@ -658,14 +658,14 @@ mod tests {
         let response = router(service.clone()).oneshot(duplicate).await.unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
-        let mut malformed = request(br#"{\"schema_version\":2}"#.to_vec());
+        let mut malformed = request(br#"{"schema_version":2}"#.to_vec());
         malformed
             .headers_mut()
             .insert(CONTENT_LENGTH, HeaderValue::from_static("12x"));
         let response = router(service.clone()).oneshot(malformed).await.unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
-        let mut transfer_encoding_only = request(br#"{\"schema_version\":2}"#.to_vec());
+        let mut transfer_encoding_only = request(br#"{"schema_version":2}"#.to_vec());
         transfer_encoding_only
             .headers_mut()
             .insert(TRANSFER_ENCODING, HeaderValue::from_static("chunked"));
@@ -675,7 +675,7 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
-        let mut conflicting = request(br#"{\"schema_version\":2}"#.to_vec());
+        let mut conflicting = request(br#"{"schema_version":2}"#.to_vec());
         conflicting
             .headers_mut()
             .insert(CONTENT_LENGTH, HeaderValue::from_static("12"));
