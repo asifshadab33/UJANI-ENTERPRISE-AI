@@ -484,7 +484,6 @@ mod tests {
         request
     }
 
-
     #[test]
     fn json_content_type_rejects_duplicate_or_unknown_parameters() {
         let mut headers = HeaderMap::new();
