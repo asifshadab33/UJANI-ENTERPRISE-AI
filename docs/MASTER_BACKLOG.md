@@ -1359,3 +1359,10 @@ This is the latest exact-head reconciliation and supersedes the earlier pending 
 - Enterprise PR #510 adds fail-closed JSON Content-Type validation: exactly one Content-Type header; `application/json` with no parameter or one `charset=utf-8`; duplicate, conflicting, empty and unknown parameters are rejected. Regression test: `json_content_type_rejects_duplicate_or_unknown_parameters`.
 - Exact PR head: `231c1064a3a0fb729a711bce64a7f7f592b049b0`, based on main `d2c663a194e3843cc6f2f2c4d2a88ca0158dab98`. Formatting, isolated HTTP tests, Clippy, Enterprise Linux/Windows/macOS policy tests and PostgreSQL 16/17 tenant isolation passed. SBOM, RustSec and security-sensitive change watch passed; CodeQL and the adapter dependency audit remained in progress at this register update.
 - PR #510 remains draft and unmerged. No production listener, verified customer OIDC/JWKS, durable replay/persistence composition or deployed inventory consumer is implied. No remote execution is enabled.
+
+
+
+## Dependency security update — 21 December 2026
+- Dependabot PR #492 upgraded the pinned GitHub CodeQL Action init/analyze references from `915412ff23e8b7659517e607487dbeae018f2934` (4.39.5) to `536ab0cf61cdc964bbc218ac93b5274e7c297b2c` (4.39.7), addressing the upstream GHSA noted in the PR.
+- Exact PR head `19c976d7cf86ba284d0754c2206517df5f99bce5` passed Enterprise CI, CodeQL, SBOM, Rust dependency audit and security-sensitive change watch. PR #492 was squash-merged with expected-head protection; merge commit `a519095a8e5cac36641441c196062cdbe76359e3`.
+- Post-merge main-push CI, CodeQL, SBOM and Rust dependency audit were queued when recorded. PR-head checks are not substituted for post-merge checks.
