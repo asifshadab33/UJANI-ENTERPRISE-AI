@@ -1296,6 +1296,24 @@ mod tests {
                 .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+
+        let oversized_signature = "a".repeat(MAX_DEVICE_AUTH_HEADER_BYTES);
+        let mut oversized = telemetry_request(br#"{\"schema_version\":2}"#.to_vec());
+        oversized.headers_mut().insert(
+            "x-ujani-device-signature",
+            HeaderValue::from_str(&oversized_signature).unwrap(),
+        );
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(oversized)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            telemetry.calls.load(Ordering::SeqCst),
+            0,
+            "oversized device authentication headers must be rejected before dispatch"
+        );
     }
 
     #[tokio::test]
