@@ -86,3 +86,10 @@ This register is an execution aid, not a production-readiness claim. It preserve
 - Extended the telemetry HTTP regression to exercise duplicate `x-ujani-device-key-id` and duplicate `x-ujani-device-signature` independently. Both cases require HTTP 400 and zero calls to the trusted telemetry service.
 - Source commit: `61de422ae9cd634b9e9e448a025e0bdcbe51c5e9`. The subsequent register commit records this evidence; the resulting PR head must be used for all new CI conclusions.
 - Together with the existing missing-key, missing-signature, unknown-device-header, caller tenant/role-hint stripping and missing-envelope tests, this covers both duplicate authentication fields at the transport boundary. It still does not verify cryptographic signatures or establish device/tenant identity, consent, replay protection or durable persistence.
+
+
+## Exact-head formatter correction — 22 December 2026
+
+- On PR #508 head `5904038c775a61116cc632adf72037d2c69fede2`, Enterprise CI run `50817396528` completed with the Windows and Linux policy tests and PostgreSQL 16/17 tenant-isolation jobs passing; the macOS policy job was cancelled. The customer-hosted HTTP adapter run `50817396637` failed at `cargo fmt --check`; the HTTP tests and Clippy were skipped. Its formatter diff was limited to two chained test expressions in `apps/control-plane/src/lib.rs`.
+- Applied only the rustfmt-requested layout in commit `87c487b3a6edf99226fce74e56bc33e32afe53e1` and read the updated source back from the PR branch (blob `9ed10bebe23066f21ba7bf08198db43898994c8f`). No behavior or policy was changed.
+- The connected workflow-run lookup returned no runs for this new commit at the time of this register update. Formatting, HTTP tests, Clippy, and all other checks remain unverified on the corrected head until fresh exact-head workflows complete. Keep the PR open and draft; do not reuse predecessor results.
