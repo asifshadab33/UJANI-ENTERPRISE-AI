@@ -1272,14 +1272,14 @@ mod tests {
             ("x-ujani-device-signature", "  "),
         ] {
             let mut invalid = telemetry_request(br#"{"schema_version":2}"#.to_vec());
-            invalid.headers_mut().insert(header, HeaderValue::from_static(value));
-            let response = router_with_device_telemetry(
-                Arc::new(MockService::success()),
-                telemetry.clone(),
-            )
-            .oneshot(invalid)
-            .await
-            .unwrap();
+            invalid
+                .headers_mut()
+                .insert(header, HeaderValue::from_static(value));
+            let response =
+                router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                    .oneshot(invalid)
+                    .await
+                    .unwrap();
             assert_eq!(response.status(), StatusCode::BAD_REQUEST);
             assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
         }
@@ -1289,13 +1289,11 @@ mod tests {
             "x-ujani-device-signature",
             HeaderValue::from_bytes(&[0xff]).unwrap(),
         );
-        let response = router_with_device_telemetry(
-            Arc::new(MockService::success()),
-            telemetry.clone(),
-        )
-        .oneshot(non_ascii)
-        .await
-        .unwrap();
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(non_ascii)
+                .await
+                .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
     }
