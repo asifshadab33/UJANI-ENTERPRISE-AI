@@ -1311,9 +1311,9 @@ This section records current-main successor work and exact-head status. It does 
 
 ### P0 — authenticated telemetry HTTP envelope
 - Current-main successor PR [#521](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/521), branch `hardening/telemetry-auth-envelope-current-main-20261223`.
-- Head `ce1efced92bf2fe523b77fddb52bb406bc2d45c2`; base `a3ebb1b12829f3f0229bf5201ecfbcfb175764f1`.
+- Source implementation commit `ce1efced92bf2fe523b77fddb52bb406bc2d45c2`, followed by regression commit `4ec14b2e41bf2c1c26fb7d3dba86c8e3fbe8b811`; base `a3ebb1b12829f3f0229bf5201ecfbcfb175764f1`.
 - One-file change in `apps/control-plane/src/lib.rs`: strict allowlist for device key-ID/signature headers; reject unknown, duplicate, incomplete, empty, whitespace-only, non-ASCII and oversized envelopes before dispatch; strip caller-supplied tenant/role/user hints.
-- Exact-head Enterprise CI, HTTP adapter, CodeQL, Rust dependency audit and SBOM are running; security-change watch passed. No local Rust test is claimed.
+- The follow-up control-byte regression is included in the latest source commit; exact-head Enterprise CI, HTTP adapter, CodeQL, Rust dependency audit and SBOM are queued/running. Security-change watch passed on the prior branch commit. No local Rust test is claimed.
 - Header filtering is not cryptographic authentication. Production identity verification, tenant membership, monotonic replay claim, dual-consent recheck, durable persistence and audit remain mandatory.
 
 ### P0 — lease revocation
