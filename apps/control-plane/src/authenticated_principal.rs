@@ -1390,7 +1390,9 @@ mod tests {
         let signer = test_session_signer();
 
         let result = issue_operator_session(
-            &FakeVerifier { claims: Ok(claims()) },
+            &FakeVerifier {
+                claims: Ok(claims()),
+            },
             &FakeMembership(Err(MembershipRepositoryError::AmbiguousMembership)),
             &nonce,
             &signer,
