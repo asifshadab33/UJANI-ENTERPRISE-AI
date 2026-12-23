@@ -1296,9 +1296,7 @@ mod tests {
         assert_eq!(before.active_jobs, 1);
 
         // Revoke through the trusted administrator command path, not caller input.
-        let admin = SigningKey::from_bytes(&test_key_bytes(
-            "ujani-lease-control-admin-test-v1",
-        ));
+        let admin = SigningKey::from_bytes(&test_key_bytes("ujani-lease-control-admin-test-v1"));
         let mut revoke = SignedDeviceAdminCommand {
             action: DeviceCommandAction::Revoke,
             tenant_id: TENANT_ID.to_owned(),
@@ -1362,5 +1360,4 @@ mod tests {
         );
         cleanup(fixture);
     }
-
 }
