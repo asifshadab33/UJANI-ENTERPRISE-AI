@@ -1356,6 +1356,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn telemetry_ingress_rejects_control_bytes_in_device_auth_headers_before_dispatch() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+
+        for (header, value) in [
+            ("x-ujani-device-key-id", b"device\tkey".as_slice()),
+            ("x-ujani-device-signature", b"signature\tvalue".as_slice()),
+        ] {
+            let mut request = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+            request
+                .headers_mut()
+                .insert(header, HeaderValue::from_bytes(value).unwrap());
+            let response =
+                router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                    .oneshot(request)
+                    .await
+                    .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(
+                telemetry.calls.load(Ordering::SeqCst),
+                0,
+                "control-bearing device authentication headers must be rejected before dispatch"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn telemetry_ingress_maps_service_failures_to_generic_statuses() {
         let telemetry = Arc::new(MockTelemetryService::failing(
             DeviceTelemetryServiceError::Conflict,
