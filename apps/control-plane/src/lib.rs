@@ -1297,6 +1297,24 @@ mod tests {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
 
+        let oversized_key_id = "k".repeat(MAX_DEVICE_AUTH_HEADER_BYTES);
+        let mut oversized_key = telemetry_request(br#"{\"schema_version\":2}"#.to_vec());
+        oversized_key.headers_mut().insert(
+            "x-ujani-device-key-id",
+            HeaderValue::from_str(&oversized_key_id).unwrap(),
+        );
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(oversized_key)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            telemetry.calls.load(Ordering::SeqCst),
+            0,
+            "oversized device key identifiers must be rejected before dispatch"
+        );
+
         let oversized_signature = "a".repeat(MAX_DEVICE_AUTH_HEADER_BYTES);
         let mut oversized = telemetry_request(br#"{\"schema_version\":2}"#.to_vec());
         oversized.headers_mut().insert(
