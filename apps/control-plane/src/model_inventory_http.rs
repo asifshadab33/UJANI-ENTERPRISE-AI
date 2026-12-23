@@ -173,7 +173,7 @@ async fn ingest_inventory(
                 );
             }
             bytes.to_vec()
-        },
+        }
         Ok(Ok(_)) => {
             return json_response(StatusCode::BAD_REQUEST, r#"{"error":"empty_request_body"}"#);
         }
