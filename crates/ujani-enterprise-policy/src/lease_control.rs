@@ -1285,4 +1285,78 @@ mod tests {
         );
         cleanup(fixture);
     }
+    #[test]
+    fn revoked_device_cannot_renew_an_existing_lease() {
+        let fixture = setup();
+        let before = fixture
+            .ledger
+            .snapshot()
+            .expect("read initial lease snapshot");
+        assert_eq!(before.active_jobs, 1);
+
+        // Revoke through the trusted administrator command path, not caller input.
+        let admin = SigningKey::from_bytes(&test_key_bytes("ujani-lease-control-admin-test-v1"));
+        let mut revoke = SignedDeviceAdminCommand {
+            action: DeviceCommandAction::Revoke,
+            tenant_id: TENANT_ID.to_owned(),
+            device_id: DEVICE_ID.to_owned(),
+            admin_key_id: "admin-v1".to_owned(),
+            target_key_id: String::new(),
+            target_public_key: None,
+            issued_at_unix_ms: 1_500,
+            expires_at_unix_ms: 2_000,
+            nonce: test_nonce("lease-control-revoke-before-renew"),
+            signature: [0; 64],
+            old_device_signature: None,
+            new_device_signature: None,
+        };
+        revoke.signature = admin.sign(&admin_command_bytes(&revoke)).to_bytes();
+        fixture
+            .registry
+            .apply_admin_command(&revoke, 1_600)
+            .expect("trusted administrator revokes enrolled device");
+
+        // A cryptographically valid request from the formerly enrolled key must
+        // still fail at the lease boundary after the durable revocation commits.
+        let body = b"renew after device revocation";
+        let request = signed_request(
+            &fixture.device,
+            fixture.manifest_sha256,
+            LEASE_RENEW_RESOURCE,
+            91,
+            1_700,
+            body,
+        );
+        assert_eq!(
+            authenticate_and_renew_device_lease(
+                &fixture.registry,
+                &fixture.ledger,
+                &request,
+                body,
+                TENANT_ID,
+                WORKLOAD_ID,
+                &fixture.manifest_sha256,
+                &fixture.lease_token,
+                1_700,
+            ),
+            Err(LeaseControlError::DeviceAuthenticationFailed)
+        );
+
+        let after = fixture
+            .ledger
+            .snapshot()
+            .expect("read lease snapshot after rejected renewal");
+        assert_eq!(after.active_jobs, before.active_jobs);
+        assert_eq!(after.reserved_cpu_millis, before.reserved_cpu_millis);
+        assert_eq!(after.reserved_memory_mb, before.reserved_memory_mb);
+        assert_eq!(
+            fixture
+                .ledger
+                .reservation_revision(DEVICE_ID, 1_701)
+                .unwrap(),
+            1,
+            "revoked device request must not renew or revise the existing lease"
+        );
+        cleanup(fixture);
+    }
 }
