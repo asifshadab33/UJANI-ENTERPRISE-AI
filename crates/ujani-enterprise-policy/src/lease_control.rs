@@ -1359,5 +1359,4 @@ mod tests {
         );
         cleanup(fixture);
     }
-
 }
