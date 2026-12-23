@@ -1298,3 +1298,37 @@ This entry supplements the historical 27 November backlog snapshot. Current defa
 - Dependabot alert enumeration was unavailable through the connected GitHub interface; open dependency-update PRs remain to be reviewed.
 - No local Rust build/test, real customer OIDC/PostgreSQL deployment, external anchor service, customer KMS/HSM, OS key-store matrix or physical-device verification was available in this cycle.
 - Do not enable remote execution, model distribution, or Collective Defence from these partial foundations.
+
+
+## Live reconciliation — 23 December 2026 (follow-up)
+
+This section records current-main successor work and exact-head status. It does not upgrade implementation to integration or release verification.
+
+### Repository baseline
+- Enterprise `main`: `a3ebb1b12829f3f0229bf5201ecfbcfb175764f1` (includes merged PR #518).
+- Public AI `main`: `b299ddd8c08b212b24a3b77c582835aecf2560eb`.
+- The Public and Enterprise model/runtime inventory v2 schemas and task-contract v1 artifacts remain byte-identical in the inspected repositories. No shared schema change was made.
+
+### P0 — authenticated telemetry HTTP envelope
+- Current-main successor PR [#521](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/521), branch `hardening/telemetry-auth-envelope-current-main-20261223`.
+- Head `ce1efced92bf2fe523b77fddb52bb406bc2d45c2`; base `a3ebb1b12829f3f0229bf5201ecfbcfb175764f1`.
+- One-file change in `apps/control-plane/src/lib.rs`: strict allowlist for device key-ID/signature headers; reject unknown, duplicate, incomplete, empty, whitespace-only, non-ASCII and oversized envelopes before dispatch; strip caller-supplied tenant/role/user hints.
+- Exact-head Enterprise CI, HTTP adapter, CodeQL, Rust dependency audit and SBOM are running; security-change watch passed. No local Rust test is claimed.
+- Header filtering is not cryptographic authentication. Production identity verification, tenant membership, monotonic replay claim, dual-consent recheck, durable persistence and audit remain mandatory.
+
+### P0 — lease revocation
+- PR [#520](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/520) remains draft at head `ad1d4927b59f301cc083b7997dd69072df16daa8`, based on current main.
+- Regression rejects renewal by a revoked device and asserts active-job count, reserved CPU, reserved memory and reservation revision are unchanged.
+- Exact-head CI is running; SBOM and security-change watch passed at last inspection. No merge is authorised by this status.
+
+### P1 — model/runtime inventory and operator workflow
+- Model/runtime inventory v2 bounded intake and preflight exist, but the host must still compose full schema validation, atomic tenant/key/owner/admin/replay rechecks, durable persistence and audit commit.
+- The operator console remains a read-only prototype until connected to authenticated service-backed data. Hardware fit, stale/unknown metadata and reservation visibility remain incomplete.
+- Keep the inventory privacy-minimised; no prompts, model contents, personal files or unnecessary activity.
+
+### Reconciled limitations
+- Stale-base PR #513 was closed unmerged after its changes were ported to #521; its branch is retained.
+- PR #515 is a stale-base duplicate of the revoked-device renewal regression; current-main successor #520 is the active candidate. Preserve historical branch evidence.
+- PR #518 merged as `a3ebb1b12829f3f0229bf5201ecfbcfb175764f1`; its exact-head workflows passed before merge.
+- No customer-hosted OIDC/PostgreSQL production deployment, protected-key custody exercise, physical-device fleet test or end-to-end resource admission was performed.
+- Remote execution and worker dispatch remain disabled. No product is release-ready.
