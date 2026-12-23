@@ -1371,7 +1371,6 @@ mod tests {
         );
     }
 
-
     struct CountingNonce(std::sync::atomic::AtomicUsize);
 
     impl SessionNonceSource for CountingNonce {
