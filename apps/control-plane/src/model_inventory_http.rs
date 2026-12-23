@@ -165,7 +165,15 @@ async fn ingest_inventory(
     )
     .await
     {
-        Ok(Ok(bytes)) if !bytes.is_empty() => bytes.to_vec(),
+        Ok(Ok(bytes)) if !bytes.is_empty() => {
+            if declared_length.is_some_and(|length| length != bytes.len()) {
+                return json_response(
+                    StatusCode::BAD_REQUEST,
+                    r#"{"error":"content_length_mismatch"}"#,
+                );
+            }
+            bytes.to_vec()
+        },
         Ok(Ok(_)) => {
             return json_response(StatusCode::BAD_REQUEST, r#"{"error":"empty_request_body"}"#);
         }
@@ -700,6 +708,13 @@ mod tests {
             .headers_mut()
             .insert(CONTENT_LENGTH, HeaderValue::from_static("12x"));
         let response = router(service.clone()).oneshot(malformed).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let mut mismatched = request(br#"{"schema_version":2}"#.to_vec());
+        mismatched
+            .headers_mut()
+            .insert(CONTENT_LENGTH, HeaderValue::from_static("999"));
+        let response = router(service.clone()).oneshot(mismatched).await.unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
         let mut transfer_encoding_only = request(br#"{"schema_version":2}"#.to_vec());
