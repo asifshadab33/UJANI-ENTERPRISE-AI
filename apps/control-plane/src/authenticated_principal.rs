@@ -1371,6 +1371,45 @@ mod tests {
         );
     }
 
+    struct CountingNonce(std::sync::atomic::AtomicUsize);
+
+    impl SessionNonceSource for CountingNonce {
+        fn next_nonce(&self) -> Result<[u8; 16], SessionNonceError> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok([9; 16])
+        }
+    }
+
+    #[tokio::test]
+    async fn ambiguous_membership_is_rejected_before_session_nonce_or_signing() {
+        let policy = IdentityPolicy {
+            issuer: "https://idp.example.test".into(),
+            audience: "ujani-enterprise".into(),
+        };
+        let nonce = CountingNonce(std::sync::atomic::AtomicUsize::new(0));
+        let signer = test_session_signer();
+
+        let result = issue_operator_session(
+            &FakeVerifier {
+                claims: Ok(claims()),
+            },
+            &FakeMembership(Err(MembershipRepositoryError::AmbiguousMembership)),
+            &nonce,
+            &signer,
+            &policy,
+            b"verified-test-assertion",
+            &FixedClock(NOW),
+        )
+        .await;
+
+        assert_eq!(result, Err(IdentitySessionError::MembershipMismatch));
+        assert_eq!(
+            nonce.0.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "ambiguous tenant membership must be rejected before allocating a session nonce"
+        );
+    }
+
     struct PendingMembership {
         dropped: std::sync::Arc<std::sync::atomic::AtomicBool>,
     }
