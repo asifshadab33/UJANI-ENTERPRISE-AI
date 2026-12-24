@@ -1298,3 +1298,32 @@ This entry supplements the historical 27 November backlog snapshot. Current defa
 - Dependabot alert enumeration was unavailable through the connected GitHub interface; open dependency-update PRs remain to be reviewed.
 - No local Rust build/test, real customer OIDC/PostgreSQL deployment, external anchor service, customer KMS/HSM, OS key-store matrix or physical-device verification was available in this cycle.
 - Do not enable remote execution, model distribution, or Collective Defence from these partial foundations.
+
+
+## Live engineering cycle — 24 December 2026
+
+### Current repository baseline
+- Enterprise `main`: `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`; includes PR #520 lease-revocation regression.
+- Public AI `main`: `570947cca2a11ad346d7697d774e9a4b4ecd5bb3`; includes PRs #650 and #651.
+- Enterprise post-merge CodeQL, Rust dependency audit, SBOM and customer-hosted HTTP adapter workflows passed on the current main SHA. Enterprise combined CI remained queued at last check.
+- Public post-merge CodeQL and SBOM passed on current main; full CI remained in progress.
+
+### Enterprise P0/P1 current-main successor
+- PR #522, branch `hardening/telemetry-auth-envelope-post-merge-20261224`, head `344827325b868fa72dba6615237db704ed2ca66a`, parented directly on current main.
+- Rebased the one-file HTTP adapter allowlist and negative ingress regression from stale-base PR #521 after #520 merged. PR #521 was closed as superseded.
+- Exact-head workflows are queued at this register snapshot. The envelope allowlist rejects unknown, duplicate, incomplete, empty, whitespace/control-bearing, non-ASCII and oversized device-auth headers before trusted-service dispatch and strips caller tenant/role/user hints.
+- This is not cryptographic signature verification, OIDC identity, authoritative tenant membership, replay protection or consent enforcement. Remote execution remains disabled.
+
+### Enterprise P0/P1 platform dependencies
+- #90 remains open for the deployable customer-hosted authenticated HTTP/OIDC control plane.
+- #353 remains open for verified-principal-bound tenant PostgreSQL transaction composition. Existing SQL role/tenant isolation tests do not authenticate an HTTP caller or prove a production OIDC adapter.
+- #356 remains open for a separately administered monotonic consent anti-rollback anchor.
+- #352 remains open for production OS key-store adapter and physical credential-manager validation; cross-process lock regressions do not prove real key custody.
+- #512 remains an open candidate for bounded consent-checkpoint store operations; its base is stale and must be compared/rebased before reuse. Do not duplicate timeout handling without reviewing current source and exact-head tests.
+
+### Current mainline verification and limitations
+- PR #520 merged as `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`. Its exact-head checks passed before merge; current-main CI was still queued.
+- PR #522 is open/draft pending exact-head CI and review.
+- Previous current-main macOS CI cancellation retry was queued at last inspection; no successful retry is claimed.
+- Dependency-alert enumeration, local Rust builds, customer OIDC/PostgreSQL deployment, external anchor service, KMS/HSM custody, physical device and production key-store tests were not available in this cycle.
+- Keep remote execution, worker dispatch, model distribution and Collective Defence disabled until the full trust, consent, authorisation, replay, isolation, lease and result-verification lifecycle is implemented and evidenced.
