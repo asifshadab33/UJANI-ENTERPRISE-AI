@@ -1327,3 +1327,11 @@ This entry supplements the historical 27 November backlog snapshot. Current defa
 - Previous current-main macOS CI cancellation retry was queued at last inspection; no successful retry is claimed.
 - Dependency-alert enumeration, local Rust builds, customer OIDC/PostgreSQL deployment, external anchor service, KMS/HSM custody, physical device and production key-store tests were not available in this cycle.
 - Keep remote execution, worker dispatch, model distribution and Collective Defence disabled until the full trust, consent, authorisation, replay, isolation, lease and result-verification lifecycle is implemented and evidenced.
+
+
+### Post-merge successor verification refresh — 24 December 2026
+- PR #521 is closed unmerged and superseded by PR #522. PR #522 head `344827325b868fa72dba6615237db704ed2ca66a` is one commit directly on current Enterprise main `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`; it carries the bounded device-auth HTTP envelope allowlist and denial-before-dispatch tests in `apps/control-plane/src/lib.rs` only.
+- On PR #522 exact head, security-sensitive change watch passed; dependency audit and SBOM were in progress; CodeQL, customer-hosted adapter and combined CI were queued at last inspection. No merge is claimed.
+- Enterprise current-main post-merge CodeQL, Rust dependency audit, SBOM and customer-hosted HTTP adapter workflows passed. Combined Enterprise CI remained queued; the earlier macOS retry also remained queued.
+- PR #523 is open/draft and documentation-only, based directly on current Enterprise main. It is not merged.
+- PR #520 merged as `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`; exact-head checks passed before merge. Post-merge combined CI remained queued.
