@@ -1399,3 +1399,11 @@ UJANI Enterprise AI is intended to be a customer-hosted organisation control pla
 - Enterprise PR #522 exact head `344827325b868fa72dba6615237db704ed2ca66a` now has all six recorded checks passed: Enterprise CI, CodeQL, SBOM, Rust dependency audit, customer-hosted HTTP adapter and security-change watch. It remains draft/unmerged pending independent review and does not close production OIDC, cryptographic device verification, authoritative membership, consent or replay requirements.
 - Enterprise backlog PR #523 exact head `89ae96a0ce64ec52c4d56517bb1d9243c6896640`: CI was queued; dependency audit, SBOM, CodeQL and security-change watch were in progress. Do not mark the register PR verified until all exact-head checks complete.
 - No merge was performed in this refresh.
+
+
+### Latest exact-head verification refresh — 24 December 2026
+- Enterprise PR #522 head `344827325b868fa72dba6615237db704ed2ca66a` has all six recorded exact-head workflows passed: Enterprise CI, CodeQL, SBOM, Rust dependency audit, customer-hosted HTTP adapter and security-change watch. This verifies the bounded HTTP device-auth header envelope change and its tests only; it does not implement cryptographic signature verification, OIDC/JWKS, authoritative membership, replay protection or consent.
+- Enterprise backlog PR #523 exact head `fc37774b017efc5e069e4fcbf48048a3e0de833c` has CI, CodeQL, SBOM, Rust dependency audit and security-change watch passed. It remains open/draft and unmerged.
+- Public PR #653 Android APK assembly failed after the Android arm64 Rust compile passed because Maven Central returned HTTP 429 for Kotlin Gradle plugin artifacts. A retry (attempt 2) was in progress at the latest check; this is an external rate-limit event, not evidence of an Android Rust source compile failure.
+- Public PR #655 Linux and Windows installer-size build/report steps passed; the macOS job was cancelled and its workflow retry was queued. The exact macOS cause remains unknown; do not call it a confirmed size-threshold failure.
+- No merge was performed. Preserve the separation between exact-head CI success and production identity/database/consent/key-custody deployment evidence. Remote execution, dispatch, model distribution and Collective Defence remain disabled.
