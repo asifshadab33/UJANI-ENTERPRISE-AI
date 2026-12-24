@@ -1335,3 +1335,61 @@ This entry supplements the historical 27 November backlog snapshot. Current defa
 - Enterprise current-main post-merge CodeQL, Rust dependency audit, SBOM and customer-hosted HTTP adapter workflows passed. Combined Enterprise CI remained queued; the earlier macOS retry also remained queued.
 - PR #523 is open/draft and documentation-only, based directly on current Enterprise main. It is not merged.
 - PR #520 merged as `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`; exact-head checks passed before merge. Post-merge combined CI remained queued.
+
+
+---
+
+## Live master-backlog reconciliation and duplicate-work audit — 24 December 2026
+
+**Current baseline:** Enterprise main `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`; Public main `570947cca2a11ad346d7697d774e9a4b4ecd5bb3`. The canonical cross-project feature and score audit is maintained in Public `docs/ENGINEERING-AUDIT-REGISTER.md`; this entry preserves the Enterprise-specific execution state.
+
+### Product purpose and current maturity
+
+UJANI Enterprise AI is intended to be a customer-hosted organisation control plane for trusted devices and office resources. It should authenticate administrators and devices, bind identities to tenants, obtain device-owner and administrator consent, accept trustworthy telemetry, admit capacity, reserve resources, schedule workloads, enforce isolation, verify results and maintain durable audit/recovery evidence. It is currently a pre-alpha policy, persistence, service-port and operator-console prototype—not a deployed fleet manager, live scheduler or remote-execution product.
+
+### Implemented foundations that must not be recreated
+
+| Existing mainline foundation | Current evidence | What it does not complete |
+|---|---|---|
+| Device enrollment, identity, signatures, rotation and revocation | Policy and persistence modules plus regression coverage | Production device agent, live customer identity and real key-provider validation |
+| Authenticated principal and tenant transaction ports | Provider-neutral principal/transaction modules and router composition tests (#476) | Production OIDC/JWKS, membership source, PostgreSQL pool/adapter and deployed host |
+| Tenant database isolation | SQL role/RLS migrations and PostgreSQL 16/17 integration workflows | Authenticated HTTP caller bound to a production database transaction |
+| Model inventory v2 | Bounded HTTP ingress (#503), typed strict projection (#478), schema/migration foundations | Authenticated replay/idempotency, transactional inventory+audit persistence and live operator projection |
+| Tenant transaction timeout/cancellation | Fail-closed begin timeout regression (#504) | Real pool rollback/reset and connection-reuse validation |
+| Operator console request race | Stale task-match request regression (#505) | Live authenticated operational data and full admin workflow |
+| Consent checkpoint orchestration | Anchor interfaces and pending-checkpoint store abstraction | Separately administered production monotonic provider, rollback/fork recovery and deployed durable store |
+| Protected key operations | OS key-store adapters and cross-process lock lifecycle tests | Real Credential Manager/Keychain/Secret Service provider validation and customer key custody |
+| Lease control and reservation | Durable local ledger and revoked-device renewal invariant (#520) | Full production service/device lifecycle, live scheduler and remote execution |
+
+### Duplicate and successor reconciliation
+
+- #503, #504 and #505 are merged. Do not repeat bounded inventory ingress, tenant-transaction-begin timeout tests or operator stale-request race fixes.
+- #476 and #478 are merged. Do not recreate HTTP-router/verified-principal/tenant-transaction composition tests or the strict model-inventory-v2 projection. Production adapters remain separate gaps.
+- #520 is merged; its revoked-device lease-renewal regression proves reservation state is unchanged after rejection. #521 is closed as a stale predecessor; #522 is its current-main successor and only validates bounded device-auth header framing/allowlisting.
+- #509 and #511 are closed consent-timeout predecessors; #512 is the only current candidate for pending-checkpoint store timeouts. It is based on an older main SHA and must be rebased/reviewed against current consent authority before any new implementation. Do not add a second timeout wrapper.
+- Issue #353 remains the production identity-to-tenant-transaction gap; existing tests do not justify creating another fake transaction harness. Implement the real adapter once the locked dependency/build environment and customer configuration are available.
+- Issue #356 remains an independent trust-domain/anti-rollback provider requirement; do not implement it as another table in the same database or mistake KMS key custody for monotonic compare-and-append.
+- Issue #352 remains real OS credential-provider validation; the cross-process file-lock and in-memory lifecycle tests are not physical provider proof.
+- No branch deletion was performed. Delete stale branches only after checking all PRs, unique commits, supersession and historical evidence.
+
+### Current Enterprise PR and verification status
+
+- #522 is open/draft at `344827325b868fa72dba6615237db704ed2ca66a`, directly based on current main. Exact-head security watch, SBOM, Rust dependency audit and customer-hosted HTTP adapter passed; CodeQL and combined CI were still running at last inspection. It rejects malformed/ambiguous device-auth headers and strips caller tenant/role/user hints; it is not cryptographic device verification, OIDC or consent.
+- #523 is open/draft documentation-only backlog refresh at `674e7a152248abc962dc70f951bdd12b42cc4852`; its exact-head CI/security checks were queued or in progress. It is not merged.
+- Enterprise post-merge CodeQL, Rust dependency audit, SBOM and customer-hosted adapter workflows passed on current main. Combined CI and macOS retry were not confirmed green.
+- Do not reuse predecessor PR checks as exact-head or post-merge evidence.
+
+### Ordered remaining Enterprise completion
+
+1. **P0 identity/service:** production HTTPS host, configured OIDC/JWKS verifier, authoritative membership/role resolver and secure session lifecycle (#90).
+2. **P0 database:** concrete maintained PostgreSQL pool/driver/repository; verified-principal-bound tenant transaction; tenant/role context enforcement; cancellation-safe rollback/reset/connection reuse; concurrency, pool reuse and cross-tenant adversarial tests (#353).
+3. **P0 consent authority:** independent monotonic compare-and-append trust service, verifiable receipts, pending authority until accepted, rollback/fork/outage/recovery tests (#356).
+4. **P0 key custody:** actual OS key-store providers, ACL/headless operation, key rotation/revocation/recovery and physical/hosted platform evidence (#352).
+5. **P1 live agent and telemetry:** authenticated device agent, trustworthy freshness/provenance, device health and capacity integration.
+6. **P1 scheduler and execution:** authoritative transactional reservation/lease/replay, live placement, OS-enforced isolation, heartbeat/cancellation and independently verified results.
+7. **P1 operations:** authenticated live operator console, audit search, incident/recovery, backups/restore and deployment documentation.
+8. **P1 connectors/Collective Defence:** read-only authenticated event pipeline first; dual opt-in, independent rollback protection and false-positive/privacy review before any action.
+
+**Safety decision:** remote execution, dispatch, model distribution and Collective Defence remain disabled. No production readiness or human-testing clearance is claimed. The Enterprise core-workflow score remains 5.3/10 and the architecture score 7.0/10 as a conservative evidence-based estimate; see the canonical cross-project register for the rationale and full scorecard.
+
+**Environment limitations:** no local Rust build, customer OIDC/PostgreSQL deployment, external anchor, KMS/HSM, real credential-manager provider or physical device validation was performed in this update. Do not invent deployment evidence or dependency-alert status.
