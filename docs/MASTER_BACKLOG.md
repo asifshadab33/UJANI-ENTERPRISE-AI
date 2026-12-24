@@ -1393,3 +1393,9 @@ UJANI Enterprise AI is intended to be a customer-hosted organisation control pla
 **Safety decision:** remote execution, dispatch, model distribution and Collective Defence remain disabled. No production readiness or human-testing clearance is claimed. The Enterprise core-workflow score remains 5.3/10 and the architecture score 7.0/10 as a conservative evidence-based estimate; see the canonical cross-project register for the rationale and full scorecard.
 
 **Environment limitations:** no local Rust build, customer OIDC/PostgreSQL deployment, external anchor, KMS/HSM, real credential-manager provider or physical device validation was performed in this update. Do not invent deployment evidence or dependency-alert status.
+
+
+### Exact-head verification correction — 24 December 2026, later refresh
+- Enterprise PR #522 exact head `344827325b868fa72dba6615237db704ed2ca66a` now has all six recorded checks passed: Enterprise CI, CodeQL, SBOM, Rust dependency audit, customer-hosted HTTP adapter and security-change watch. It remains draft/unmerged pending independent review and does not close production OIDC, cryptographic device verification, authoritative membership, consent or replay requirements.
+- Enterprise backlog PR #523 exact head `89ae96a0ce64ec52c4d56517bb1d9243c6896640`: CI was queued; dependency audit, SBOM, CodeQL and security-change watch were in progress. Do not mark the register PR verified until all exact-head checks complete.
+- No merge was performed in this refresh.
