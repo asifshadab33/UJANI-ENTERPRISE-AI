@@ -138,6 +138,54 @@ BEGIN
   RAISE EXCEPTION 'valid dual-consented model inventory was not committed';
  END IF;
 
+ -- Expired and overlong request authorizations must be rejected before
+ -- consuming a replay ID, advancing the inventory revision or writing audit.
+ v_payload := pg_catalog.jsonb_set(v_payload,'{generated_at_unix_ms}',pg_catalog.to_jsonb(v_now_ms+500));
+ v_revision := ujani_control.accept_model_runtime_inventory_v2(
+  'inventory-test','inventory-device','inventory-key',1,1,
+  decode(repeat('aa',16),'hex'),pg_catalog.clock_timestamp()-interval '1 second',
+  v_now_ms+500,'inventory-policy-v1',decode(repeat('ab',32),'hex'),v_payload,
+  '00000000-0000-4000-8000-000000000321'
+ );
+ IF v_revision IS NOT NULL THEN
+  RAISE EXCEPTION 'already-expired model inventory request was accepted';
+ END IF;
+ IF EXISTS (SELECT 1 FROM ujani_control.request_replays
+            WHERE tenant_id='inventory-test' AND device_id='inventory-device'
+              AND request_id=decode(repeat('aa',16),'hex')) THEN
+  RAISE EXCEPTION 'expired model inventory request consumed its replay ID';
+ END IF;
+
+ v_payload := pg_catalog.jsonb_set(v_payload,'{generated_at_unix_ms}',pg_catalog.to_jsonb(v_now_ms+600));
+ v_revision := ujani_control.accept_model_runtime_inventory_v2(
+  'inventory-test','inventory-device','inventory-key',1,1,
+  decode(repeat('ac',16),'hex'),pg_catalog.clock_timestamp()+interval '31 seconds',
+  v_now_ms+600,'inventory-policy-v1',decode(repeat('ad',32),'hex'),v_payload,
+  '00000000-0000-4000-8000-000000000322'
+ );
+ IF v_revision IS NOT NULL THEN
+  RAISE EXCEPTION 'overlong model inventory request authorization was accepted';
+ END IF;
+ IF EXISTS (SELECT 1 FROM ujani_control.request_replays
+            WHERE tenant_id='inventory-test' AND device_id='inventory-device'
+              AND request_id=decode(repeat('ac',16),'hex')) THEN
+  RAISE EXCEPTION 'overlong model inventory request consumed its replay ID';
+ END IF;
+ SELECT model_inventory_revision INTO v_count
+ FROM ujani_control.devices
+ WHERE tenant_id='inventory-test' AND device_id='inventory-device';
+ IF v_count <> 1 THEN
+  RAISE EXCEPTION 'expired request denial changed the inventory revision';
+ END IF;
+ IF EXISTS (SELECT 1 FROM ujani_control.audit_events
+            WHERE tenant_id='inventory-test'
+              AND event_id IN (
+               '00000000-0000-4000-8000-000000000321'::uuid,
+               '00000000-0000-4000-8000-000000000322'::uuid
+              )) THEN
+  RAISE EXCEPTION 'denied expiry request wrote an admission audit receipt';
+ END IF;
+
  -- Reusing a request ID with a newer body must still be rejected as replay.
  v_payload := pg_catalog.jsonb_set(v_payload,'{generated_at_unix_ms}',pg_catalog.to_jsonb(v_now_ms+1000));
  v_revision := ujani_control.accept_model_runtime_inventory_v2(
