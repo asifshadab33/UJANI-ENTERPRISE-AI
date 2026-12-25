@@ -829,13 +829,22 @@ fn declared_content_length(headers: &HeaderMap) -> Result<Option<usize>, ()> {
     value.parse::<usize>().map(Some).map_err(|_| ())
 }
 
+const DEVICE_AUTH_HEADER_ALLOWLIST: [&str; 2] =
+    ["x-ujani-device-key-id", "x-ujani-device-signature"];
+
 fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
     let mut selected = HeaderMap::new();
     let mut field_count = 0usize;
     let mut byte_count = 0usize;
     for name in headers.keys() {
-        if !name.as_str().starts_with("x-ujani-device-") {
+        let name_text = name.as_str();
+        if !name_text.starts_with("x-ujani-device-") {
             continue;
+        }
+        // A reserved prefix is not an authentication allowlist. Unknown
+        // device-prefixed fields must never cross into the trusted service.
+        if !DEVICE_AUTH_HEADER_ALLOWLIST.contains(&name_text) {
+            return None;
         }
         let mut values = headers.get_all(name).iter();
         let value = values.next()?;
@@ -844,9 +853,16 @@ fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
         if values.next().is_some() {
             return None;
         }
+        // The downstream cryptographic verifier owns signature decoding and
+        // verification, but the HTTP boundary rejects empty, whitespace-only,
+        // control-bearing or non-ASCII envelopes before buffering the body.
+        let text = value.to_str().ok()?;
+        if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_graphic()) {
+            return None;
+        }
         field_count = field_count.checked_add(1)?;
         byte_count = byte_count
-            .checked_add(name.as_str().len())?
+            .checked_add(name_text.len())?
             .checked_add(value.as_bytes().len())?;
         if field_count > MAX_DEVICE_AUTH_HEADER_FIELDS || byte_count > MAX_DEVICE_AUTH_HEADER_BYTES
         {
@@ -854,10 +870,13 @@ fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
         }
         let _ = selected.append(name.clone(), value.clone());
     }
-    // An empty authentication envelope is never useful to the trusted ingest
-    // service. Reject it at the transport boundary instead of dispatching a
-    // request that cannot possibly authenticate.
-    if field_count == 0 {
+    // Both authentication fields are mandatory. An incomplete envelope must
+    // not reach the trusted ingest service.
+    if field_count != DEVICE_AUTH_HEADER_ALLOWLIST.len()
+        || DEVICE_AUTH_HEADER_ALLOWLIST
+            .iter()
+            .any(|required| !selected.contains_key(*required))
+    {
         return None;
     }
     Some(selected)
@@ -993,6 +1012,10 @@ mod tests {
             .header(CONTENT_TYPE, "application/json")
             .body(Body::from(body))
             .unwrap();
+        let _ = request.headers_mut().insert(
+            HeaderName::from_static("x-ujani-device-key-id"),
+            HeaderValue::from_static("device-key-01"),
+        );
         let _ = request.headers_mut().insert(
             HeaderName::from_static("x-ujani-device-signature"),
             HeaderValue::from_static("opaque-test-value"),
@@ -1164,22 +1187,216 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn telemetry_ingress_rejects_duplicate_device_auth_headers_before_dispatch() {
+    async fn telemetry_ingress_does_not_forward_caller_tenant_or_role_hints() {
         let telemetry = Arc::new(MockTelemetryService::success());
-        let mut duplicate = telemetry_request(br#"{"schema_version":2}"#.to_vec());
-        let _ = duplicate.headers_mut().append(
-            HeaderName::from_static("x-ujani-device-signature"),
-            HeaderValue::from_static("second-value"),
+        let mut request = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        request
+            .headers_mut()
+            .insert("x-tenant-id", HeaderValue::from_static("attacker-tenant"));
+        request
+            .headers_mut()
+            .insert("x-operator-role", HeaderValue::from_static("administrator"));
+        request
+            .headers_mut()
+            .insert("x-user-id", HeaderValue::from_static("attacker-user"));
+        request.headers_mut().insert(
+            "x-ujani-device-key-id",
+            HeaderValue::from_static("device-key-01"),
         );
 
         let response =
             router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
-                .oneshot(duplicate)
+                .oneshot(request)
                 .await
                 .unwrap();
 
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 1);
+        let captured = telemetry.captured.lock().unwrap();
+        let headers = &captured.as_ref().expect("ingest request captured").headers;
+        assert_eq!(headers.len(), 2);
+        assert!(headers.contains_key("x-ujani-device-key-id"));
+        assert!(headers.contains_key("x-ujani-device-signature"));
+        assert!(headers.get("x-tenant-id").is_none());
+        assert!(headers.get("x-operator-role").is_none());
+        assert!(headers.get("x-user-id").is_none());
+    }
+
+    #[tokio::test]
+    async fn telemetry_ingress_rejects_unknown_or_incomplete_device_auth_headers() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+
+        let mut unknown = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        unknown.headers_mut().insert(
+            "x-ujani-device-debug",
+            HeaderValue::from_static("must-not-forward"),
+        );
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(unknown)
+                .await
+                .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+
+        let mut missing_key_id = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        missing_key_id.headers_mut().remove("x-ujani-device-key-id");
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(missing_key_id)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+
+        let mut missing_signature = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        missing_signature
+            .headers_mut()
+            .remove("x-ujani-device-signature");
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(missing_signature)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            telemetry.calls.load(Ordering::SeqCst),
+            0,
+            "missing signature must be rejected before trusted-service dispatch"
+        );
+
+        for (header, value) in [
+            ("x-ujani-device-key-id", ""),
+            ("x-ujani-device-key-id", " "),
+            ("x-ujani-device-signature", ""),
+            ("x-ujani-device-signature", "  "),
+        ] {
+            let mut invalid = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+            invalid
+                .headers_mut()
+                .insert(header, HeaderValue::from_static(value));
+            let response =
+                router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                    .oneshot(invalid)
+                    .await
+                    .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+        }
+
+        let mut non_ascii = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        non_ascii.headers_mut().insert(
+            "x-ujani-device-signature",
+            HeaderValue::from_bytes(&[0xff]).unwrap(),
+        );
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(non_ascii)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(telemetry.calls.load(Ordering::SeqCst), 0);
+
+        let oversized_key_id = "k".repeat(MAX_DEVICE_AUTH_HEADER_BYTES);
+        let mut oversized_key = telemetry_request(br#"{\"schema_version\":2}"#.to_vec());
+        oversized_key.headers_mut().insert(
+            "x-ujani-device-key-id",
+            HeaderValue::from_str(&oversized_key_id).unwrap(),
+        );
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(oversized_key)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            telemetry.calls.load(Ordering::SeqCst),
+            0,
+            "oversized device key identifiers must be rejected before dispatch"
+        );
+
+        let oversized_signature = "a".repeat(MAX_DEVICE_AUTH_HEADER_BYTES);
+        let mut oversized = telemetry_request(br#"{\"schema_version\":2}"#.to_vec());
+        oversized.headers_mut().insert(
+            "x-ujani-device-signature",
+            HeaderValue::from_str(&oversized_signature).unwrap(),
+        );
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(oversized)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            telemetry.calls.load(Ordering::SeqCst),
+            0,
+            "oversized device authentication headers must be rejected before dispatch"
+        );
+    }
+
+    #[tokio::test]
+    async fn telemetry_ingress_rejects_duplicate_device_auth_headers_before_dispatch() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+
+        let mut duplicate_key_id = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        let _ = duplicate_key_id.headers_mut().append(
+            HeaderName::from_static("x-ujani-device-key-id"),
+            HeaderValue::from_static("second-key-id"),
+        );
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(duplicate_key_id)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            telemetry.calls.load(Ordering::SeqCst),
+            0,
+            "duplicate key IDs must be rejected before trusted-service dispatch"
+        );
+
+        let mut duplicate_signature = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+        let _ = duplicate_signature.headers_mut().append(
+            HeaderName::from_static("x-ujani-device-signature"),
+            HeaderValue::from_static("second-signature"),
+        );
+        let response =
+            router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                .oneshot(duplicate_signature)
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            telemetry.calls.load(Ordering::SeqCst),
+            0,
+            "duplicate signatures must be rejected before trusted-service dispatch"
+        );
+    }
+
+    #[tokio::test]
+    async fn telemetry_ingress_rejects_control_bytes_in_device_auth_headers_before_dispatch() {
+        let telemetry = Arc::new(MockTelemetryService::success());
+
+        for (header, value) in [
+            ("x-ujani-device-key-id", b"device\tkey".as_slice()),
+            ("x-ujani-device-signature", b"signature\tvalue".as_slice()),
+        ] {
+            let mut request = telemetry_request(br#"{"schema_version":2}"#.to_vec());
+            request
+                .headers_mut()
+                .insert(header, HeaderValue::from_bytes(value).unwrap());
+            let response =
+                router_with_device_telemetry(Arc::new(MockService::success()), telemetry.clone())
+                    .oneshot(request)
+                    .await
+                    .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(
+                telemetry.calls.load(Ordering::SeqCst),
+                0,
+                "control-bearing device authentication headers must be rejected before dispatch"
+            );
+        }
     }
 
     #[tokio::test]
