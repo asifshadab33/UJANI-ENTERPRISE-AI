@@ -63,3 +63,12 @@ This register is an execution aid, not a production-readiness claim. It preserve
 ## Current safety decision
 
 **Not production-ready for remote worker execution.** No job dispatch, remote execution, autonomous containment or endpoint-control actions are authorized by this register.
+
+## Consent checkpoint store timeout hardening — 21 December 2026
+
+- Provider-neutral consent checkpoint orchestration is being hardened in successor PR #512, branch `hardening/consent-checkpoint-store-timeouts-mainline2-20261221`. The earlier draft #509 was superseded after the tenant transaction boundary merged; draft #511 was then superseded after inventory HTTP framing merged. The current successor is based on Enterprise main `dc0e919310f84d51b5052e6b95c2ef6a5a8c2ddd`.
+- The implementation bounds both local store phases: loading the authoritative pending checkpoint and confirming a verified external anchor receipt locally. Load timeout fails closed; local confirmation timeout returns an unknown outcome, never success.
+- Regression tests independently stall each phase and observe that the exact in-flight future is dropped. The confirmation test completes loading and reaches `mark_anchored` before stalling. Production timeout is five seconds; tests use a shorter bounded timeout.
+- Related transaction boundary PR #504 merged as `e81f4877efefd0a78ad1c6f220704deb25a45692`; it bounds tenant transaction begin/load/audit/commit and proves a stalled begin future is dropped. Inventory HTTP framing PR #510 merged as `dc0e919310f84d51b5052e6b95c2ef6a5a8c2ddd`.
+- The predecessor #511 head passed Enterprise CI, customer-hosted HTTP adapter tests, CodeQL, Rust dependency audit, SBOM and security-sensitive change watch. Those results are not carried forward; the new #512 exact-head workflows must complete before this change is marked verified.
+- This remains coordinator-level/provider-neutral hardening. The customer-hosted PostgreSQL adapter must still prove rollback/reset before connection reuse, exact pending-tuple compare-and-set, database-clock revocation/expiry checks and durable commit-outcome reconciliation. OIDC identity integration and independent anti-rollback remain unimplemented. No remote execution or lease dispatch is enabled.
