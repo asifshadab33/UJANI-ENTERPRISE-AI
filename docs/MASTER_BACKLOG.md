@@ -1470,3 +1470,12 @@ UJANI Enterprise AI is intended to be a customer-hosted organisation control pla
 - Main-head Enterprise CI, PostgreSQL 16/17, SBOM, CodeQL and dependency audit were running when this update was prepared; post-merge verification remains pending.
 - PR [#524] remains open and non-mergeable pending rebase/conflict resolution; do not treat its exact-head passing adapter checks as current-main integration evidence.
 - P0 blockers remain [#90](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/90) and [#353](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/353): production authenticated HTTP/device identity to tenant-bound database transaction composition. [#356](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/356) remains the independent consent-audit rollback-anchor gap. Remote execution stays disabled.
+
+
+## Integration pass — 25 December 2026 evening refresh
+
+- Rechecked exact Enterprise main `602cb40d3dc5aa8c3143552872458a4689cb5bd7`. SBOM (51795780044), Rust dependency audit (51795780096) and CodeQL (51795780142) passed. Enterprise CI run 51795780097 was initially non-green only because its macOS policy job was cancelled; a targeted rerun was accepted and is queued. PostgreSQL 16/17 and Linux/Windows policy jobs on that run passed. Do not mark post-merge CI green until the macOS rerun and aggregate workflow complete successfully.
+- PR #524 head `b4520dcc2c86d7c455b6b93975ee5f9a585531fa` passed Enterprise CI, CodeQL, SBOM, Rust dependency audit, security-watch and control-plane adapter checks. It remains draft/unreviewed and is based on older main `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`; refresh/rebase and review before merge. GitHub currently reports mergeable; this does not remove the stale-base or review requirements.
+- PR #522 head `344827325b868fa72dba6615237db704ed2ca66a` passed the same six exact-head workflows, but is draft/unreviewed and also based on the older `2f30cebc...` base. Reconcile with #524's separate inventory versus telemetry ingress scope and refresh against current main before integration.
+- PR #526 register update head `366d4d4871cd877b6a36244160e39cff87e86e71` passed Enterprise CI, CodeQL, SBOM, Rust dependency audit and security-watch. It is documentation-only and based on current main.
+- P0 blockers #90/#353 remain the production authenticated service and tenant-bound identity/transaction composition; #356 remains the independent external rollback-anchor/KMS trust-domain gap. Remote execution remains disabled.
