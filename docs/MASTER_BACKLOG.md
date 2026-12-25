@@ -1,6 +1,6 @@
 # UJANI Consolidated Master Backlog — Enterprise AI
 
-**Live reconciliation:** 27 November 2026. Default branch `main` at `da1f994843d650d61aaa6059852da7fc2dfcb453`. This is an implementation/evidence snapshot, not a production-readiness claim.
+**Live reconciliation:** 25 December 2026. Default branch `main` at `602cb40d3dc5aa8c3143552872458a4689cb5bd7`. This is an implementation/evidence snapshot, not a production-readiness claim.
 
 ## Product boundary
 
@@ -1460,3 +1460,22 @@ UJANI Enterprise AI is intended to be a customer-hosted organisation control pla
 - The added SQL cases reject an already-expired request and a request whose expiry exceeds the 30-second maximum, and assert no replay claim, inventory revision change or admission audit receipt on denial. The PostgreSQL CI tests are the verification source; no local PostgreSQL run is claimed.
 - Enterprise #524 remains separate: its earlier Clippy correction is not duplicated by #525. Continue only after the current exact-head workflow result is known.
 - No customer-hosted OIDC deployment, protected key custody, physical worker isolation, or remote execution was performed. Remote dispatch remains disabled.
+
+
+## Live reconciliation — 25 December 2026
+
+- Current Enterprise `main`: `602cb40d3dc5aa8c3143552872458a4689cb5bd7`.
+- PR [#523](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/523) merged at `0f7bf80b1e689ee9d4172dfd91c6f157cc56d074`: reconciles the prior backlog evidence.
+- PR [#525](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/525) merged at `602cb40d3dc5aa8c3143552872458a4689cb5bd7`: adds PostgreSQL admission regressions for already-expired and overlong request authorizations, asserting denial does not consume replay IDs, advance inventory revision or write audit receipts. PostgreSQL 16/17 and cross-platform policy CI, CodeQL, SBOM, dependency audit and security watch passed on the exact PR head. This does not test expiry caused by lock-wait contention.
+- Main-head Enterprise CI, PostgreSQL 16/17, SBOM, CodeQL and dependency audit were running when this update was prepared; post-merge verification remains pending.
+- PR [#524] remains open and non-mergeable pending rebase/conflict resolution; do not treat its exact-head passing adapter checks as current-main integration evidence.
+- P0 blockers remain [#90](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/90) and [#353](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/353): production authenticated HTTP/device identity to tenant-bound database transaction composition. [#356](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/356) remains the independent consent-audit rollback-anchor gap. Remote execution stays disabled.
+
+
+## Integration pass — 25 December 2026 evening refresh
+
+- Rechecked exact Enterprise main `602cb40d3dc5aa8c3143552872458a4689cb5bd7`. SBOM (51795780044), Rust dependency audit (51795780096) and CodeQL (51795780142) passed. Enterprise CI run 51795780097 was initially non-green only because its macOS policy job was cancelled; a targeted rerun was accepted and is queued. PostgreSQL 16/17 and Linux/Windows policy jobs on that run passed. Do not mark post-merge CI green until the macOS rerun and aggregate workflow complete successfully.
+- PR #524 head `b4520dcc2c86d7c455b6b93975ee5f9a585531fa` passed Enterprise CI, CodeQL, SBOM, Rust dependency audit, security-watch and control-plane adapter checks. It remains draft/unreviewed and is based on older main `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`; refresh/rebase and review before merge. GitHub currently reports mergeable; this does not remove the stale-base or review requirements.
+- PR #522 head `344827325b868fa72dba6615237db704ed2ca66a` passed the same six exact-head workflows, but is draft/unreviewed and also based on the older `2f30cebc...` base. Reconcile with #524's separate inventory versus telemetry ingress scope and refresh against current main before integration.
+- PR #526 register update head `366d4d4871cd877b6a36244160e39cff87e86e71` passed Enterprise CI, CodeQL, SBOM, Rust dependency audit and security-watch. It is documentation-only and based on current main.
+- P0 blockers #90/#353 remain the production authenticated service and tenant-bound identity/transaction composition; #356 remains the independent external rollback-anchor/KMS trust-domain gap. Remote execution remains disabled.
