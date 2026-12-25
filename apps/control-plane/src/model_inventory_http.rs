@@ -232,7 +232,14 @@ fn extract_device_auth_headers(headers: &HeaderMap) -> Option<HeaderMap> {
         }
         let mut values = headers.get_all(name).iter();
         let value = values.next()?;
-        if values.next().is_some() || value.as_bytes().is_empty() {
+        if values.next().is_some() {
+            return None;
+        }
+        // Match the telemetry ingress envelope: only visible ASCII is allowed.
+        // The trusted service still owns key-id syntax, signature decoding and
+        // cryptographic verification; transport must not pass ambiguous bytes.
+        let text = value.to_str().ok()?;
+        if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_graphic()) {
             return None;
         }
         field_count = field_count.checked_add(1)?;
@@ -606,6 +613,53 @@ mod tests {
         );
         let response = router(service.clone()).oneshot(duplicate).await.unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        for (header, value) in [
+            (DEVICE_KEY_ID_HEADER, ""),
+            (DEVICE_KEY_ID_HEADER, " "),
+            (DEVICE_SIGNATURE_HEADER, ""),
+            (DEVICE_SIGNATURE_HEADER, "  "),
+        ] {
+            let mut invalid = request(br#"{"schema_version":2}"#.to_vec());
+            invalid
+                .headers_mut()
+                .insert(header, HeaderValue::from_static(value));
+            let response = router(service.clone()).oneshot(invalid).await.unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        }
+
+        let mut non_ascii = request(br#"{"schema_version":2}"#.to_vec());
+        non_ascii.headers_mut().insert(
+            DEVICE_SIGNATURE_HEADER,
+            HeaderValue::from_bytes(&[0xff]).unwrap(),
+        );
+        let response = router(service.clone()).oneshot(non_ascii).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let mut oversized_auth = request(br#"{"schema_version":2}"#.to_vec());
+        oversized_auth.headers_mut().insert(
+            DEVICE_KEY_ID_HEADER,
+            HeaderValue::from_str(&"k".repeat(MAX_DEVICE_AUTH_HEADER_BYTES)).unwrap(),
+        );
+        let response = router(service.clone())
+            .oneshot(oversized_auth)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        for (header, value) in [
+            (DEVICE_KEY_ID_HEADER, b"device\tkey".as_slice()),
+            (DEVICE_SIGNATURE_HEADER, b"signature\tvalue".as_slice()),
+        ] {
+            let mut control_bearing = request(br#"{"schema_version":2}"#.to_vec());
+            control_bearing
+                .headers_mut()
+                .insert(header, HeaderValue::from_bytes(value).unwrap());
+            let response = router(service.clone())
+                .oneshot(control_bearing)
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        }
         assert_eq!(service.calls.load(Ordering::SeqCst), 0);
     }
 
