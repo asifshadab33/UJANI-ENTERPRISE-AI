@@ -177,6 +177,14 @@ BEGIN
  IF v_count <> 1 THEN
   RAISE EXCEPTION 'expired request denial changed the inventory revision';
  END IF;
+ IF EXISTS (SELECT 1 FROM ujani_control.audit_events
+            WHERE tenant_id='inventory-test'
+              AND event_id IN (
+               '00000000-0000-4000-8000-000000000321'::uuid,
+               '00000000-0000-4000-8000-000000000322'::uuid
+              )) THEN
+  RAISE EXCEPTION 'denied expiry request wrote an admission audit receipt';
+ END IF;
 
  -- Reusing a request ID with a newer body must still be rejected as replay.
  v_payload := pg_catalog.jsonb_set(v_payload,'{generated_at_unix_ms}',pg_catalog.to_jsonb(v_now_ms+1000));
