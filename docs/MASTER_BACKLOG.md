@@ -1,6 +1,6 @@
 # UJANI Consolidated Master Backlog — Enterprise AI
 
-**Live reconciliation:** 27 November 2026. Default branch `main` at `da1f994843d650d61aaa6059852da7fc2dfcb453`. This is an implementation/evidence snapshot, not a production-readiness claim.
+**Live reconciliation:** 25 December 2026. Default branch `main` at `602cb40d3dc5aa8c3143552872458a4689cb5bd7`. This is an implementation/evidence snapshot, not a production-readiness claim.
 
 ## Product boundary
 
@@ -1460,3 +1460,13 @@ UJANI Enterprise AI is intended to be a customer-hosted organisation control pla
 - The added SQL cases reject an already-expired request and a request whose expiry exceeds the 30-second maximum, and assert no replay claim, inventory revision change or admission audit receipt on denial. The PostgreSQL CI tests are the verification source; no local PostgreSQL run is claimed.
 - Enterprise #524 remains separate: its earlier Clippy correction is not duplicated by #525. Continue only after the current exact-head workflow result is known.
 - No customer-hosted OIDC deployment, protected key custody, physical worker isolation, or remote execution was performed. Remote dispatch remains disabled.
+
+
+## Live reconciliation — 25 December 2026
+
+- Current Enterprise `main`: `602cb40d3dc5aa8c3143552872458a4689cb5bd7`.
+- PR [#523](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/523) merged at `0f7bf80b1e689ee9d4172dfd91c6f157cc56d074`: reconciles the prior backlog evidence.
+- PR [#525](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/pull/525) merged at `602cb40d3dc5aa8c3143552872458a4689cb5bd7`: adds PostgreSQL admission regressions for already-expired and overlong request authorizations, asserting denial does not consume replay IDs, advance inventory revision or write audit receipts. PostgreSQL 16/17 and cross-platform policy CI, CodeQL, SBOM, dependency audit and security watch passed on the exact PR head. This does not test expiry caused by lock-wait contention.
+- Main-head Enterprise CI, PostgreSQL 16/17, SBOM, CodeQL and dependency audit were running when this update was prepared; post-merge verification remains pending.
+- PR [#524] remains open and non-mergeable pending rebase/conflict resolution; do not treat its exact-head passing adapter checks as current-main integration evidence.
+- P0 blockers remain [#90](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/90) and [#353](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/353): production authenticated HTTP/device identity to tenant-bound database transaction composition. [#356](https://github.com/asifshadab33/UJANI-ENTERPRISE-AI/issues/356) remains the independent consent-audit rollback-anchor gap. Remote execution stays disabled.
