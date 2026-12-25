@@ -1452,3 +1452,11 @@ UJANI Enterprise AI is intended to be a customer-hosted organisation control pla
 - New PR #525 adds PostgreSQL regression cases for already-expired inventory request authorizations and authorizations exceeding the 30-second limit. The tests assert denial does not consume a replay ID, advance the device inventory revision, or write an admission audit receipt. Exact current head: `b6228cf2a3454225169ed30dbff473c9b40aa223`. At this register update, its exact-head Enterprise CI is queued, SBOM is in progress, dependency audit is pending, CodeQL is queued, and security-change watch passed. Do not carry checks from its previous head forward.
 - Migration `0014_atomic_model_inventory_v2_admission.sql` already contains the tenant-scoped post-authentication transaction. The remaining P0 is the authenticated HTTP/service composition, including full schema validation, trusted tenant derivation, signature/key verification, and end-to-end transaction/receipt proof. Do not create a second SQL admission implementation.
 - No local PostgreSQL execution, customer OIDC/PostgreSQL deployment, protected production key custody, physical-device verification, or remote execution was performed. Remote dispatch remains disabled.
+
+
+## Follow-up verification — 25 December 2026
+
+- Enterprise PR #525 exact head `b6228cf2a3454225169ed30dbff473c9b40aa223`: PostgreSQL 16 and 17 tenant-isolation jobs passed, Ubuntu and Windows policy tests passed, SBOM, CodeQL, dependency audit and security-change watch passed. The macOS policy job was cancelled and a targeted retry is queued; therefore the aggregate CI is not yet green. PR remains draft/unmerged.
+- The added SQL cases reject an already-expired request and a request whose expiry exceeds the 30-second maximum, and assert no replay claim, inventory revision change or admission audit receipt on denial. The PostgreSQL CI tests are the verification source; no local PostgreSQL run is claimed.
+- Enterprise #524 remains separate: its earlier Clippy correction is not duplicated by #525. Continue only after the current exact-head workflow result is known.
+- No customer-hosted OIDC deployment, protected key custody, physical worker isolation, or remote execution was performed. Remote dispatch remains disabled.
