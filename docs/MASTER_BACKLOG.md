@@ -1298,3 +1298,165 @@ This entry supplements the historical 27 November backlog snapshot. Current defa
 - Dependabot alert enumeration was unavailable through the connected GitHub interface; open dependency-update PRs remain to be reviewed.
 - No local Rust build/test, real customer OIDC/PostgreSQL deployment, external anchor service, customer KMS/HSM, OS key-store matrix or physical-device verification was available in this cycle.
 - Do not enable remote execution, model distribution, or Collective Defence from these partial foundations.
+
+
+## Live engineering cycle — 24 December 2026
+
+### Current repository baseline
+- Enterprise `main`: `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`; includes PR #520 lease-revocation regression.
+- Public AI `main`: `570947cca2a11ad346d7697d774e9a4b4ecd5bb3`; includes PRs #650 and #651.
+- Enterprise post-merge CodeQL, Rust dependency audit, SBOM and customer-hosted HTTP adapter workflows passed on the current main SHA. Enterprise combined CI remained queued at last check.
+- Public post-merge CodeQL and SBOM passed on current main; full CI remained in progress.
+
+### Enterprise P0/P1 current-main successor
+- PR #522, branch `hardening/telemetry-auth-envelope-post-merge-20261224`, head `344827325b868fa72dba6615237db704ed2ca66a`, parented directly on current main.
+- Rebased the one-file HTTP adapter allowlist and negative ingress regression from stale-base PR #521 after #520 merged. PR #521 was closed as superseded.
+- Exact-head workflows are queued at this register snapshot. The envelope allowlist rejects unknown, duplicate, incomplete, empty, whitespace/control-bearing, non-ASCII and oversized device-auth headers before trusted-service dispatch and strips caller tenant/role/user hints.
+- This is not cryptographic signature verification, OIDC identity, authoritative tenant membership, replay protection or consent enforcement. Remote execution remains disabled.
+
+### Enterprise P0/P1 platform dependencies
+- #90 remains open for the deployable customer-hosted authenticated HTTP/OIDC control plane.
+- #353 remains open for verified-principal-bound tenant PostgreSQL transaction composition. Existing SQL role/tenant isolation tests do not authenticate an HTTP caller or prove a production OIDC adapter.
+- #356 remains open for a separately administered monotonic consent anti-rollback anchor.
+- #352 remains open for production OS key-store adapter and physical credential-manager validation; cross-process lock regressions do not prove real key custody.
+- #512 remains an open candidate for bounded consent-checkpoint store operations; its base is stale and must be compared/rebased before reuse. Do not duplicate timeout handling without reviewing current source and exact-head tests.
+
+### Current mainline verification and limitations
+- PR #520 merged as `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`. Its exact-head checks passed before merge; current-main CI was still queued.
+- PR #522 is open/draft pending exact-head CI and review.
+- Previous current-main macOS CI cancellation retry was queued at last inspection; no successful retry is claimed.
+- Dependency-alert enumeration, local Rust builds, customer OIDC/PostgreSQL deployment, external anchor service, KMS/HSM custody, physical device and production key-store tests were not available in this cycle.
+- Keep remote execution, worker dispatch, model distribution and Collective Defence disabled until the full trust, consent, authorisation, replay, isolation, lease and result-verification lifecycle is implemented and evidenced.
+
+
+### Post-merge successor verification refresh — 24 December 2026
+- PR #521 is closed unmerged and superseded by PR #522. PR #522 head `344827325b868fa72dba6615237db704ed2ca66a` is one commit directly on current Enterprise main `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`; it carries the bounded device-auth HTTP envelope allowlist and denial-before-dispatch tests in `apps/control-plane/src/lib.rs` only.
+- On PR #522 exact head, security-sensitive change watch passed; dependency audit and SBOM were in progress; CodeQL, customer-hosted adapter and combined CI were queued at last inspection. No merge is claimed.
+- Enterprise current-main post-merge CodeQL, Rust dependency audit, SBOM and customer-hosted HTTP adapter workflows passed. Combined Enterprise CI remained queued; the earlier macOS retry also remained queued.
+- PR #523 is open/draft and documentation-only, based directly on current Enterprise main. It is not merged.
+- PR #520 merged as `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`; exact-head checks passed before merge. Post-merge combined CI remained queued.
+
+
+---
+
+## Live master-backlog reconciliation and duplicate-work audit — 24 December 2026
+
+**Current baseline:** Enterprise main `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`; Public main `570947cca2a11ad346d7697d774e9a4b4ecd5bb3`. The canonical cross-project feature and score audit is maintained in Public `docs/ENGINEERING-AUDIT-REGISTER.md`; this entry preserves the Enterprise-specific execution state.
+
+### Product purpose and current maturity
+
+UJANI Enterprise AI is intended to be a customer-hosted organisation control plane for trusted devices and office resources. It should authenticate administrators and devices, bind identities to tenants, obtain device-owner and administrator consent, accept trustworthy telemetry, admit capacity, reserve resources, schedule workloads, enforce isolation, verify results and maintain durable audit/recovery evidence. It is currently a pre-alpha policy, persistence, service-port and operator-console prototype—not a deployed fleet manager, live scheduler or remote-execution product.
+
+### Implemented foundations that must not be recreated
+
+| Existing mainline foundation | Current evidence | What it does not complete |
+|---|---|---|
+| Device enrollment, identity, signatures, rotation and revocation | Policy and persistence modules plus regression coverage | Production device agent, live customer identity and real key-provider validation |
+| Authenticated principal and tenant transaction ports | Provider-neutral principal/transaction modules and router composition tests (#476) | Production OIDC/JWKS, membership source, PostgreSQL pool/adapter and deployed host |
+| Tenant database isolation | SQL role/RLS migrations and PostgreSQL 16/17 integration workflows | Authenticated HTTP caller bound to a production database transaction |
+| Model inventory v2 | Bounded HTTP ingress (#503), typed strict projection (#478), schema/migration foundations | Authenticated replay/idempotency, transactional inventory+audit persistence and live operator projection |
+| Tenant transaction timeout/cancellation | Fail-closed begin timeout regression (#504) | Real pool rollback/reset and connection-reuse validation |
+| Operator console request race | Stale task-match request regression (#505) | Live authenticated operational data and full admin workflow |
+| Consent checkpoint orchestration | Anchor interfaces and pending-checkpoint store abstraction | Separately administered production monotonic provider, rollback/fork recovery and deployed durable store |
+| Protected key operations | OS key-store adapters and cross-process lock lifecycle tests | Real Credential Manager/Keychain/Secret Service provider validation and customer key custody |
+| Lease control and reservation | Durable local ledger and revoked-device renewal invariant (#520) | Full production service/device lifecycle, live scheduler and remote execution |
+
+### Duplicate and successor reconciliation
+
+- #503, #504 and #505 are merged. Do not repeat bounded inventory ingress, tenant-transaction-begin timeout tests or operator stale-request race fixes.
+- #476 and #478 are merged. Do not recreate HTTP-router/verified-principal/tenant-transaction composition tests or the strict model-inventory-v2 projection. Production adapters remain separate gaps.
+- #520 is merged; its revoked-device lease-renewal regression proves reservation state is unchanged after rejection. #521 is closed as a stale predecessor; #522 is its current-main successor and only validates bounded device-auth header framing/allowlisting.
+- #509 and #511 are closed consent-timeout predecessors; #512 is the only current candidate for pending-checkpoint store timeouts. It is based on an older main SHA and must be rebased/reviewed against current consent authority before any new implementation. Do not add a second timeout wrapper.
+- Issue #353 remains the production identity-to-tenant-transaction gap; existing tests do not justify creating another fake transaction harness. Implement the real adapter once the locked dependency/build environment and customer configuration are available.
+- Issue #356 remains an independent trust-domain/anti-rollback provider requirement; do not implement it as another table in the same database or mistake KMS key custody for monotonic compare-and-append.
+- Issue #352 remains real OS credential-provider validation; the cross-process file-lock and in-memory lifecycle tests are not physical provider proof.
+- No branch deletion was performed. Delete stale branches only after checking all PRs, unique commits, supersession and historical evidence.
+
+### Current Enterprise PR and verification status
+
+- #522 is open/draft at `344827325b868fa72dba6615237db704ed2ca66a`, directly based on current main. Exact-head security watch, SBOM, Rust dependency audit and customer-hosted HTTP adapter passed; CodeQL and combined CI were still running at last inspection. It rejects malformed/ambiguous device-auth headers and strips caller tenant/role/user hints; it is not cryptographic device verification, OIDC or consent.
+- #523 is open/draft documentation-only backlog refresh at `674e7a152248abc962dc70f951bdd12b42cc4852`; its exact-head CI/security checks were queued or in progress. It is not merged.
+- Enterprise post-merge CodeQL, Rust dependency audit, SBOM and customer-hosted adapter workflows passed on current main. Combined CI and macOS retry were not confirmed green.
+- Do not reuse predecessor PR checks as exact-head or post-merge evidence.
+
+### Ordered remaining Enterprise completion
+
+1. **P0 identity/service:** production HTTPS host, configured OIDC/JWKS verifier, authoritative membership/role resolver and secure session lifecycle (#90).
+2. **P0 database:** concrete maintained PostgreSQL pool/driver/repository; verified-principal-bound tenant transaction; tenant/role context enforcement; cancellation-safe rollback/reset/connection reuse; concurrency, pool reuse and cross-tenant adversarial tests (#353).
+3. **P0 consent authority:** independent monotonic compare-and-append trust service, verifiable receipts, pending authority until accepted, rollback/fork/outage/recovery tests (#356).
+4. **P0 key custody:** actual OS key-store providers, ACL/headless operation, key rotation/revocation/recovery and physical/hosted platform evidence (#352).
+5. **P1 live agent and telemetry:** authenticated device agent, trustworthy freshness/provenance, device health and capacity integration.
+6. **P1 scheduler and execution:** authoritative transactional reservation/lease/replay, live placement, OS-enforced isolation, heartbeat/cancellation and independently verified results.
+7. **P1 operations:** authenticated live operator console, audit search, incident/recovery, backups/restore and deployment documentation.
+8. **P1 connectors/Collective Defence:** read-only authenticated event pipeline first; dual opt-in, independent rollback protection and false-positive/privacy review before any action.
+
+**Safety decision:** remote execution, dispatch, model distribution and Collective Defence remain disabled. No production readiness or human-testing clearance is claimed. The Enterprise core-workflow score remains 5.3/10 and the architecture score 7.0/10 as a conservative evidence-based estimate; see the canonical cross-project register for the rationale and full scorecard.
+
+**Environment limitations:** no local Rust build, customer OIDC/PostgreSQL deployment, external anchor, KMS/HSM, real credential-manager provider or physical device validation was performed in this update. Do not invent deployment evidence or dependency-alert status.
+
+
+### Exact-head verification correction — 24 December 2026, later refresh
+- Enterprise PR #522 exact head `344827325b868fa72dba6615237db704ed2ca66a` now has all six recorded checks passed: Enterprise CI, CodeQL, SBOM, Rust dependency audit, customer-hosted HTTP adapter and security-change watch. It remains draft/unmerged pending independent review and does not close production OIDC, cryptographic device verification, authoritative membership, consent or replay requirements.
+- Enterprise backlog PR #523 exact head `89ae96a0ce64ec52c4d56517bb1d9243c6896640`: CI was queued; dependency audit, SBOM, CodeQL and security-change watch were in progress. Do not mark the register PR verified until all exact-head checks complete.
+- No merge was performed in this refresh.
+
+
+### Latest exact-head verification refresh — 24 December 2026
+- Enterprise PR #522 head `344827325b868fa72dba6615237db704ed2ca66a` has all six recorded exact-head workflows passed: Enterprise CI, CodeQL, SBOM, Rust dependency audit, customer-hosted HTTP adapter and security-change watch. This verifies the bounded HTTP device-auth header envelope change and its tests only; it does not implement cryptographic signature verification, OIDC/JWKS, authoritative membership, replay protection or consent.
+- Enterprise backlog PR #523 exact head `fc37774b017efc5e069e4fcbf48048a3e0de833c` has CI, CodeQL, SBOM, Rust dependency audit and security-change watch passed. It remains open/draft and unmerged.
+- Public PR #653 Android APK assembly failed after the Android arm64 Rust compile passed because Maven Central returned HTTP 429 for Kotlin Gradle plugin artifacts. A retry (attempt 2) was in progress at the latest check; this is an external rate-limit event, not evidence of an Android Rust source compile failure.
+- Public PR #655 Linux and Windows installer-size build/report steps passed; the macOS job was cancelled and its workflow retry was queued. The exact macOS cause remains unknown; do not call it a confirmed size-threshold failure.
+- No merge was performed. Preserve the separation between exact-head CI success and production identity/database/consent/key-custody deployment evidence. Remote execution, dispatch, model distribution and Collective Defence remain disabled.
+
+
+### Automation refresh — 24 December 2026, 13:41 Qatar time
+
+- Enterprise default branch `main`: `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`. Public default branch `main`: `570947cca2a11ad346d7697d774e9a4b4ecd5bb3`.
+- Enterprise PR #522 exact head `344827325b868fa72dba6615237db704ed2ca66a`: all six exact-head workflows passed (Enterprise CI, CodeQL, SBOM, Rust dependency audit, customer-hosted HTTP adapter and security-change watch). It remains draft/unmerged; no independent approval or production identity/tenant/consent/replay proof is inferred.
+- Enterprise current-main push CI has Linux, macOS, Windows and PostgreSQL 16/17 jobs passed; current-main CodeQL, SBOM, Rust dependency audit and HTTP adapter workflows also passed.
+- Enterprise PR #523 remains documentation-only, open/draft at head `096ec7b86034166b62658d3878f6937c53684a80`, based directly on current main. This register refresh is not a feature implementation.
+- Public mainline push CI, CodeQL and SBOM passed at `570947cca2a11ad346d7697d774e9a4b4ecd5bb3`. Public PR #656 exact head `d7a0250270f181aeedb625a035e8f9484674cf97` has CI, CodeQL, Android compatibility, SBOM and security watch passed; installer-size audit workflow concluded failure because its macOS job was cancelled while Linux and Windows jobs succeeded. Treat as unresolved platform verification, not a confirmed size regression.
+- Highest unfinished Enterprise item remains the authenticated v2 inventory acceptance transaction: compose full JSON Schema validation, typed v2 projection, current device/key/owner-consent/admin-authorisation generation checks, monotonic replay claim, tenant-scoped persistence and audit receipt in one rollback-safe transaction. Existing intake/preflight and SQL migration are foundations only; no production host adapter is proven.
+- Operator v2 projection schema/fixture/validator exist, but authenticated tenant-scoped read source/API and live console rendering remain unimplemented. Do not synthesize v2 data from v1 overview fields.
+- No local Cargo formatting/clippy/test execution, external identity/database/key provider, production key custody, customer deployment, or physical-device verification was available through this GitHub-only execution surface. No merge and no remote execution/dispatch/model distribution were performed.
+
+
+
+### Later engineering follow-up — 24 December 2026
+- Enterprise PR #524: `fix/control-plane-inventory-auth-header-ascii-20261224`, latest head `86b9375e38a9b5ea4d2fa57bd3c43c26a1aa6334`, based on `main` at `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`.
+- Adds visible-ASCII validation to the model-inventory HTTP authentication envelope, matching the telemetry ingress boundary. Empty, whitespace-only, control-bearing, non-ASCII and oversized key-id/signature values are rejected before body buffering or trusted-service dispatch. Negative tests assert no dispatch.
+- Earlier superseded PR head `1df053b6a2b691e4f666446612b2bd2b37c1dd94` failed the control-plane CI formatting check; rustfmt corrections were committed at `d260063f8f423853c2bd2058f0e93724a94b72ac`. The earlier superseded head `d20f75f9bd6cc49ce586816c409ee57bc0bab74d` also failed the formatting check on one long test chain; the rustfmt correction was committed at `86b9375e38a9b5ea4d2fa57bd3c43c26a1aa6334`. At head `86b9375e38a9b5ea4d2fa57bd3c43c26a1aa6334`, the sensitive-change watch and formatting check have passed; isolated control-plane HTTP tests, Clippy, platform policy tests, PostgreSQL 16/17, CodeQL, SBOM and dependency audits were still running or queued at the latest check. Do not mark tested or CI-verified until the latest head's checks pass. Do not mark tested or CI-verified until its own checks pass.
+- This is transport-envelope validation only. Device signature verification, current key generation, owner/admin consent, full schema validation, replay claims and atomic tenant persistence remain the trusted service's responsibility. No execution rights are granted.
+- Public AI remains independently versioned. Public PR #656 head `d7a0250270f181aeedb625a035e8f9484674cf97` has its current reported Rust tests, lint, CodeQL, SBOM, Android compile and Linux/Windows/macOS installer checks passed. Public main has a most-recent macOS native test run cancelled, while an earlier run on the same main SHA passed; keep the cancelled rerun visible rather than erasing it.
+- Dependabot alert enumeration is not supported by the connected GitHub interface in this session. Open dependency PRs are visible (Enterprise #491 serde, #399 aes-gcm; Public #637 serde and several older updates); review their exact heads before merging.
+- No merge was performed. Local Cargo commands, customer OIDC/PostgreSQL deployment, production key custody and physical-device tests were not available.
+
+
+### Cross-repository integration pass — 24 December 2026, 19:25 Qatar time
+
+- Current default branches: Enterprise `main` `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`; Public `main` `570947cca2a11ad346d7697d774e9a4b4ecd5bb3`.
+- Compatibility evidence: task-contract v1 schema and shared-contract manifest are byte-identical across both repositories (schema Git blob `566a0d72babd58636a3ef40e55b5c44168776522`). Model/runtime inventory v2 schema and shared v2 vector are also byte-identical (blobs `6f1d5a6dd3b70a4b5e78203a20a67b71ed35a489` and `7d3bc7b6990d0572547e2312a97032f5486539a8`). The schema covers task identity/version, sender/audience, payload digest/size, privacy/data classification, capability/scope, CPU/MiB/runtime/output limits, expiry/nonce, consent/required approvals, enrolled-device trust, signature, task-state sequence and signed receipt references/digests. This is a shared wire contract only; each product remains independently implemented and installable.
+- Validator parity remains in progress: Public PR #648 adds negative Ed25519 mutation and signature-byte tests; Enterprise PR #514 fixes the corresponding canonical NUL-separated preimage test. Neither change is merged. Avoid duplicating the test logic in another PR.
+- Enterprise PR #524's initial exact-head CI and HTTP-adapter runs failed on `clippy::unnecessary_box_pin` in the existing fake consent-anchor test executor, not on the header validation. Corrected with commit `b4520dcc2c86d7c455b6b93975ee5f9a585531fa` (`std::pin::pin!`) on the same PR branch. Fresh exact-head workflows are running; do not mark verified until all applicable checks complete.
+- Enterprise PR #522 exact head `344827325b868fa72dba6615237db704ed2ca66a` has all six workflows passed. Enterprise PR #523 remains the existing backlog update branch; its latest CI retry was queued after macOS cancellation. Current-main Enterprise CI's macOS policy job retry was accepted; successful Linux/Windows and PostgreSQL 16/17 jobs plus CodeQL/SBOM/dependency audit/HTTP adapter are recorded separately.
+- Public PR #656 exact head `d7a0250270f181aeedb625a035e8f9484674cf97` has CI, CodeQL, SBOM, Android compatibility, security watch and installer-size audit passed; unsigned preview installers skipped by policy. Public PR #653 exact head `4c8dc4bee3884177b5ff9f1aa26e8e8e81ffd65d` has its listed workflows passed. PR #655 Linux PDF worker boundary remains partial; its macOS installer-size job retry is pending.
+- P0: compose the authenticated v2 inventory transaction (schema + typed projection + enrolled device/key generation + current owner/admin consent + monotonic replay claim + tenant-scoped durable persistence + audit receipt) with rollback and concurrency tests. The current SQL migrations are primitives, not an authenticated intake host. P0 also includes current consent withdrawal/revocation enforcement and protected customer key custody. Remote dispatch/execution stays disabled.
+- No production OIDC/JWKS or customer PostgreSQL deployment, external monotonic anchor, KMS/HSM, OS isolation proof, physical-device testing, or local Cargo commands were available in this pass. No merge or release.
+
+
+
+## Daily hardening evidence — 25 December 2026
+
+- Current default-branch baseline remains `main` at `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`. Its push-triggered Enterprise CI, CodeQL, SBOM, Rust dependency audit and customer-hosted HTTP adapter workflows completed successfully on that exact SHA.
+- PR #524 exact head `b4520dcc2c86d7c455b6b93975ee5f9a585531fa` now has all six applicable workflows successful: Enterprise CI, CodeQL, SBOM, dependency audit, HTTP adapter and security-change watch. It remains draft/unmerged pending review.
+- New PR #525 adds PostgreSQL regression cases for already-expired inventory request authorizations and authorizations exceeding the 30-second limit. The tests assert denial does not consume a replay ID, advance the device inventory revision, or write an admission audit receipt. Exact current head: `b6228cf2a3454225169ed30dbff473c9b40aa223`. At this register update, its exact-head Enterprise CI is queued, SBOM is in progress, dependency audit is pending, CodeQL is queued, and security-change watch passed. Do not carry checks from its previous head forward.
+- Migration `0014_atomic_model_inventory_v2_admission.sql` already contains the tenant-scoped post-authentication transaction. The remaining P0 is the authenticated HTTP/service composition, including full schema validation, trusted tenant derivation, signature/key verification, and end-to-end transaction/receipt proof. Do not create a second SQL admission implementation.
+- No local PostgreSQL execution, customer OIDC/PostgreSQL deployment, protected production key custody, physical-device verification, or remote execution was performed. Remote dispatch remains disabled.
+
+
+## Follow-up verification — 25 December 2026
+
+- Enterprise PR #525 exact head `b6228cf2a3454225169ed30dbff473c9b40aa223`: PostgreSQL 16 and 17 tenant-isolation jobs passed, Ubuntu and Windows policy tests passed, SBOM, CodeQL, dependency audit and security-change watch passed. The macOS policy job was cancelled and a targeted retry is queued; therefore the aggregate CI is not yet green. PR remains draft/unmerged.
+- The added SQL cases reject an already-expired request and a request whose expiry exceeds the 30-second maximum, and assert no replay claim, inventory revision change or admission audit receipt on denial. The PostgreSQL CI tests are the verification source; no local PostgreSQL run is claimed.
+- Enterprise #524 remains separate: its earlier Clippy correction is not duplicated by #525. Continue only after the current exact-head workflow result is known.
+- No customer-hosted OIDC deployment, protected key custody, physical worker isolation, or remote execution was performed. Remote dispatch remains disabled.
