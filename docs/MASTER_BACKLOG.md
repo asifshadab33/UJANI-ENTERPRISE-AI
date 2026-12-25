@@ -1443,3 +1443,12 @@ UJANI Enterprise AI is intended to be a customer-hosted organisation control pla
 - P0: compose the authenticated v2 inventory transaction (schema + typed projection + enrolled device/key generation + current owner/admin consent + monotonic replay claim + tenant-scoped durable persistence + audit receipt) with rollback and concurrency tests. The current SQL migrations are primitives, not an authenticated intake host. P0 also includes current consent withdrawal/revocation enforcement and protected customer key custody. Remote dispatch/execution stays disabled.
 - No production OIDC/JWKS or customer PostgreSQL deployment, external monotonic anchor, KMS/HSM, OS isolation proof, physical-device testing, or local Cargo commands were available in this pass. No merge or release.
 
+
+
+## Daily hardening evidence — 25 December 2026
+
+- Current default-branch baseline remains `main` at `2f30cebc51e92e0b89c4fb90479bcecdc096e95f`. Its push-triggered Enterprise CI, CodeQL, SBOM, Rust dependency audit and customer-hosted HTTP adapter workflows completed successfully on that exact SHA.
+- PR #524 exact head `b4520dcc2c86d7c455b6b93975ee5f9a585531fa` now has all six applicable workflows successful: Enterprise CI, CodeQL, SBOM, dependency audit, HTTP adapter and security-change watch. It remains draft/unmerged pending review.
+- New PR #525 adds PostgreSQL regression cases for already-expired inventory request authorizations and authorizations exceeding the 30-second limit. The tests assert denial does not consume a replay ID, advance the device inventory revision, or write an admission audit receipt. Exact current head: `b6228cf2a3454225169ed30dbff473c9b40aa223`. At this register update, its exact-head Enterprise CI is queued, SBOM is in progress, dependency audit is pending, CodeQL is queued, and security-change watch passed. Do not carry checks from its previous head forward.
+- Migration `0014_atomic_model_inventory_v2_admission.sql` already contains the tenant-scoped post-authentication transaction. The remaining P0 is the authenticated HTTP/service composition, including full schema validation, trusted tenant derivation, signature/key verification, and end-to-end transaction/receipt proof. Do not create a second SQL admission implementation.
+- No local PostgreSQL execution, customer OIDC/PostgreSQL deployment, protected production key custody, physical-device verification, or remote execution was performed. Remote dispatch remains disabled.
