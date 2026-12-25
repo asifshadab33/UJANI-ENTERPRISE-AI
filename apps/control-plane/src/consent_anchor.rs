@@ -358,7 +358,7 @@ mod tests {
         // avoids adding a runtime dependency to this contract-only test module.
         use std::task::{Context, Poll, Waker};
         let mut context = Context::from_waker(Waker::noop());
-        let mut future = Box::pin(future);
+        let mut future = std::pin::pin!(future);
         match future.as_mut().poll(&mut context) {
             Poll::Ready(value) => value,
             Poll::Pending => panic!("fake anchor future unexpectedly pending"),
