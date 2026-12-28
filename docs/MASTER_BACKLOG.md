@@ -1479,3 +1479,32 @@ UJANI Enterprise AI is intended to be a customer-hosted organisation control pla
 - PR #522 head `344827325b868fa72dba6615237db704ed2ca66a` passed the same six exact-head workflows, but is draft/unreviewed and also based on the older `2f30cebc...` base. Reconcile with #524's separate inventory versus telemetry ingress scope and refresh against current main before integration.
 - PR #526 register update head `366d4d4871cd877b6a36244160e39cff87e86e71` passed Enterprise CI, CodeQL, SBOM, Rust dependency audit and security-watch. It is documentation-only and based on current main.
 - P0 blockers #90/#353 remain the production authenticated service and tenant-bound identity/transaction composition; #356 remains the independent external rollback-anchor/KMS trust-domain gap. Remote execution remains disabled.
+
+
+## Engineering reconciliation — 28 December 2026
+
+**Live baseline and exact-main evidence**
+- Rechecked Enterprise `main`: `602cb40d3dc5aa8c3143552872458a4689cb5bd7`. The latest observed main commit remains the 25 December baseline; no newer main commit was returned by the live commit search.
+- Push-triggered main workflows on that exact SHA are now all completed successfully: Enterprise SBOM (51795780044), Rust dependency security audit (51795780096), CodeQL (51795780142), and Enterprise AI CI (51795780097). This corrects the earlier 25 December pending/cancelled macOS note: the current aggregate main CI is green. It does not establish customer deployment, physical-device, protected-key, production OIDC, or release verification.
+
+**Open Enterprise implementation PRs — exact heads**
+- #524 model-inventory authentication-envelope validation: head `b53d0527345580654b6c889506cb52587607b75a`; Enterprise CI, CodeQL, SBOM, Rust dependency audit, security-sensitive change watch and customer-hosted HTTP-adapter workflow all completed successfully on this exact head. It remains draft/open and has no submitted review recorded at this check. Scope is malformed/ambiguous header rejection before body buffering/dispatch; it does not implement device-signature verification, authoritative tenant identity, full schema validation, replay claims or atomic persistence.
+- #528 bounded consent-checkpoint operations: head `3c81c2c1b49c6b52b580644154482935d96a8c22`; all six applicable workflows (Enterprise CI, CodeQL, SBOM, dependency audit, security watch and HTTP adapter) completed successfully on this exact head. It remains draft/open. Timeout handling does not prove production database-adapter cancellation safety or external anti-rollback anchoring.
+- #527 task-signature tamper-preimage correction: head `f07080d92530bfcb0da0e708290179a1e77458e6`; Enterprise CI, CodeQL, SBOM, dependency audit and security watch completed successfully on this exact head. It remains open/unmerged. This is a contract-test correction, not runtime execution authorization.
+- #529 strict device-telemetry authentication envelope: head `9c4e3520d920837fd2590853081a120fbde4f3de`. CodeQL, SBOM and security watch passed; the aggregate Enterprise CI did not pass because the macOS policy-test job was cancelled while Ubuntu/Windows and PostgreSQL 16/17 jobs passed. Its control-plane HTTP-adapter workflow's test job passed, but its dependency-audit job failed on the current RustSec advisory. Fresh exact-head verification is required before merge.
+- #530 RustSec reverse-dependency diagnostics: head `cb3b13de3a7947d11d99a86204da3abe3fa2a840`; security-sensitive change watch passed; CodeQL, SBOM and dependency-audit workflows were still running and Enterprise CI was queued at the latest observation. This is diagnostic-only: it does not suppress the advisory or remediate the vulnerable dependency. Recheck exact-head results before making any status claim.
+- #526 is the existing documentation reconciliation PR being updated by this entry; no duplicate backlog/register PR is being opened.
+
+**P0 issues and architecture boundaries**
+- #90 authenticated self-hosted HTTP control plane, #353 authenticated-principal-to-tenant database context, and #356 independently protected consent anti-rollback anchor remain open. Passing database migration tests and transport-envelope validation do not by themselves complete the production authenticated service path.
+- The register's existing transactional PostgreSQL evidence is useful and must be reused. Do not create another independent reservation, replay, lease or audit ledger. The remaining gap is production service composition, authoritative identity/membership, protected key custody and deployment/integration evidence.
+- Remote execution, autonomous endpoint containment and endpoint-control actions remain disabled. Device enrollment does not itself grant trust, workload consent or scheduling authority.
+
+**Dependency-security correction**
+- The live exact-head runs show the RustSec audit failing on the affected PR #529 path; Public's #665 and Enterprise's #530 are diagnostic-only work to preserve reverse-dependency evidence after an audit failure. Do not describe either as a fix. Establish the actual activated dependency path and reproducible lockfile resolution before changing versions or claiming remediation.
+- No advisory is allow-listed or suppressed. Keep the audit failing until the affected dependency is demonstrably removed or patched and the exact-head audit passes.
+
+**Evidence limits and next actions**
+- No local Cargo execution, production OIDC/JWKS configuration, customer-hosted deployment, production KMS/HSM/TPM provider, external monotonic anchor, physical endpoint test or independent security review was performed in this reconciliation.
+- Next Enterprise order: (1) keep #90/#353 as the architectural P0; (2) complete #356 only with a real, separately trusted anchor design; (3) resolve the RustSec dependency based on activated reverse-path evidence; (4) finish #529 exact-head macOS and dependency verification; (5) obtain review and integration evidence for #524/#528/#527 without treating green CI as production readiness.
+- This entry records GitHub evidence only. It does not declare Enterprise production-ready or authorise remote execution.
