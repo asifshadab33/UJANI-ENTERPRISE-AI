@@ -27,6 +27,12 @@ jobs:
       - name: Install pinned cargo-audit 0.23.0
         run: cargo install cargo-audit --version 0.23.0 --locked
       - name: Audit root dependency lockfile
+        id: audit-root
         run: cargo audit --file Cargo.lock
       - name: Audit customer-hosted control-plane dependency lockfile
+        id: audit-control-plane
+        if: ${{ always() }}
         run: cargo audit --file apps/control-plane/Cargo.lock
+      - name: Report reverse dependency paths after RustSec audit failure
+        if: ${{ always() && (steps.audit-root.outcome == 'failure' || steps.audit-control-plane.outcome == 'failure') }}
+        run: bash scripts/report_rustsec_reverse_dependencies.sh
