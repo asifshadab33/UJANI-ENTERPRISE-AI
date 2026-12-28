@@ -1517,3 +1517,25 @@ UJANI Enterprise AI is intended to be a customer-hosted organisation control pla
 - The same scan reports separate unmaintained/yanked dependency warnings. No advisory suppression or allow-list was added.
 - PR #530 remains diagnostic-only; it does not patch the lockfile or upgrade the credential backend. Next safe action is a reproducible Cargo resolver/lockfile regeneration with a reviewed minimal diff, then locked checks, tests, Clippy, RustSec and platform-specific validation. Do not hand-edit Cargo.lock or change the existing keyring backend without a verified compatibility plan.
 - PR #529's cancelled macOS policy-test job was re-run as job `161731769873`; it was queued at the latest check. Linux, Windows and PostgreSQL 16/17 jobs on the original attempt passed, while RustSec remained failed on the lockfile advisory. Recheck the retry before recording a complete matrix.
+
+
+## Revalidation addendum — 28 December 2026, 19:10 IST
+
+**Issue #353 source-level boundary re-read**
+- Main file `apps/control-plane/src/authenticated_principal.rs` (blob `2818d275fc259205e032a1a7ad16e91c46ed9cc5`) defines private-field `VerifiedPrincipal`, provider-neutral assertion and authoritative membership ports, bounded membership lookup, OS nonce source and identity-policy validation.
+- Main file `apps/control-plane/src/tenant_transaction.rs` (blob `f96bf96eb8b3b5a4cefad3bf29f9e766b63d2bde`) composes a verified principal with a tenant transaction factory; its contract requires transaction-local tenant context, same-transaction overview plus audit append, commit-before-success, and rollback on cancellation/timeout.
+- These are contracts and policy composition, not a production OIDC/JWKS adapter, database pool/driver, customer-host composition root or deployment. The crate-level docs explicitly preserve this limitation. Issue #353 was updated with these source references and the new test evidence; it remains open.
+
+**PR #530 exact-head workflow recheck**
+- Head remains `cb3b13de3a7947d11d99a86204da3abe3fa2a840`.
+- Workflow run `52295457611`: PostgreSQL 16 and 17 tenant-isolation jobs passed; Windows and Linux policy jobs passed. The step lists include tenant isolation, monotonic replay/sequence isolation, telemetry/lease transaction admission and rollback, consent withdrawal, lease lifecycle/capacity accounting, model-inventory v2, runtime-role restrictions, and authoritative IdP subject membership lookup.
+- macOS policy job `161729039171` was cancelled. A retry was successfully requested for that exact job; result is not yet available.
+- RustSec run `52295457555`: root and customer-hosted control-plane audits both failed; the new reverse-dependency diagnostic step completed successfully. This confirms diagnostic execution, not advisory remediation. The advisory remains blocking.
+
+**PR #529 exact-head retry**
+- macOS policy job `161731769873` was cancelled in the original exact-head run. A retry was successfully requested; result is pending. Linux, Windows and PostgreSQL 16/17 jobs passed. RustSec remains failed on the advisory.
+
+**Correction to programme status**
+- The SQL migration/test layer for many #353 tenant-isolation, replay, concurrency, consent and lease invariants is substantially more complete than the earlier high-level status implied. Mark those as CI-verified only on the exact workflow evidence above.
+- Do not mark the authenticated tenant service end-to-end complete: production OIDC/JWKS validation, live authoritative membership lookup composition, concrete PostgreSQL adapter/pool cancellation rollback proof, least-privilege customer grants, and a real customer deployment test remain outstanding.
+- No runtime source change or schema change was made in this revalidation. No remote execution or dispatch authority is enabled.
