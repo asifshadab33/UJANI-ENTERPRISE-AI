@@ -1508,3 +1508,12 @@ UJANI Enterprise AI is intended to be a customer-hosted organisation control pla
 - No local Cargo execution, production OIDC/JWKS configuration, customer-hosted deployment, production KMS/HSM/TPM provider, external monotonic anchor, physical endpoint test or independent security review was performed in this reconciliation.
 - Next Enterprise order: (1) keep #90/#353 as the architectural P0; (2) complete #356 only with a real, separately trusted anchor design; (3) resolve the RustSec dependency based on activated reverse-path evidence; (4) finish #529 exact-head macOS and dependency verification; (5) obtain review and integration evidence for #524/#528/#527 without treating green CI as production readiness.
 - This entry records GitHub evidence only. It does not declare Enterprise production-ready or authorise remote execution.
+
+
+## RustSec reverse-path clarification — Enterprise PR #530, 28 December 2026
+
+- Exact diagnostic head: `cb3b13de3a7947d11d99a86204da3abe3fa2a840`; RustSec audit job `161729035424` failed on RUSTSEC-2026-0724 for `zbus 4.4.0` (medium; advisory identifies zbus 5.19.1 or >=6.9.0 as patched).
+- Exact-head Cargo reverse-path diagnostics show `ujani-enterprise-policy -> keyring 3.6.3` is active, and `ujani-control-plane-http -> ujani-enterprise-policy -> keyring 3.6.3` is active. However `zbus 4.4.0` and `secret-service 4.0.0` are present in Cargo.lock but are not activated in the reported all-features/all-targets graph. Thus the Cargo.lock audit failure is real, but the observed graph does not establish an active zbus runtime path. Do not mark the advisory resolved or dismiss it as harmless.
+- The same scan reports separate unmaintained/yanked dependency warnings. No advisory suppression or allow-list was added.
+- PR #530 remains diagnostic-only; it does not patch the lockfile or upgrade the credential backend. Next safe action is a reproducible Cargo resolver/lockfile regeneration with a reviewed minimal diff, then locked checks, tests, Clippy, RustSec and platform-specific validation. Do not hand-edit Cargo.lock or change the existing keyring backend without a verified compatibility plan.
+- PR #529's cancelled macOS policy-test job was re-run as job `161731769873`; it was queued at the latest check. Linux, Windows and PostgreSQL 16/17 jobs on the original attempt passed, while RustSec remained failed on the lockfile advisory. Recheck the retry before recording a complete matrix.
