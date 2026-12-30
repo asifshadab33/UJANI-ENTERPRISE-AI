@@ -1652,3 +1652,11 @@ Implement a concrete, reviewed OIDC/JWKS verifier adapter behind the existing `I
 ### Verification boundary
 - No local Cargo/PostgreSQL/device tests were run in this cycle. Hosted workflow evidence is cited only for the exact heads described above.
 - Enterprise remains below the 7/10 human-testing gate. No pilot, production deployment or release readiness is claimed.
+
+
+
+### Repository inventory pagination correction — 30 December 2026
+- Completed branch enumeration across all API pages: Enterprise has 317 branches (pages 1–3 contain 100 each; page 4 contains 17). The earlier note that only the first 100 were inspected is superseded.
+- Current open PR counts after PR #527 merged: Enterprise 18; Public 42. Current open issue counts: Enterprise 18; Public 15.
+- Public branch enumeration is complete at 409 branches (four pages of 100 plus 9 on page 5).
+- Every active PR head was inventoried; historical branches were enumerated but not each independently code-audited. Stale-branch deletion remains deferred until references are reconciled.
