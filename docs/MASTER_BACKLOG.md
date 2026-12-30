@@ -1580,3 +1580,36 @@ This addendum preserves prior history and records the exact live evidence rechec
 
 ### Next safe owner action
 Implement the customer-hosted HTTP/OIDC host + verified-principal-to-tenant transaction composition for #90/#353 only after the concrete adapter design is reconciled with existing `authenticated_principal.rs` and `tenant_transaction.rs`. Keep identity, DB pool and transport outside the policy crate. Add adversarial tenant-forgery, role-assumption, revoked-key, concurrent tenant-pool reuse, cancellation and rollback integration tests. External OIDC credentials/issuer, customer PostgreSQL deployment and protected key provider are required for deployment verification. Continue #356 only after the authenticated service boundary is real.
+
+
+## 30 December 2026 — live revalidation (19:02 IST)
+
+### Repository heads and open work
+- Enterprise main remains `602cb40d3dc5aa8c3143552872458a4689cb5bd7`; the latest ten commit search results place this SHA first.
+- Public main remains `2da3e45bd7f7475b59fa113fff996e63030af3ea`; the latest ten commit search results place this SHA first.
+- Enterprise open PRs include #530 `cb3b13de3a7947d11d99a86204da3abe3fa2a840`, #529 `9c4e3520d920837fd2590853081a120fbde4f3de`, #528 `3c81c2c1b49c6b52b580644154482935d96a8c22`, #527 `f07080d92530bfcb0da0e708290179a1e77458e6`, #526 `86d2ef72411607013efc6c7adb35922317c86109`, and #524 `b53d0527345580654b6c889506cb52587607b75a`.
+- Public open PRs relevant to shared contract and security include #665 `89aaa99ed56a0b1737aba37a821b3cd8c435a6f6`, #662 `9321fcff65923833883264721ed281c8464741bc`, #660 `d0eb8d13527bb7ef822d40c6f4a2453aee033add`, #661, #664 and #663. Exact current heads are maintained in GitHub PR records; no breaking task-contract change is indicated.
+
+### Exact-head workflow correction
+- Enterprise #530: Security watch, SBOM and CodeQL passed; RustSec audit failed; Enterprise aggregate CI failed solely because the macOS policy job was cancelled. PostgreSQL 16 and 17 jobs succeeded, with 62 numbered database migration/regression steps in the PostgreSQL 17 job, including service-only membership lookup and tenant-bound audit append. Linux and Windows policy jobs passed. The failed RustSec job's reverse-dependency diagnostic step succeeded, but both lockfile audits failed.
+- Enterprise #529: CodeQL, SBOM and security watch passed; aggregate CI, RustSec and customer-hosted adapter workflow failed. The adapter workflow's isolated HTTP test, formatting and Clippy job passed; its dependency-audit job failed. No production adapter is thereby established.
+- Enterprise #528: all six observed workflows passed.
+- Enterprise #527: all five observed workflows passed.
+- Enterprise #524: all six observed workflows passed.
+- Public #665: CI and installer-size audit failed; SBOM, CodeQL and security-watch passed.
+- Public #662: CI, installer-size audit, SBOM, CodeQL and security-watch passed.
+- Public #660: CI failed; installer-size audit, SBOM, CodeQL and security-watch passed.
+- PR #489 and #490 remain open draft PRs against an older base SHA `4496efea2ef2cf932e85302bf4208a124e6ad649`; both are non-mergeable and must not be treated as current-main production integration. #489 only composes injected verifier/transaction ports; #490 adds adversarial HTTP tenant/role-hint tests.
+
+### Implementation boundary re-read
+- Current main contains provider-neutral identity and tenant-transaction contracts, bounded membership lookup, OS CSPRNG nonce source, session signer bridge and timeout/cancellation contracts.
+- The source explicitly states that the HTTP crate does not instantiate a production OIDC provider, database pool/repository, session issuer, durable audit backend or listener. There is no `apps/control-plane/src/oidc.rs` on current main.
+- The identity and transaction interfaces are not a concrete customer-hosted authentication-to-PostgreSQL service. Do not relabel them as production integration.
+- No safe concrete OIDC implementation can be validated without choosing and reviewing an OIDC/JWKS HTTP and token-validation stack plus a real customer issuer configuration; no such provider credentials or deployment are available in this run. No source code was changed to create a misleading fake adapter.
+
+### Cross-repository compatibility
+- Both products retain shared task-contract v1 and model inventory v2 compatibility checks in their existing CI. Public #662's exact-head CI and schema checks pass. Enterprise #530 PostgreSQL 16/17 v2 admission tests pass.
+- This is compatibility-test evidence, not end-to-end integration verification. Task identity, expiry/replay, cancellation/state and receipt verification still need a complete cross-product workflow.
+
+### Next safe owner action
+Implement a concrete, reviewed OIDC/JWKS verifier adapter behind the existing `IdentityAssertionVerifier` seam and wire it into the customer-hosted service composition, with bounded discovery/JWKS refresh, issuer/audience/algorithm/key-use checks, key rotation/revocation behavior, nonce/state replay protection and cancellation. Do not accept caller-supplied tenant/role claims. Follow with real PostgreSQL transaction adapter tests for tenant binding, rollback, pool reuse and ambiguous commit. External IdP configuration and customer deployment are still required for device/deployment verification.
