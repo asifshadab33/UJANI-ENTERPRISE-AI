@@ -1613,3 +1613,42 @@ Implement the customer-hosted HTTP/OIDC host + verified-principal-to-tenant tran
 
 ### Next safe owner action
 Implement a concrete, reviewed OIDC/JWKS verifier adapter behind the existing `IdentityAssertionVerifier` seam and wire it into the customer-hosted service composition, with bounded discovery/JWKS refresh, issuer/audience/algorithm/key-use checks, key rotation/revocation behavior, nonce/state replay protection and cancellation. Do not accept caller-supplied tenant/role claims. Follow with real PostgreSQL transaction adapter tests for tenant binding, rollback, pool reuse and ambiguous commit. External IdP configuration and customer deployment are still required for device/deployment verification.
+
+
+
+## Live Enterprise continuation — 30 December 2026
+
+### Current baseline and open work
+- Enterprise main is now 9039714fe1e0399053c994038107409b2bdfe7eb, including PR #527's test-only correction.
+- Current open PR count: 19; current open issue count: 18. First branch-list page returned 100 entries; full branch inventory requires pagination. Dependabot alert listing was unavailable through the connected GitHub integration; alert count is unknown, not zero.
+
+### Merged task-contract regression correction
+- PR #527 merged at 9039714fe1e0399053c994038107409b2bdfe7eb.
+- Corrects the negative Ed25519 mutation vector to use actual NUL-byte separators in the signing preimage, matching the canonical validator implementation and Public validator. Test-only; no runtime identity, scheduling or execution behavior changed.
+
+### Current RustSec failure — coordinated with Public issue #542
+- Current Enterprise root and isolated control-plane Cargo audits report three newly published medium advisories:
+  - RUSTSEC-2026-0724 and RUSTSEC-2026-0740: zbus 4.4.0.
+  - RUSTSEC-2026-0741: zvariant 4.2.0.
+- PR #530 reverse-tree output confirms keyring 3.6.3 is active through ujani-enterprise-policy, while secret-service 4.0.0, zbus 4.4.0, zbus_names 3.0.0, zvariant 4.2.0 and zvariant_derive 4.2.0 remain in Cargo.lock but are not activated in the current all-features/all-targets root/control-plane graphs.
+- Cargo audit still scans the lockfiles and fails. PR #530 is diagnostics only. No advisory suppression, allow-list or manual lockfile edit is acceptable.
+- Coordinate remediation with Public issue #542. Evaluate an explicit keyring-core plus platform credential-store adapter migration, with MSRV, licence, Linux headless, OS credential semantics, zeroization, locking and no-plaintext-fallback review before changing the dependency architecture.
+
+### Consent checkpoint timeout work
+- PR #528 adds five-second production bounds around pending-checkpoint load and final anchored-state confirmation, with tests that prove a stalled future is dropped and ambiguous confirmation returns StoreOutcomeUnknown, not success.
+- The adapter contract still requires cancellation of in-flight database work and rollback of uncommitted transactions before pool connection reuse. No production PostgreSQL adapter or independent monotonic anchor is supplied by this PR.
+- Earlier green RustSec results predate the 29 December advisories; refresh exact-head security checks before any merge.
+
+### Telemetry auth-envelope work
+- PR #529 validates a strict device-auth header allowlist, requires key ID and signature, rejects duplicate/unknown/empty/whitespace/control/non-ASCII/oversized fields, and excludes caller tenant/role/user hints from the forwarded envelope.
+- Focused customer-hosted HTTP adapter tests passed on the inspected head. Aggregate CI is not green because the macOS policy job was cancelled; root and isolated dependency audits fail on the current lockfile advisories. PR remains draft/open/unmerged.
+- The adapter still does not authenticate the enrolled device, verify Ed25519 against current key generation, bind tenant transactionally, enforce current dual consent/replay/sequence state, or commit telemetry plus audit atomically.
+
+### Production tenant boundary — issue #353
+- Main retains provider-neutral VerifiedPrincipal and TenantOverviewTransactionFactory contracts. They require transaction-local tenant context from a verified principal, same-transaction overview/audit, commit-before-success and rollback on cancellation/timeouts.
+- Missing production components remain: customer OIDC/JWKS verifier and issuer/audience configuration, authoritative membership/revocation service, concrete service-owned PostgreSQL pool/transaction adapter, durable audit and connection-reuse/rollback tests, protected key custody, independent anti-rollback checkpoint provider, customer deployment and recovery drills.
+- No production identity provider, customer database, KMS/HSM or independent anchor deployment was used. Remote execution, lease dispatch and Collective Defence remain disabled.
+
+### Verification boundary
+- No local Cargo/PostgreSQL/device tests were run in this cycle. Hosted workflow evidence is cited only for the exact heads described above.
+- Enterprise remains below the 7/10 human-testing gate. No pilot, production deployment or release readiness is claimed.
