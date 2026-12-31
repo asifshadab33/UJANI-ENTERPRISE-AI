@@ -1660,3 +1660,38 @@ Implement a concrete, reviewed OIDC/JWKS verifier adapter behind the existing `I
 - Current open PR counts after PR #527 merged: Enterprise 18; Public 42. Current open issue counts: Enterprise 18; Public 15.
 - Public branch enumeration is complete at 409 branches (four pages of 100 plus 9 on page 5).
 - Every active PR head was inventoried; historical branches were enumerated but not each independently code-audited. Stale-branch deletion remains deferred until references are reconciled.
+
+
+## Live correction and cross-repository review — 31 December 2026
+
+### Authoritative branch and merge reconciliation
+- Enterprise default branch is `main` at `9039714fe1e0399053c994038107409b2bdfe7eb`. This supersedes the stale 28–30 December baseline `602cb40d3dc5aa8c3143552872458a4689cb5bd7`.
+- The main-head commit is the merge of PR #527 (task-contract negative-signature vector correction). It changes only `scripts/validate_personal_enterprise_task_contract.py` and uses actual NUL-byte separators in the tampered preimage. The change is merged; it is not an implementation of task execution or a transport bridge.
+- Public main remains `2da3e45bd7f7475b59fa113fff996e63030af3ea`.
+
+### Current main-head workflow evidence
+- Enterprise main SHA `9039714fe1e0399053c994038107409b2bdfe7eb`: CodeQL and SBOM passed; Rust dependency security audit failed; Enterprise CI aggregate failed. Windows and Ubuntu policy jobs plus PostgreSQL 16 and 17 tenant-isolation jobs passed; macOS policy job was cancelled. The workflow-log download endpoint returned a transient GitHub BlobNotFound, so no more specific failure attribution is asserted from that log.
+- Public main SHA `2da3e45bd7f7475b59fa113fff996e63030af3ea`: CI, CodeQL, SBOM and native IPC parity passed on the inspected push runs.
+
+### Exact current Enterprise PR heads and outcomes
+- #524 head `b53d0527345580654b6c889506cb52587607b75a`: all six observed workflows passed (HTTP adapter, Rust dependency audit, security watch, SBOM, CodeQL, Enterprise CI). It remains draft/open and is based on the older main SHA above; no merge is implied.
+- #528 head `3c81c2c1b49c6b52b580644154482935d96a8c22`: all six observed workflows passed (HTTP adapter, Rust dependency audit, security watch, SBOM, CodeQL, Enterprise CI). It remains draft/open; adapter cancellation contracts still do not prove a production PostgreSQL adapter.
+- #529 head `9c4e3520d920837fd2590853081a120fbde4f3de`: CodeQL, SBOM and security watch passed; HTTP adapter, Rust dependency audit and aggregate CI failed. Do not mark green.
+- #530 head `cb3b13de3a7947d11d99a86204da3abe3fa2a840`: CodeQL, SBOM and security watch passed; Rust dependency audit and aggregate CI failed. PostgreSQL 16/17 and Linux/Windows policy jobs passed; macOS was cancelled. Diagnostics do not remediate the advisory.
+- #526 register branch head `fb599949eccc86bc8d81ce45fe3b4a9acae8a372` remains open/draft and is not the reported 30 December commit `f4984214...`; the branch was fetched directly before this addendum. PR #527 is now merged at main SHA `9039714...`.
+
+### Newly published RustSec advisories and lockfile scope
+- On 29 December 2026 RustSec issued RUSTSEC-2026-0740 for zbus (fixed in 5.19.2 or 6.10.0) and RUSTSEC-2026-0741 for zvariant (fixed in 5.15.2). The 0740 advisory includes memory-exhaustion, connection termination and panic conditions; the 0741 advisory describes allocation amplification and panic on untrusted data. See https://rustsec.org/advisories/RUSTSEC-2026-0740.html and https://rustsec.org/advisories/RUSTSEC-2026-0741.html.
+- Inspected current lockfiles: Enterprise root `Cargo.lock` and isolated `apps/control-plane/Cargo.lock` each contain zbus 4.4.0 and zvariant 4.2.0. Public desktop `apps/desktop/src-tauri/Cargo.lock` also contains zbus 4.4.0 and zvariant 4.2.0. Lockfile presence alone does not establish that each package is active in every resolved feature/target graph. Both products' Rust dependency audit jobs fail on their inspected main heads. Do not infer a safe update from lockfile strings alone; resolve all-features/all-targets reverse dependency paths and preserve keyring/Secret Service continuity before selecting compatible versions.
+- Public PR #665 head `89aaa99ed56a0b1737aba37a821b3cd8c435a6f6`: CodeQL, SBOM and security watch passed; Rust CI and installer-size audit failed. Public PR #664 head `8ce07c85199d839aa763e5d44e778e63ef8f58cc`: CodeQL, SBOM, security watch, IPC parity and installer-size audit passed; aggregate CI failed. Public PR #663 current head is `20d1a26855a873c3d48470c1dd62bdd5e866afff`; #662 is `9321fcff65923833883264721ed281c8464741bc`. These are not to be duplicated by this Enterprise workstream.
+- Shared task-contract v1 and model-inventory v2 remain unchanged. The Enterprise #527 merge aligns the negative-signature test preimage with Public's canonical NUL-separated encoding; no runtime compatibility change was introduced.
+
+### P0 ordering and current blockers
+1. #353 remains the highest architectural blocker: a real selected-IdP OIDC/JWKS verifier, authoritative membership/revocation, and service-owned PostgreSQL transaction/pool composition with tenant context derived only from a private verified principal. Issue #353 explicitly remains open. Do not add another mock/provider-neutral layer.
+2. #90 remains the self-hosted authenticated HTTP control-plane milestone, dependent on the identity/database boundary, durable tenant-scoped records and audit, protected key provider, operational deployment and end-to-end tests.
+3. #356 remains design-only until a separately administered monotonic checkpoint service with atomic conditional append and independently verifiable receipts is deployed; complete #353 first.
+4. Resolve the current RustSec dependency audit failure in both products through a coordinated, evidence-based compatible dependency update. Do not suppress advisories or replace credential storage without key continuity tests.
+
+### Verification and restrictions
+- No local Cargo, clippy, PostgreSQL, browser E2E, customer IdP, KMS/HSM, external anchor or physical-device run was available in this GitHub-only pass.
+- Hosted PostgreSQL 16/17 jobs are CI evidence only; no customer deployment is claimed. No remote execution, worker dispatch, model download, autonomous containment or release is enabled.
