@@ -6,6 +6,7 @@
 
 use std::future::Future;
 use std::pin::Pin;
+use std::time::Duration;
 
 use crate::consent_anchor::{
     append_and_verify_anchor, AnchorError, AnchorPosition, AnchorReceiptVerifier,
@@ -32,6 +33,8 @@ pub enum ConsentAnchorWorkflowError {
     Forbidden,
     NoPendingCheckpoint,
     InvalidPendingCheckpoint,
+    StoreTimedOut,
+    StoreOutcomeUnknown,
     Anchor(AnchorError),
     Store(PendingCheckpointStoreError),
 }
@@ -42,6 +45,9 @@ pub enum ConsentAnchorWorkflowError {
 /// receipt in one transaction. It must not grant consent before that commit.
 /// At commit time it must re-check this session's nonce revocation and expiry
 /// against the database clock, not reuse the caller's earlier timestamp.
+/// Implementations must make each future cancellation-safe: if the coordinator
+/// times out or its caller cancels, in-flight database work must be cancelled and
+/// any uncommitted transaction rolled back before its connection is reused.
 pub trait PendingConsentCheckpointStore: Send + Sync {
     fn load_pending<'a>(
         &'a self,
@@ -61,6 +67,11 @@ pub trait PendingConsentCheckpointStore: Send + Sync {
         receipt: &'a VerifiedAnchorReceipt,
     ) -> Pin<Box<dyn Future<Output = Result<(), PendingCheckpointStoreError>> + Send + 'a>>;
 }
+
+#[cfg(not(test))]
+const PENDING_CHECKPOINT_STORE_TIMEOUT: Duration = Duration::from_secs(5);
+#[cfg(test)]
+const PENDING_CHECKPOINT_STORE_TIMEOUT: Duration = Duration::from_millis(25);
 
 /// Complete the two-authority checkpoint handshake using an already authenticated
 /// operator session. Production must inject a RevocableOperatorSessionVerifier,
@@ -91,11 +102,14 @@ where
         return Err(ConsentAnchorWorkflowError::Forbidden);
     }
 
-    let checkpoint = store
-        .load_pending(&session)
-        .await
-        .map_err(ConsentAnchorWorkflowError::Store)?
-        .ok_or(ConsentAnchorWorkflowError::NoPendingCheckpoint)?;
+    let checkpoint = tokio::time::timeout(
+        PENDING_CHECKPOINT_STORE_TIMEOUT,
+        store.load_pending(&session),
+    )
+    .await
+    .map_err(|_| ConsentAnchorWorkflowError::StoreTimedOut)?
+    .map_err(ConsentAnchorWorkflowError::Store)?
+    .ok_or(ConsentAnchorWorkflowError::NoPendingCheckpoint)?;
     if checkpoint.tenant_id != session.tenant_id {
         return Err(ConsentAnchorWorkflowError::InvalidPendingCheckpoint);
     }
@@ -118,10 +132,18 @@ where
     .await
     .map_err(ConsentAnchorWorkflowError::Anchor)?;
 
-    store
-        .mark_anchored(&session, &checkpoint, &verified)
-        .await
-        .map_err(ConsentAnchorWorkflowError::Store)?;
+    match tokio::time::timeout(
+        PENDING_CHECKPOINT_STORE_TIMEOUT,
+        store.mark_anchored(&session, &checkpoint, &verified),
+    )
+    .await
+    {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => return Err(ConsentAnchorWorkflowError::Store(error)),
+        // The database may have committed before the adapter stalled. Do not
+        // report success; retry must reuse the same checkpoint idempotency key.
+        Err(_) => return Err(ConsentAnchorWorkflowError::StoreOutcomeUnknown),
+    }
 
     Ok(verified)
 }
@@ -131,7 +153,9 @@ mod tests {
     use super::*;
     use crate::consent_anchor::{AnchorReceipt, CHECKPOINT_SCHEMA_VERSION};
     use std::collections::{HashMap, HashSet};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Mutex;
+    use std::task::{Context, Poll};
     use ujani_enterprise_policy::operator_control_plane::{
         OperatorSessionKeyRing, OperatorSessionProviderVerifier,
     };
@@ -672,5 +696,217 @@ mod tests {
             .await,
             Err(ConsentAnchorWorkflowError::Forbidden)
         );
+    }
+    struct StalledStore {
+        checkpoint: ConsentAuditCheckpoint,
+        stall_load: bool,
+        stall_mark: bool,
+    }
+
+    impl PendingConsentCheckpointStore for StalledStore {
+        fn load_pending<'a>(
+            &'a self,
+            _session: &'a OperatorSessionClaims,
+        ) -> Pin<
+            Box<
+                dyn Future<
+                        Output = Result<
+                            Option<ConsentAuditCheckpoint>,
+                            PendingCheckpointStoreError,
+                        >,
+                    > + Send
+                    + 'a,
+            >,
+        > {
+            if self.stall_load {
+                Box::pin(std::future::pending())
+            } else {
+                let checkpoint = self.checkpoint.clone();
+                Box::pin(async move { Ok(Some(checkpoint)) })
+            }
+        }
+
+        fn mark_anchored<'a>(
+            &'a self,
+            _session: &'a OperatorSessionClaims,
+            _checkpoint: &'a ConsentAuditCheckpoint,
+            _receipt: &'a VerifiedAnchorReceipt,
+        ) -> Pin<Box<dyn Future<Output = Result<(), PendingCheckpointStoreError>> + Send + 'a>>
+        {
+            if self.stall_mark {
+                Box::pin(std::future::pending())
+            } else {
+                Box::pin(std::future::ready(Ok(())))
+            }
+        }
+    }
+
+    struct DropObservedPending<'a>(&'a AtomicBool);
+
+    impl Future for DropObservedPending<'_> {
+        type Output = Result<Option<ConsentAuditCheckpoint>, PendingCheckpointStoreError>;
+
+        fn poll(self: Pin<&mut Self>, _context: &mut Context<'_>) -> Poll<Self::Output> {
+            Poll::Pending
+        }
+    }
+
+    impl Drop for DropObservedPending<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    struct DropObservedMark<'a>(&'a AtomicBool);
+
+    impl Future for DropObservedMark<'_> {
+        type Output = Result<(), PendingCheckpointStoreError>;
+
+        fn poll(self: Pin<&mut Self>, _context: &mut Context<'_>) -> Poll<Self::Output> {
+            Poll::Pending
+        }
+    }
+
+    impl Drop for DropObservedMark<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    struct DropObservedStore {
+        load_dropped: AtomicBool,
+        mark_dropped: AtomicBool,
+        stall_load: bool,
+        stall_mark: bool,
+    }
+
+    impl PendingConsentCheckpointStore for DropObservedStore {
+        fn load_pending<'a>(
+            &'a self,
+            _session: &'a OperatorSessionClaims,
+        ) -> Pin<
+            Box<
+                dyn Future<
+                        Output = Result<
+                            Option<ConsentAuditCheckpoint>,
+                            PendingCheckpointStoreError,
+                        >,
+                    > + Send
+                    + 'a,
+            >,
+        > {
+            if self.stall_load {
+                Box::pin(DropObservedPending(&self.load_dropped))
+            } else {
+                let checkpoint = pending();
+                Box::pin(async move { Ok(Some(checkpoint)) })
+            }
+        }
+
+        fn mark_anchored<'a>(
+            &'a self,
+            _session: &'a OperatorSessionClaims,
+            _checkpoint: &'a ConsentAuditCheckpoint,
+            _receipt: &'a VerifiedAnchorReceipt,
+        ) -> Pin<Box<dyn Future<Output = Result<(), PendingCheckpointStoreError>> + Send + 'a>>
+        {
+            if self.stall_mark {
+                Box::pin(DropObservedMark(&self.mark_dropped))
+            } else {
+                Box::pin(std::future::ready(Ok(())))
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn timed_out_checkpoint_load_drops_the_in_flight_store_future() {
+        let store = DropObservedStore {
+            load_dropped: AtomicBool::new(false),
+            mark_dropped: AtomicBool::new(false),
+            stall_load: true,
+            stall_mark: false,
+        };
+        let (session_verifier, token) = session(OperatorRole::Administrator);
+        let result = anchor_pending_consent_checkpoint(
+            &store,
+            &Anchor::default(),
+            &Verify(true),
+            &session_verifier,
+            &token,
+            1_000_001,
+        )
+        .await;
+
+        assert_eq!(result, Err(ConsentAnchorWorkflowError::StoreTimedOut));
+        assert!(
+            store.load_dropped.load(Ordering::SeqCst),
+            "timeout must drop the pending store future before returning"
+        );
+    }
+
+    #[tokio::test]
+    async fn timed_out_local_confirmation_drops_store_future_and_reports_unknown() {
+        let store = DropObservedStore {
+            load_dropped: AtomicBool::new(false),
+            mark_dropped: AtomicBool::new(false),
+            stall_load: false,
+            stall_mark: true,
+        };
+        let (session_verifier, token) = session(OperatorRole::Administrator);
+        let result = anchor_pending_consent_checkpoint(
+            &store,
+            &Anchor::default(),
+            &Verify(true),
+            &session_verifier,
+            &token,
+            1_000_001,
+        )
+        .await;
+
+        assert_eq!(result, Err(ConsentAnchorWorkflowError::StoreOutcomeUnknown));
+        assert!(
+            store.mark_dropped.load(Ordering::SeqCst),
+            "timeout must drop the local confirmation future before returning"
+        );
+    }
+
+    #[tokio::test]
+    async fn stalled_pending_checkpoint_load_fails_closed_within_bound() {
+        let store = StalledStore {
+            checkpoint: pending(),
+            stall_load: true,
+            stall_mark: false,
+        };
+        let (session_verifier, token) = session(OperatorRole::Administrator);
+        let result = anchor_pending_consent_checkpoint(
+            &store,
+            &Anchor::default(),
+            &Verify(true),
+            &session_verifier,
+            &token,
+            1_000_001,
+        )
+        .await;
+        assert_eq!(result, Err(ConsentAnchorWorkflowError::StoreTimedOut));
+    }
+
+    #[tokio::test]
+    async fn stalled_local_anchor_confirmation_is_never_reported_as_success() {
+        let store = StalledStore {
+            checkpoint: pending(),
+            stall_load: false,
+            stall_mark: true,
+        };
+        let (session_verifier, token) = session(OperatorRole::Administrator);
+        let result = anchor_pending_consent_checkpoint(
+            &store,
+            &Anchor::default(),
+            &Verify(true),
+            &session_verifier,
+            &token,
+            1_000_001,
+        )
+        .await;
+        assert_eq!(result, Err(ConsentAnchorWorkflowError::StoreOutcomeUnknown));
     }
 }
