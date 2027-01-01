@@ -1695,3 +1695,17 @@ Implement a concrete, reviewed OIDC/JWKS verifier adapter behind the existing `I
 ### Verification and restrictions
 - No local Cargo, clippy, PostgreSQL, browser E2E, customer IdP, KMS/HSM, external anchor or physical-device run was available in this GitHub-only pass.
 - Hosted PostgreSQL 16/17 jobs are CI evidence only; no customer deployment is claimed. No remote execution, worker dispatch, model download, autonomous containment or release is enabled.
+
+
+## 2027-01-01 — live security and control-plane reconciliation
+
+**Live main baseline:** Enterprise `main` remains `602cb40d3dc5aa8c3143552872458a4689cb5bd7` at this review. Its last observed main-push CI, SBOM, CodeQL and RustSec runs were successful before the 29 December advisory refresh; those results are not current security-audit evidence.
+
+- **New RustSec blocker:** exact-head Enterprise PR #526 and diagnostic PR #530 now report the `zbus 4.4.0` / `zvariant 4.2.0` advisory set, including RUSTSEC-2026-0724, RUSTSEC-2026-0740 and RUSTSEC-2026-0741. PR #530 only preserves reverse-dependency diagnostics; it does not change dependencies or remediate the audit. Keep Cargo audit failing until a reproducible lockfile resolution and compatibility validation demonstrate the findings are resolved. Do not infer active runtime exposure solely from lockfile entries.
+- **PR #524 model-inventory auth envelope:** strict visible-ASCII validation and denial-before-dispatch tests are present. The recorded green exact-head workflow predates the advisory refresh; current RustSec evidence must be refreshed before merge.
+- **PR #528 consent-checkpoint timeout:** bounds pending-checkpoint load and final local anchor confirmation, reports unknown commit outcome rather than success on timeout, and tests dropping stalled futures. Its contract still requires a production adapter to cancel database work and roll back uncommitted transactions before connection reuse. The recorded green exact-head workflow predates the advisory refresh; current RustSec evidence must be refreshed before merge.
+- **PR #529 telemetry auth envelope:** current exact-head customer-hosted HTTP adapter, RustSec and aggregate CI workflows failed; CodeQL, SBOM and sensitive-change watch passed. Do not merge until the failure logs are diagnosed and exact-head checks pass.
+- **PR #527 task-contract signature negative vector:** closed/unmerged; its test change uses actual NUL separators, but exact-head RustSec failed and macOS policy tests were cancelled. It is not merged evidence.
+- **P0 architecture blockers remain open:** #90 production self-hosted authenticated control-plane composition, #353 authenticated tenant/database identity binding, and #356 independent consent audit rollback anchor. Existing HTTP adapters, policy libraries and PostgreSQL tests are foundations, not a deployed OIDC/PostgreSQL service or independent monotonic anchor.
+- **Safety boundary:** remote worker dispatch/execution, autonomous containment and production fleet participation remain disabled. No customer deployment, production key custody, independent security review or production readiness is claimed.
+- **Verification limits:** hosted CI evidence only; no local Cargo execution or customer-hosted deployment test is claimed.
